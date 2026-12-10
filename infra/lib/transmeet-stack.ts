@@ -877,7 +877,8 @@ export class TransmeetStack extends cdk.Stack {
       },
     });
 
-    alb.addListener('WsListener', { port: 80 }).addTargetGroups(
+    // open: false — 기본값(true)은 ALB SG 에 0.0.0.0/0 규칙을 덧붙인다. CloudFront 프리픽스 목록만 둔다.
+    alb.addListener('WsListener', { port: 80, open: false }).addTargetGroups(
       'WsTgAttach',
       { targetGroups: [targetGroup] }
     );
