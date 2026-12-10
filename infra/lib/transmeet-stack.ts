@@ -308,7 +308,9 @@ export class TransmeetStack extends cdk.Stack {
     meetingResource.addMethod('GET', meetingsIntegration, authed);
     meetingResource.addMethod('DELETE', meetingsIntegration, authed);
     // 대화만 따로 — 회의 열기는 요약을 먼저(?messages=0) 띄우고 대화를 이 경로로 동시에 받는다.
-    meetingResource.addResource('messages').addMethod('GET', meetingsIntegration, authed);
+    const messagesResource = meetingResource.addResource('messages');
+    messagesResource.addMethod('GET', meetingsIntegration, authed);
+    messagesResource.addMethod('POST', meetingsIntegration, authed);
 
     // /meetings/{id}/summarize
     meetingResource.addResource('summarize').addMethod(
@@ -827,8 +829,30 @@ export class TransmeetStack extends cdk.Stack {
 
     // ─── Security Groups ────────────────────────────────────────────────────────
 
+    // 계정에 VPC Block Public Access(block-ingress)가 켜져 있어(2026-12-09, AWS 내부 보안 조치)
+    // IGW 를 통한 인바운드가 전부 막힌다. 그래서 ALB 는 internal 로 private 서브넷에 두고
+    // CloudFront 가 VPC Origin(AWS 내부망 ENI)으로 붙는다. 기본 VPC 에는 public 서브넷뿐이라
+    // IGW 경로가 없는 private 서브넷을 직접 만든다. us-east-1e(use1-az3)는 VPC Origin 미지원이라 뺀다.
+    const wsAzs = ['us-east-1a', 'us-east-1b', 'us-east-1c'];
+    const albPrivateSubnets = wsAzs.map(
+      (az, i) =>
+        new ec2.PrivateSubnet(this, `WsAlbPrivateSubnet${i + 1}`, {
+          vpcId: vpc.vpcId,
+          availabilityZone: az,
+          cidrBlock: `172.31.${96 + i}.0/24`,
+        })
+    );
+
+    // CloudFront origin-facing 관리형 프리픽스 목록만 허용한다 (VPC Origin 트래픽 포함).
+    const cloudfrontOriginFacing = ec2.PrefixList.fromLookup(this, 'CloudFrontOriginFacing', {
+      prefixListName: 'com.amazonaws.global.cloudfront.origin-facing',
+    });
     const albSg = new ec2.SecurityGroup(this, 'AlbSg', { vpc });
-    albSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80));
+    albSg.addIngressRule(
+      ec2.Peer.prefixList(cloudfrontOriginFacing.prefixListId),
+      ec2.Port.tcp(80),
+      'CloudFront origin-facing (VPC Origin)'
+    );
 
     const taskSg = new ec2.SecurityGroup(this, 'WsTaskSg', { vpc });
     taskSg.addIngressRule(albSg, ec2.Port.tcp(8000));
@@ -837,7 +861,8 @@ export class TransmeetStack extends cdk.Stack {
 
     const alb = new elbv2.ApplicationLoadBalancer(this, 'WsAlb', {
       vpc,
-      internetFacing: true,
+      internetFacing: false,
+      vpcSubnets: { subnets: albPrivateSubnets },
       securityGroup: albSg,
     });
 
@@ -864,14 +889,18 @@ export class TransmeetStack extends cdk.Stack {
       taskDefinition: taskDef,
       desiredCount: 1,
       securityGroups: [taskSg],
+      // 태스크는 public 서브넷 + 공인 IP 그대로 둔다(BPA block-ingress 는 아웃바운드와 그 응답을 막지 않아
+      // Bedrock·Transcribe·ECR 호출은 된다, NAT 불필요). IP 타깃은 ALB 가 켜진 AZ 에 있어야 트래픽을 받으므로 AZ 를 맞춘다.
       assignPublicIp: true,
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC, availabilityZones: wsAzs },
     });
 
     service.attachToApplicationTargetGroup(targetGroup);
 
     // ─── CloudFront /ws behavior → ALB ─────────────────────────────────────────
 
-    const albOrigin = new origins.HttpOrigin(alb.loadBalancerDnsName, {
+    const albOrigin = origins.VpcOrigin.withApplicationLoadBalancer(alb, {
+      httpPort: 80,
       protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
     });
 
@@ -929,7 +958,7 @@ export class TransmeetStack extends cdk.Stack {
 
     new cdk.CfnOutput(this, 'WsAlbDns', {
       value: alb.loadBalancerDnsName,
-      description: 'ALB DNS name (CloudFront /ws origin)',
+      description: 'Internal ALB DNS name (CloudFront /ws VPC origin, not reachable from the internet)',
     });
 
     new cdk.CfnOutput(this, 'WsEndpoint', {
