@@ -866,7 +866,9 @@ export class TransmeetStack extends cdk.Stack {
       securityGroup: albSg,
     });
 
-    const targetGroup = new elbv2.ApplicationTargetGroup(this, 'WsTg', {
+    // 타깃 그룹은 ALB 하나에만 붙는다. ALB 를 internal 로 교체할 때 새 리스너가 옛 ALB 에 붙은 TG 를 못 쓰므로
+    // (ServiceLimitExceeded) ID 를 바꿔 TG 도 새로 만든다 — 옛 ALB·리스너·TG 는 정리 단계에서 함께 지워진다.
+    const targetGroup = new elbv2.ApplicationTargetGroup(this, 'WsTgInternal', {
       vpc,
       port: 8000,
       protocol: elbv2.ApplicationProtocol.HTTP,
