@@ -397,6 +397,14 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     return true
   }, [])
 
+  // 파일 가져오기 — importUploadUrl / startImport 를 그대로 보낸다
+  const sendImportAction = useCallback((payload: Record<string, unknown>): boolean => {
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify(payload))
+    return true
+  }, [])
+
   const sendUnpublishPage = useCallback((meetingId: string): boolean => {
     const ws = wsRef.current
     if (!ws || ws.readyState !== WebSocket.OPEN) return false
@@ -506,5 +514,6 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     sendUnpublishPage,
     sendEndMeeting,
     sendPrepareAudio,
+    sendImportAction,
   }
 }

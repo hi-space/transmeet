@@ -15,6 +15,8 @@ export interface Message {
   timestamp: string
   qaResponse?: string
   qaStreamPhase?: 'streaming' | 'done' | 'error'
+  /** 파일 가져오기로 등록된 발화 — 이웃 발화와 한 말풍선으로 합치지 않는다 */
+  imported?: boolean
 }
 
 export interface MeetingBrief {

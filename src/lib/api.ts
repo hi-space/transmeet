@@ -20,6 +20,7 @@ interface ApiMessage {
   detectedLanguage?: 'ko' | 'en'
   targetLanguage?: 'ko' | 'en'
   timestamp: string
+  importId?: string
 }
 
 export interface ApiMeeting extends Partial<MeetingBrief> {
@@ -74,6 +75,8 @@ function mergeLoadedMessages(messages: Message[]): Message[] {
     if (!last) return [msg]
     const silenceMs = new Date(msg.timestamp).getTime() - new Date(last.timestamp).getTime()
     if (
+      !msg.imported &&
+      !last.imported &&
       last.speaker === msg.speaker &&
       last.detectedLanguage === msg.detectedLanguage &&
       last.targetLanguage === msg.targetLanguage &&
@@ -101,6 +104,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
       detectedLanguage: msg.detectedLanguage,
       targetLanguage: msg.targetLanguage,
       timestamp: msg.timestamp,
+      ...(msg.importId && { imported: true }),
     })
   )
   // Concurrent translations can finish (and be saved) out of conversation order.

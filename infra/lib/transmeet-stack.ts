@@ -418,6 +418,16 @@ export class TransmeetStack extends cdk.Stack {
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+      // 파일 가져오기: 브라우저가 서명 URL 로 meetings/{id}/imports/ 에 직접 PUT 한다.
+      // 앱은 커스텀 도메인과 CloudFront 기본 도메인 둘 다로 열린다.
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: [`https://${APP_DOMAIN}`, 'https://*.cloudfront.net', 'http://localhost:3000'],
+          allowedHeaders: ['content-type'],
+          maxAge: 3000,
+        },
+      ],
     });
     // 미팅 삭제 때 그 미팅의 오디오도 지운다 — 목록·삭제만, 읽기는 주지 않는다
     lambdaRole.addToPolicy(
@@ -575,6 +585,17 @@ export class TransmeetStack extends cdk.Stack {
     wsTaskRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['transcribe:StartStreamTranscription'],
+        resources: ['*'],
+      })
+    );
+    // 파일 가져오기: 올린 오디오를 배치 작업으로 받아쓴다 (입력·출력은 오디오 버킷, 위 grantReadWrite)
+    wsTaskRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: [
+          'transcribe:StartTranscriptionJob',
+          'transcribe:GetTranscriptionJob',
+          'transcribe:DeleteTranscriptionJob',
+        ],
         resources: ['*'],
       })
     );

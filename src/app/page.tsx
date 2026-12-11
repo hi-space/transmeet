@@ -1,6 +1,13 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef, type CSSProperties } from 'react'
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type ChangeEvent,
+  type CSSProperties,
+} from 'react'
 import Header from '@/components/Header'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
@@ -29,6 +36,8 @@ import MeetingActions, {
 import { Meeting, Message, type MeetingBrief } from '@/types/meeting'
 import { useAudioCapture } from '@/hooks/useAudioCapture'
 import { useWebSocket } from '@/hooks/useWebSocket'
+import { IMPORT_ACCEPT, useFileImport } from '@/hooks/useFileImport'
+import FileImportStatus from '@/components/FileImportStatus'
 import { useSettings } from '@/hooks/useSettings'
 import { useSummaryResize } from '@/hooks/useSummaryResize'
 import { useMeetingBrief } from '@/hooks/useMeetingBrief'
@@ -701,8 +710,11 @@ export default function Home() {
 
   // ─── Task #5: WebSocket subtitle handler ───────────────────────────────────
 
+  // 파일 가져오기 이벤트 처리기 — useFileImport 가 useWebSocket 뒤에 있어 ref 로 넘긴다
+  const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
+      if (importEventRef.current(msg)) return
       if (msg.type === 'stt_status') {
         setSttStatuses((previous) => ({ ...previous, [msg.provider]: msg }))
         return
@@ -985,6 +997,7 @@ export default function Home() {
                 lastMsg &&
                 (lastMsg.streamPhase === undefined || lastMsg.streamPhase === 'done') &&
                 lastMsg.pendingSttMessageId === undefined &&
+                !lastMsg.imported &&
                 lastMsg.speaker === streamSpeaker &&
                 lastMsg.detectedLanguage === msg.detectedLanguage &&
                 lastMsg.targetLanguage === msg.targetLanguage &&
@@ -1461,10 +1474,75 @@ export default function Home() {
     sendUnpublishPage,
     sendEndMeeting,
     sendPrepareAudio,
+    sendImportAction,
   } = useWebSocket({
     meetingId: activeMeetingId,
     onMessage: handleWsMessage,
   })
+
+  // ─── 파일 가져오기: 올린 텍스트·오디오를 대화 발화로 등록 ─────────────────────
+  const importInputRef = useRef<HTMLInputElement>(null)
+  const appendImportedMessage = useCallback(
+    (
+      meetingId: string,
+      raw: {
+        id: string
+        speaker: string
+        originalText: string
+        translatedText: string
+        detectedLanguage: string
+        targetLanguage?: string
+        timestamp: string
+      }
+    ) => {
+      const message: Message = {
+        id: raw.id,
+        speaker: raw.speaker === 'me' ? 'me' : (raw.speaker as Message['speaker']),
+        original: raw.originalText,
+        translation: raw.translatedText,
+        detectedLanguage: raw.detectedLanguage === 'en' ? 'en' : 'ko',
+        targetLanguage:
+          raw.targetLanguage === 'en' ? 'en' : raw.targetLanguage === 'ko' ? 'ko' : undefined,
+        timestamp: raw.timestamp,
+        streamPhase: 'done',
+        imported: true,
+      }
+      setMeetings((prev) =>
+        prev.map((meeting) =>
+          meeting.id === meetingId && !meeting.messages.some((m) => m.id === message.id)
+            ? {
+                ...meeting,
+                messages: [...meeting.messages, message],
+                messageCount: (meeting.messageCount ?? meeting.messages.length) + 1,
+              }
+            : meeting
+        )
+      )
+    },
+    []
+  )
+  const fileImport = useFileImport({
+    send: sendImportAction,
+    languageSettings: () => ({
+      sourceLang: settings.sourceLang,
+      translationTarget: settings.translationTarget,
+      modelId: settings.translationModel,
+    }),
+    onImportedMessage: appendImportedMessage,
+  })
+  importEventRef.current = fileImport.handleImportEvent
+  const handleImportFileChosen = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? [])
+      event.target.value = '' // 같은 파일을 다시 고를 수 있게
+      if (!activeMeetingId) return
+      for (const file of files) fileImport.startFileImport(activeMeetingId, file)
+    },
+    [activeMeetingId, fileImport]
+  )
+  const activeImports = Object.values(fileImport.imports).filter(
+    (item) => item.meetingId === activeMeetingId
+  )
 
   // sendTranslateRef 업데이트 (handleWsMessage 선언 이후에 useWebSocket이 오므로 ref로 전달)
   useEffect(() => {
@@ -2816,6 +2894,15 @@ export default function Home() {
             )}
           </div>
 
+          <input
+            ref={importInputRef}
+            type="file"
+            accept={IMPORT_ACCEPT}
+            multiple
+            hidden
+            aria-hidden="true"
+            onChange={handleImportFileChosen}
+          />
           <ControlPanel
             key={activeMeetingId}
             anchorElementRef={floatingAnchorRef}
@@ -2848,11 +2935,13 @@ export default function Home() {
                   wsConnected={wsStatus === 'connected'}
                   audioPrep={activeAudioPrep}
                   onDownloadAudio={handleDownloadAudio}
+                  onImportFile={() => importInputRef.current?.click()}
                 />
               ) : undefined
             }
             status={
               <>
+                <FileImportStatus items={activeImports} onDismiss={fileImport.dismissImport} />
                 {recordingNotice && (
                   <div
                     role="status"

@@ -71,7 +71,7 @@ from .aws_clients import (
     polly_client,
     resolve_detected_language,
 )
-from . import audio_store, mailer, message_store
+from . import audio_store, importer, mailer, message_store
 from .auth import AuthError, owns_meeting, verify_id_token_async
 from .config import config
 from .language_settings import parse_language_settings, resolve_translation_target
@@ -1825,6 +1825,120 @@ WS_CLOSE_UNAUTHORIZED = 4401
 WS_AUTH_TIMEOUT_SECS = 10.0
 
 
+# 업로드 URL 을 받았지만 아직 startImport 하지 않은 가져오기: importId → (user_id, job, 만든 시각).
+# 연결이 아니라 프로세스에 둔다 — 큰 파일을 올리는 동안 WS 가 다시 붙어도 이어서 시작할 수 있다.
+_pending_imports: Dict[str, tuple] = {}
+PENDING_IMPORT_TTL_SECS = importer.UPLOAD_URL_EXPIRES + 3600
+
+
+def _prune_pending_imports(now: float) -> None:
+    for import_id, (_, _, created) in list(_pending_imports.items()):
+        if now - created > PENDING_IMPORT_TTL_SECS:
+            _pending_imports.pop(import_id, None)
+
+
+async def _send_to_user(user_id: str, payload: dict) -> None:
+    """같은 사용자의 모든 연결에 보낸다 — 가져오기 도중 WS 가 다시 붙거나 탭이 여럿이어도 진행이 보인다."""
+    for state in list(active_connections.values()):
+        if state.user_id != user_id:
+            continue
+        try:
+            await _safe_send(state.ws, payload)
+        except Exception:
+            pass
+
+
+async def _translate_text(text: str, source_lang: str, target_lang: str, model_id: str) -> str:
+    """한 번에 번역해 문자열로 돌려준다 (가져오기용 — 스트리밍할 화면이 없다)."""
+    source_label = "Korean" if source_lang == "ko" else "English"
+    target_label = "Korean" if target_lang == "ko" else "English"
+    async with bedrock_client() as br:
+        resp = await br.converse(
+            modelId=model_id or config.BEDROCK_MODEL_ID,
+            **_translation_request(source_label, target_label, text),
+        )
+    blocks = resp.get("output", {}).get("message", {}).get("content", [])
+    return "".join(b.get("text", "") for b in blocks if "text" in b).strip()
+
+
+async def _persist_import_message(meeting_id: str, message: dict) -> None:
+    await _persist_message(meeting_id, message, log_tag="import")
+
+
+async def _handle_import_upload_url(state: ConnectionState, ws: WebSocket, data: dict) -> None:
+    """파일 가져오기 1단계 — 회의 소유를 확인하고 S3 서명 업로드 URL 을 준다."""
+    import_id = data.get("importId")
+    file_name = str(data.get("fileName") or "")[:200]
+
+    async def fail(message: str) -> None:
+        await _safe_send(ws, {"type": "import_status", "importId": import_id, "meetingId": data.get("meetingId"),
+                              "fileName": file_name, "phase": "error", "message": message})
+
+    if not importer.valid_import_id(import_id):
+        return await fail("잘못된 가져오기 요청입니다.")
+    meeting_id = await _claim_meeting(state, data.get("meetingId"))
+    if not meeting_id:
+        return await fail("이 회의에는 파일을 올릴 수 없습니다.")
+    if not config.AUDIO_BUCKET:
+        return await fail("파일 저장소가 설정되지 않았습니다.")
+    try:
+        kind, ext = importer.classify(file_name)
+        size = int(data.get("size") or 0)
+        if size <= 0:
+            raise importer.ImportFailure("빈 파일입니다.")
+        if size > importer.max_bytes(kind):
+            limit_mb = importer.max_bytes(kind) // (1024 * 1024)
+            raise importer.ImportFailure(f"파일이 너무 큽니다. {limit_mb} MB 이하만 올릴 수 있습니다.")
+    except (importer.ImportFailure, TypeError, ValueError) as exc:
+        return await fail(str(exc) if isinstance(exc, importer.ImportFailure) else "잘못된 파일 크기입니다.")
+    key = importer.upload_key(meeting_id, import_id, ext)
+    content_type = importer.CONTENT_TYPES[ext]
+    now = asyncio.get_running_loop().time()
+    _prune_pending_imports(now)
+    if import_id in _pending_imports:
+        return await fail("이미 진행 중인 가져오기입니다.")
+    _pending_imports[import_id] = (state.user_id, importer.ImportJob(
+        meeting_id=meeting_id, import_id=import_id, file_name=file_name, kind=kind, ext=ext, key=key,
+    ), now)
+    url = await importer.presign_upload(key, content_type)
+    await _safe_send(ws, {
+        "type": "import_upload_url", "importId": import_id, "meetingId": meeting_id,
+        "kind": kind, "uploadUrl": url, "contentType": content_type,
+    })
+
+
+async def _handle_start_import(state: ConnectionState, ws: WebSocket, data: dict) -> None:
+    """파일 가져오기 2단계 — 업로드가 끝난 파일을 백그라운드에서 발화로 등록한다."""
+    import_id = data.get("importId") or ""
+    pending = _pending_imports.get(import_id)
+    job = None
+    if pending is not None and pending[0] == state.user_id:
+        _pending_imports.pop(import_id, None)
+        job = pending[1]
+    if job is None:
+        await _safe_send(ws, {"type": "import_status", "importId": data.get("importId"),
+                              "phase": "error", "message": "업로드 정보를 찾지 못했습니다. 다시 올려 주세요."})
+        return
+    try:
+        job.source_lang, job.translation_target = parse_language_settings("transcribe", data)
+    except ValueError as exc:
+        await _safe_send(ws, {"type": "import_status", "importId": job.import_id, "meetingId": job.meeting_id,
+                              "phase": "error", "message": str(exc)})
+        return
+    job.model_id = data.get("modelId") or config.BEDROCK_MODEL_ID
+    user_id = state.user_id
+
+    async def send(payload: dict) -> None:
+        await _send_to_user(user_id, payload)
+
+    # 연결이 끊겨도 끝까지 저장한다 — 연결 상태와 무관한 모듈 태스크로 둔다
+    task = asyncio.create_task(importer.run_import(
+        job, send=send, translate=_translate_text, persist=_persist_import_message,
+    ))
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
 async def _authenticate(ws: WebSocket) -> tuple[str, str]:
     """첫 메시지의 Cognito ID 토큰을 검증해 (sub, email)을 돌려준다. 실패하면 AuthError."""
     try:
@@ -2097,6 +2211,12 @@ async def ws_endpoint(
                             await _safe_send(_ws, payload)
 
                         asyncio.create_task(run_unpublish(_send_unpub, mid))
+
+            elif action == "importUploadUrl":
+                await _handle_import_upload_url(state, ws, data)
+
+            elif action == "startImport":
+                await _handle_start_import(state, ws, data)
 
             elif action == "ttsRequest":
                 msg_id = data.get("messageId") or generate_message_id()

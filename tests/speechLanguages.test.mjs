@@ -130,3 +130,33 @@ test('reopened meetings only merge speech with the same source and destination l
     ]
   )
 })
+
+test('reopened meetings keep imported file utterances as separate bubbles', () => {
+  const { toMeeting } = loadTypeScript('src/lib/api.ts', {
+    '@/lib/cognito': { getIdToken: () => null },
+  })
+  const speech = (index, extra = {}) => ({
+    id: `m-${index}`,
+    speaker: 'speaker1',
+    detectedLanguage: 'ko',
+    targetLanguage: 'en',
+    originalText: `문단 ${index}.`,
+    translatedText: `Para ${index}.`,
+    timestamp: `2026-12-11T00:00:00.00${index}Z`,
+    ...extra,
+  })
+  const meeting = toMeeting({
+    meetingId: 'imported',
+    title: '가져온 회의',
+    createdAt: '2026-12-11T00:00:00Z',
+    messages: [speech(1, { importId: 'x' }), speech(2, { importId: 'x' }), speech(3)],
+  })
+  assert.deepEqual(
+    meeting.messages.map((m) => [m.original, m.imported === true]),
+    [
+      ['문단 1.', true],
+      ['문단 2.', true],
+      ['문단 3.', false],
+    ]
+  )
+})

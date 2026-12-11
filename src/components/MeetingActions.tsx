@@ -18,6 +18,8 @@ interface Props {
   wsConnected: boolean
   audioPrep: AudioPrepState | null
   onDownloadAudio: () => void
+  /** 텍스트·오디오 파일을 골라 대화로 등록한다 */
+  onImportFile?: () => void
 }
 
 interface StatusProps {
@@ -89,24 +91,44 @@ export function MeetingStatus({ endState, audioPrep }: StatusProps) {
 }
 
 /** A secondary recording action, placed alongside start/stop and meeting end. */
-export default function MeetingActions({ wsConnected, audioPrep, onDownloadAudio }: Props) {
+export default function MeetingActions({
+  wsConnected,
+  audioPrep,
+  onDownloadAudio,
+  onImportFile,
+}: Props) {
   const preparing = audioPrep?.pending ?? false
 
   return (
-    <button
-      type="button"
-      onClick={onDownloadAudio}
-      disabled={!wsConnected || preparing}
-      aria-label="녹음 다운로드"
-      aria-busy={preparing}
-      title={preparing ? '녹음 파일 준비 중' : '녹음 다운로드'}
-      className="ui-button min-h-11 w-full justify-start gap-2"
-    >
-      <Icon
-        name={preparing ? 'loader' : 'download'}
-        className={`h-4 w-4 ${preparing ? 'animate-spin' : ''}`}
-      />
-      <span>{preparing ? '파일 준비 중…' : '녹음 다운로드'}</span>
-    </button>
+    <>
+      {onImportFile && (
+        <button
+          type="button"
+          onClick={onImportFile}
+          disabled={!wsConnected}
+          aria-label="파일 올리기"
+          title="텍스트(txt·md·srt·vtt)나 오디오 파일을 대화로 등록합니다"
+          className="ui-button min-h-11 w-full justify-start gap-2"
+        >
+          <Icon name="upload" className="h-4 w-4" />
+          <span>파일 올리기</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onDownloadAudio}
+        disabled={!wsConnected || preparing}
+        aria-label="녹음 다운로드"
+        aria-busy={preparing}
+        title={preparing ? '녹음 파일 준비 중' : '녹음 다운로드'}
+        className="ui-button min-h-11 w-full justify-start gap-2"
+      >
+        <Icon
+          name={preparing ? 'loader' : 'download'}
+          className={`h-4 w-4 ${preparing ? 'animate-spin' : ''}`}
+        />
+        <span>{preparing ? '파일 준비 중…' : '녹음 다운로드'}</span>
+      </button>
+    </>
   )
 }

@@ -87,6 +87,13 @@ async def s3_client():
 
 
 @asynccontextmanager
+async def transcribe_client():
+    """배치 Transcribe — 올린 오디오 파일 받아쓰기(StartTranscriptionJob)."""
+    async with _session.create_client("transcribe", region_name=config.REGION) as client:
+        yield client
+
+
+@asynccontextmanager
 async def sesv2_client():
     async with _session.create_client("sesv2", region_name=config.REGION) as client:
         yield client

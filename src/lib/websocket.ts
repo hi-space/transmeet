@@ -107,7 +107,56 @@ export interface PongServerMessage {
   timestamp: string
 }
 
+// ─── 파일 가져오기 ────────────────────────────────────────────────────────────
+export type ImportPhase =
+  | 'uploading'
+  | 'reading'
+  | 'transcribing'
+  | 'translating'
+  | 'done'
+  | 'error'
+
+export interface ImportUploadUrlServerMessage {
+  type: 'import_upload_url'
+  importId: string
+  meetingId: string
+  kind: 'text' | 'audio'
+  uploadUrl: string
+  contentType: string
+}
+
+export interface ImportStatusServerMessage {
+  type: 'import_status'
+  importId?: string
+  meetingId?: string
+  fileName?: string
+  kind?: 'text' | 'audio'
+  phase: ImportPhase
+  done?: number
+  total?: number
+  message?: string
+}
+
+export interface ImportMessageServerMessage {
+  type: 'import_message'
+  importId: string
+  meetingId: string
+  message: {
+    id: string
+    speaker: string
+    originalText: string
+    translatedText: string
+    detectedLanguage: string
+    targetLanguage?: string
+    timestamp: string
+    importId: string
+  }
+}
+
 export type WsServerMessage =
+  | ImportUploadUrlServerMessage
+  | ImportStatusServerMessage
+  | ImportMessageServerMessage
   | SttStatusServerMessage
   | SttFallbackServerMessage
   | SubtitleServerMessage
