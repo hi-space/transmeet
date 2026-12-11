@@ -829,11 +829,17 @@ export class TransmeetStack extends cdk.Stack {
 
     // ─── Security Groups ────────────────────────────────────────────────────────
 
-    // 계정에 VPC Block Public Access(block-ingress)가 켜져 있어(2026-12-09, AWS 내부 보안 조치)
-    // IGW 를 통한 인바운드가 전부 막힌다. 그래서 ALB 는 internal 로 private 서브넷에 두고
-    // CloudFront 가 VPC Origin(AWS 내부망 ENI)으로 붙는다. 기본 VPC 에는 public 서브넷뿐이라
-    // IGW 경로가 없는 private 서브넷을 직접 만든다. us-east-1e(use1-az3)는 VPC Origin 미지원이라 뺀다.
+    // 계정에 VPC Block Public Access(block-ingress)가 켜져 있다(2026-12-09, AWS 내부 보안 조치).
+    // 이 모드에서는 IGW 를 지나는 트래픽이 양방향 모두 막힌다(NAT 경유 아웃바운드만 허용, allow-egress 예외는
+    // block-bidirectional 모드에서만 의미가 있음). CloudFront VPC Origin 도 BPA 가 걸린 서브넷에는 생성되지 않는다.
+    // 그래서 TransMeet 전용 서브넷을 만들어 그 서브넷에만 allow-bidirectional 예외를 건다 — 기본 VPC 의
+    // 공용 서브넷(다른 프로젝트와 공유)은 건드리지 않는다.
+    //  - ALB: internal, IGW 경로 없는 private 서브넷 → 예외가 있어도 인터넷에서 닿지 않는다. CloudFront 만 VPC Origin 으로 붙는다.
+    //  - 태스크: IGW 경로 있는 public 서브넷 + 공인 IP(Bedrock·Transcribe·ECR 아웃바운드, NAT 불필요).
+    //    인바운드는 taskSg 가 ALB SG 의 8000 만 허용하므로 인터넷에서 직접 들어올 수 없다.
+    // us-east-1e(use1-az3)는 VPC Origin 미지원이라 뺀다.
     const wsAzs = ['us-east-1a', 'us-east-1b', 'us-east-1c'];
+    const defaultVpcIgwId = 'igw-0f9a3fb2f47022261'; // 기본 VPC 의 IGW (Vpc.fromLookup 은 IGW ID 를 주지 않는다)
     const albPrivateSubnets = wsAzs.map(
       (az, i) =>
         new ec2.PrivateSubnet(this, `WsAlbPrivateSubnet${i + 1}`, {
@@ -842,6 +848,28 @@ export class TransmeetStack extends cdk.Stack {
           cidrBlock: `172.31.${96 + i}.0/24`,
         })
     );
+    const taskDefaultRoutes: ec2.CfnRoute[] = [];
+    const taskPublicSubnets = wsAzs.map((az, i) => {
+      const subnet = new ec2.PublicSubnet(this, `WsTaskPublicSubnet${i + 1}`, {
+        vpcId: vpc.vpcId,
+        availabilityZone: az,
+        cidrBlock: `172.31.${99 + i}.0/24`,
+      });
+      const route = new ec2.CfnRoute(this, `WsTaskPublicSubnet${i + 1}DefaultRoute`, {
+        routeTableId: subnet.routeTable.routeTableId,
+        destinationCidrBlock: '0.0.0.0/0',
+        gatewayId: defaultVpcIgwId,
+      });
+      taskDefaultRoutes.push(route);
+      return subnet;
+    });
+    const bpaExclusion = (subnet: ec2.ISubnet, id: string) =>
+      new ec2.CfnVPCBlockPublicAccessExclusion(this, id, {
+        subnetId: subnet.subnetId,
+        internetGatewayExclusionMode: 'allow-bidirectional',
+      });
+    const albBpaExclusions = albPrivateSubnets.map((sn, i) => bpaExclusion(sn, `WsAlbSubnetBpaExclusion${i + 1}`));
+    const taskBpaExclusions = taskPublicSubnets.map((sn, i) => bpaExclusion(sn, `WsTaskSubnetBpaExclusion${i + 1}`));
 
     // CloudFront origin-facing 관리형 프리픽스 목록만 허용한다 (VPC Origin 트래픽 포함).
     const cloudfrontOriginFacing = ec2.PrefixList.fromLookup(this, 'CloudFrontOriginFacing', {
@@ -865,6 +893,8 @@ export class TransmeetStack extends cdk.Stack {
       vpcSubnets: { subnets: albPrivateSubnets },
       securityGroup: albSg,
     });
+    // VPC Origin 은 ALB 를 참조하므로, ALB 가 예외 뒤에 만들어지면 VPC Origin 도 예외가 걸린 서브넷에 생성된다.
+    albBpaExclusions.forEach((ex) => alb.node.addDependency(ex));
 
     // 타깃 그룹은 ALB 하나에만 붙는다. ALB 를 internal 로 교체할 때 새 리스너가 옛 ALB 에 붙은 TG 를 못 쓰므로
     // (ServiceLimitExceeded) ID 를 바꿔 TG 도 새로 만든다 — 옛 ALB·리스너·TG 는 정리 단계에서 함께 지워진다.
@@ -892,11 +922,16 @@ export class TransmeetStack extends cdk.Stack {
       taskDefinition: taskDef,
       desiredCount: 1,
       securityGroups: [taskSg],
-      // 태스크는 public 서브넷 + 공인 IP 그대로 둔다(BPA block-ingress 는 아웃바운드와 그 응답을 막지 않아
-      // Bedrock·Transcribe·ECR 호출은 된다, NAT 불필요). IP 타깃은 ALB 가 켜진 AZ 에 있어야 트래픽을 받으므로 AZ 를 맞춘다.
+      // BPA 예외가 걸린 전용 public 서브넷 + 공인 IP. IP 타깃은 ALB 가 켜진 AZ 에 있어야 트래픽을 받으므로 AZ 를 맞춘다.
       assignPublicIp: true,
-      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC, availabilityZones: wsAzs },
+      vpcSubnets: { subnets: taskPublicSubnets },
+      // 새 태스크가 계속 못 뜨면(예: 네트워크로 ECR 접근 불가) CFN 이 3시간 기다리지 않고 몇 분 만에 롤백한다.
+      circuitBreaker: { enable: true, rollback: true },
     });
+    // 예외가 먼저 있어야 새 태스크가 ECR 에서 이미지를 받는다.
+    taskBpaExclusions.forEach((ex) => service.node.addDependency(ex));
+    // 기본 경로(IGW)도 먼저 있어야 한다 — 서비스는 서브넷만 참조하므로 경로 의존을 따로 건다.
+    taskDefaultRoutes.forEach((r) => service.node.addDependency(r));
 
     service.attachToApplicationTargetGroup(targetGroup);
 
