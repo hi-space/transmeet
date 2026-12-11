@@ -715,6 +715,37 @@ export default function Home() {
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
       if (importEventRef.current(msg)) return
+      if (msg.type === 'messages_cleared') {
+        if (msg.error || !msg.meetingId) {
+          setRecordingNotice(msg.error ?? '대화를 지우지 못했습니다.')
+          return
+        }
+        const clearedId = msg.meetingId
+        setMeetings((prev) =>
+          prev.map((meeting) =>
+            meeting.id === clearedId
+              ? {
+                  ...meeting,
+                  messages: [],
+                  messageCount: 0,
+                  summary: undefined,
+                  summaryGeneratedStyle: undefined,
+                  summaryGeneratedLabel: undefined,
+                  brief: undefined,
+                  briefUpdatedAt: undefined,
+                  briefMessageCount: 0,
+                  briefLastMessageId: undefined,
+                }
+              : meeting
+          )
+        )
+        setRecordingNotice(
+          msg.stoppedImports
+            ? '대화를 비우고 진행 중이던 파일 가져오기를 멈췄습니다.'
+            : '대화를 비웠습니다.'
+        )
+        return
+      }
       if (msg.type === 'stt_status') {
         setSttStatuses((previous) => ({ ...previous, [msg.provider]: msg }))
         return
@@ -1540,6 +1571,13 @@ export default function Home() {
     },
     [activeMeetingId, fileImport]
   )
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+  const confirmClearMessages = useCallback(() => {
+    setClearConfirmOpen(false)
+    if (!activeMeetingId) return
+    if (!sendImportAction({ action: 'clearMessages', meetingId: activeMeetingId }))
+      setRecordingNotice('서버에 연결되지 않아 대화를 지우지 못했습니다.')
+  }, [activeMeetingId, sendImportAction])
   const activeImports = Object.values(fileImport.imports).filter(
     (item) => item.meetingId === activeMeetingId
   )
@@ -2936,6 +2974,12 @@ export default function Home() {
                   audioPrep={activeAudioPrep}
                   onDownloadAudio={handleDownloadAudio}
                   onImportFile={() => importInputRef.current?.click()}
+                  onClearMessages={
+                    (activeMeeting?.messages.length ?? 0) > 0 ||
+                    activeImports.some((i) => i.phase !== 'done' && i.phase !== 'error')
+                      ? () => setClearConfirmOpen(true)
+                      : undefined
+                  }
                 />
               ) : undefined
             }
@@ -3014,6 +3058,35 @@ export default function Home() {
           className="ui-drawer"
         >
           <MeetingSidebar {...sidebarProps} />
+        </Dialog>
+      )}
+      {clearConfirmOpen && (
+        <Dialog labelledBy="clear-messages-title" onClose={() => setClearConfirmOpen(false)}>
+          <div className="p-4">
+            <h2 id="clear-messages-title" className="text-sm font-semibold text-ink">
+              대화를 모두 지울까요?
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              이 회의의 대화 {activeMeeting?.messages.length ?? 0}개와 요약이 영구히 지워지고, 진행
+              중인 파일 가져오기도 멈춥니다. 회의 제목·녹음 파일·공유 페이지는 남습니다.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setClearConfirmOpen(false)}
+                className="ui-button"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={confirmClearMessages}
+                className="ui-button bg-red-600 text-white hover:!bg-red-700 hover:!text-white"
+              >
+                지우기
+              </button>
+            </div>
+          </div>
         </Dialog>
       )}
       {settingsOpen && (

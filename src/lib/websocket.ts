@@ -153,7 +153,17 @@ export interface ImportMessageServerMessage {
   }
 }
 
+/** 대화 비우기 결과 — 같은 사용자의 모든 연결로 온다 */
+export interface MessagesClearedServerMessage {
+  type: 'messages_cleared'
+  meetingId?: string
+  removed?: number
+  stoppedImports?: number
+  error?: string
+}
+
 export type WsServerMessage =
+  | MessagesClearedServerMessage
   | ImportUploadUrlServerMessage
   | ImportStatusServerMessage
   | ImportMessageServerMessage

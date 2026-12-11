@@ -482,6 +482,10 @@ async def run_import(
         await status("done", done=saved, total=total)
         logger.info("[import] done meeting_id=%s import_id=%s kind=%s saved=%d",
                     job.meeting_id, job.import_id, job.kind, saved)
+    except asyncio.CancelledError:
+        # 대화 비우기로 멈췄다 — 알리고 정리한 뒤 취소를 그대로 전한다
+        await status("error", message="대화를 비워서 가져오기를 멈췄습니다.", done=saved)
+        raise
     except ImportFailure as exc:
         await status("error", message=str(exc), done=saved)
     except Exception:

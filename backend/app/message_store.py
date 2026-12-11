@@ -135,3 +135,56 @@ async def load_messages(
         start_key = resp.get("LastEvaluatedKey")
         if not start_key:
             return messages
+
+
+# 대화를 비울 때 회의 항목에서 함께 지우는 파생 속성 — 지운 대화로 만든 요약·브리프는 새 내용과 어긋난다
+DERIVED_MEETING_FIELDS = (
+    "summary", "summarizedAt", "summaryGeneratedStyle", "summaryGeneratedLabel",
+    "brief", "briefUpdatedAt", "briefMessageCount", "briefLastMessageId",
+)
+BATCH_SIZE = 25
+
+
+async def clear_messages(ddb, meeting_id: str, *, updated_at: str) -> int:
+    """회의의 대화를 모두 지우고 messageCount 를 0 으로, 요약·브리프를 없앤다. 지운 건수를 돌려준다.
+
+    키만 읽어 25개씩 BatchWrite 하고, 처리 못 한 항목은 간격을 늘려 다시 보낸다.
+    회의 항목이 없으면(조건 실패) ClientError 를 그대로 던진다.
+    """
+    keys: List[Dict[str, Dict[str, str]]] = []
+    start_key = None
+    while True:
+        params = {
+            "TableName": config.MESSAGES_TABLE,
+            "KeyConditionExpression": "meetingId = :m",
+            "ExpressionAttributeValues": {":m": {"S": meeting_id}},
+            "ProjectionExpression": "meetingId, sk",
+            "ConsistentRead": True,
+        }
+        if start_key:
+            params["ExclusiveStartKey"] = start_key
+        resp = await ddb.query(**params)
+        keys.extend({"meetingId": item["meetingId"], "sk": item["sk"]} for item in resp.get("Items", []))
+        start_key = resp.get("LastEvaluatedKey")
+        if not start_key:
+            break
+    for i in range(0, len(keys), BATCH_SIZE):
+        requests = [{"DeleteRequest": {"Key": key}} for key in keys[i:i + BATCH_SIZE]]
+        for attempt in range(MAX_RETRIES + 1):
+            resp = await ddb.batch_write_item(RequestItems={config.MESSAGES_TABLE: requests})
+            requests = (resp.get("UnprocessedItems") or {}).get(config.MESSAGES_TABLE) or []
+            if not requests:
+                break
+            if attempt == MAX_RETRIES:
+                raise RuntimeError(f"clear_messages: {len(requests)} deletes left unprocessed")
+            delay = BASE_DELAY * (2 ** attempt)
+            await _sleep(delay + random.uniform(0, delay))
+    await ddb.update_item(
+        TableName=config.MEETINGS_TABLE,
+        Key={"meetingId": {"S": meeting_id}},
+        UpdateExpression="SET messageCount = :zero, #updatedAt = :ts REMOVE " + ", ".join(DERIVED_MEETING_FIELDS),
+        ConditionExpression="attribute_exists(meetingId)",
+        ExpressionAttributeNames={"#updatedAt": "updatedAt"},
+        ExpressionAttributeValues={":zero": {"N": "0"}, ":ts": {"S": updated_at}},
+    )
+    return len(keys)

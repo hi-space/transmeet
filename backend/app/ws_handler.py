@@ -1828,6 +1828,8 @@ WS_AUTH_TIMEOUT_SECS = 10.0
 # 업로드 URL 을 받았지만 아직 startImport 하지 않은 가져오기: importId → (user_id, job, 만든 시각).
 # 연결이 아니라 프로세스에 둔다 — 큰 파일을 올리는 동안 WS 가 다시 붙어도 이어서 시작할 수 있다.
 _pending_imports: Dict[str, tuple] = {}
+# 회의별로 돌고 있는 가져오기 태스크 — 대화를 비우면 멈춘다(안 멈추면 옛 발화가 계속 들어온다)
+_running_imports: Dict[str, set] = {}
 PENDING_IMPORT_TTL_SECS = importer.UPLOAD_URL_EXPIRES + 3600
 
 
@@ -1937,6 +1939,42 @@ async def _handle_start_import(state: ConnectionState, ws: WebSocket, data: dict
     ))
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+    running = _running_imports.setdefault(job.meeting_id, set())
+    running.add(task)
+    task.add_done_callback(running.discard)
+
+
+async def _handle_clear_messages(state: ConnectionState, ws: WebSocket, data: dict) -> None:
+    """회의의 대화를 모두 지운다. 진행 중인 가져오기는 멈추고, 요약·브리프도 지운다.
+
+    회의 제목·녹음 오디오·공유 페이지는 남긴다. 결과는 같은 사용자의 모든 연결에 보낸다(다른 탭도 비우게).
+    """
+    meeting_id = await _claim_meeting(state, data.get("meetingId"))
+    if not meeting_id:
+        await _safe_send(ws, {"type": "messages_cleared", "meetingId": data.get("meetingId"),
+                              "error": "이 회의의 대화는 지울 수 없습니다."})
+        return
+    # 1) 가져오기를 먼저 멈춘다 — 업로드 대기 중인 것도 버린다
+    for import_id, (owner, job, _) in list(_pending_imports.items()):
+        if owner == state.user_id and job.meeting_id == meeting_id:
+            _pending_imports.pop(import_id, None)
+    stopped = [t for t in _running_imports.get(meeting_id, set()) if not t.done()]
+    for task in stopped:
+        task.cancel()
+    if stopped:
+        await asyncio.wait(stopped, timeout=10)
+    # 2) 대화·요약·브리프 삭제
+    try:
+        async with dynamodb_client() as ddb:
+            removed = await message_store.clear_messages(ddb, meeting_id, updated_at=_iso_now())
+    except Exception:
+        logger.exception("[clear] failed meeting_id=%s", meeting_id)
+        await _safe_send(ws, {"type": "messages_cleared", "meetingId": meeting_id,
+                              "error": "대화를 지우지 못했습니다. 잠시 후 다시 시도해 주세요."})
+        return
+    logger.info("[clear] meeting_id=%s removed=%d stopped_imports=%d", meeting_id, removed, len(stopped))
+    await _send_to_user(state.user_id, {"type": "messages_cleared", "meetingId": meeting_id,
+                                        "removed": removed, "stoppedImports": len(stopped)})
 
 
 async def _authenticate(ws: WebSocket) -> tuple[str, str]:
@@ -2217,6 +2255,9 @@ async def ws_endpoint(
 
             elif action == "startImport":
                 await _handle_start_import(state, ws, data)
+
+            elif action == "clearMessages":
+                await _handle_clear_messages(state, ws, data)
 
             elif action == "ttsRequest":
                 msg_id = data.get("messageId") or generate_message_id()

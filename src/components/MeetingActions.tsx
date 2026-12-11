@@ -20,6 +20,8 @@ interface Props {
   onDownloadAudio: () => void
   /** 텍스트·오디오 파일을 골라 대화로 등록한다 */
   onImportFile?: () => void
+  /** 대화를 모두 지운다 (확인 창은 부르는 쪽이 띄운다) */
+  onClearMessages?: () => void
 }
 
 interface StatusProps {
@@ -96,6 +98,7 @@ export default function MeetingActions({
   audioPrep,
   onDownloadAudio,
   onImportFile,
+  onClearMessages,
 }: Props) {
   const preparing = audioPrep?.pending ?? false
 
@@ -112,6 +115,19 @@ export default function MeetingActions({
         >
           <Icon name="upload" className="h-4 w-4" />
           <span>파일 올리기</span>
+        </button>
+      )}
+      {onClearMessages && (
+        <button
+          type="button"
+          onClick={onClearMessages}
+          disabled={!wsConnected}
+          aria-label="대화 비우기"
+          title="이 회의의 대화와 요약을 모두 지웁니다 (제목·녹음은 남습니다)"
+          className="ui-button min-h-11 w-full justify-start gap-2"
+        >
+          <Icon name="trash" className="h-4 w-4" />
+          <span>대화 비우기</span>
         </button>
       )}
       <button
