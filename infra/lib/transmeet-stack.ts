@@ -925,8 +925,6 @@ export class TransmeetStack extends cdk.Stack {
       // BPA 예외가 걸린 전용 public 서브넷 + 공인 IP. IP 타깃은 ALB 가 켜진 AZ 에 있어야 트래픽을 받으므로 AZ 를 맞춘다.
       assignPublicIp: true,
       vpcSubnets: { subnets: taskPublicSubnets },
-      // 새 태스크가 계속 못 뜨면(예: 네트워크로 ECR 접근 불가) CFN 이 3시간 기다리지 않고 몇 분 만에 롤백한다.
-      circuitBreaker: { enable: true, rollback: true },
     });
     // 예외가 먼저 있어야 새 태스크가 ECR 에서 이미지를 받는다.
     taskBpaExclusions.forEach((ex) => service.node.addDependency(ex));
