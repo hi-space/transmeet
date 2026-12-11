@@ -102,8 +102,11 @@ def fake_s3(monkeypatch):
             raise ImportFailure("없음")
         return len(store[key])
 
-    async def read(key):
-        return store[key]
+    async def read(key, limit=None):
+        data = store[key]
+        if limit is not None and len(data) > limit:
+            raise ImportFailure("파일이 너무 큽니다.")
+        return data
 
     async def delete(keys):
         deleted.extend(keys)
@@ -249,7 +252,7 @@ def test_transcribe_file_polls_and_cleans_up(monkeypatch):
     monkeypatch.setattr(importer, "transcribe_client", lambda: fake)
     monkeypatch.setattr(importer.config, "AUDIO_BUCKET", "bucket")
 
-    async def read(key):
+    async def read(key, limit=None):
         return b'{"results": {"audio_segments": [{"start_time": "0", "transcript": "hi"}]}}'
 
     monkeypatch.setattr(importer, "_read_object", read)
@@ -283,7 +286,8 @@ def test_ws_upload_url_then_start_import(monkeypatch):
     async def claim(state, meeting_id):
         return meeting_id if meeting_id == "mine" else None
 
-    async def presign(key, content_type):
+    async def presign(key, content_type, size):
+        assert size == 10
         return f"https://s3/{key}?ct={content_type}"
 
     started = []
@@ -320,3 +324,36 @@ def test_ws_upload_url_then_start_import(monkeypatch):
     assert len(started) == 1
     job = started[0]
     assert (job.meeting_id, job.kind, job.source_lang, job.translation_target, job.model_id) == ("mine", "audio", "ko", "en", "m")
+
+
+def test_read_object_caps_size_with_range(monkeypatch):
+    calls = []
+
+    class Body:
+        def __init__(self, data):
+            self.data = data
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def read(self):
+            return self.data
+
+    class FakeS3:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get_object(self, **kw):
+            calls.append(kw)
+            return {"Body": Body(b"x" * 11)}  # 범위 끝(10)까지 = 11 바이트 → 한도 초과
+
+    monkeypatch.setattr(importer, "s3_client", lambda: FakeS3())
+    with pytest.raises(ImportFailure):
+        asyncio.run(importer._read_object("k", 10))
+    assert calls[0]["Range"] == "bytes=0-10"

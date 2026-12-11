@@ -81,9 +81,13 @@ async def agentcore_client():
 
 
 @asynccontextmanager
-async def s3_client():
-    async with _session.create_client("s3", region_name=config.REGION) as client:
+async def s3_client(client_config: AioConfig | None = None):
+    async with _session.create_client("s3", region_name=config.REGION, config=client_config) as client:
         yield client
+
+
+# 서명 URL 은 SigV4 로 — 기본(SigV2) 은 Content-Length 를 서명하지 않아 업로드 크기를 묶지 못한다
+S3_SIGV4_CONFIG = AioConfig(signature_version="s3v4")
 
 
 @asynccontextmanager

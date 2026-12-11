@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable, List, Optional, Tuple
 
 from .aws_clients import (
+    S3_SIGV4_CONFIG,
     dynamodb_client,
     generate_message_id,
     resolve_detected_language,
@@ -254,11 +255,15 @@ def group_audio_segments(segments: List[Segment]) -> List[Segment]:
 
 # ─── S3 · Transcribe ───────────────────────────────────────────────────────────
 
-async def presign_upload(key: str, content_type: str) -> str:
-    async with s3_client() as s3:
+async def presign_upload(key: str, content_type: str, size: int) -> str:
+    """PUT 서명 URL. Content-Length 를 서명에 넣어, 검사를 통과한 크기 그대로만 올릴 수 있다."""
+    async with s3_client(S3_SIGV4_CONFIG) as s3:
         return await s3.generate_presigned_url(
             "put_object",
-            Params={"Bucket": config.AUDIO_BUCKET, "Key": key, "ContentType": content_type},
+            Params={
+                "Bucket": config.AUDIO_BUCKET, "Key": key,
+                "ContentType": content_type, "ContentLength": size,
+            },
             ExpiresIn=UPLOAD_URL_EXPIRES,
         )
 
@@ -272,11 +277,21 @@ async def _object_size(key: str) -> int:
     return int(head.get("ContentLength") or 0)
 
 
-async def _read_object(key: str) -> bytes:
+async def _read_object(key: str, limit: Optional[int] = None) -> bytes:
+    """객체를 읽는다. limit 이 있으면 그보다 1 바이트만 더 읽어, 넘으면 ImportFailure.
+
+    크기 확인(head) 뒤 같은 URL 로 더 큰 파일을 덮어써도 메모리에 다 올리지 않는다.
+    """
+    params = {"Bucket": config.AUDIO_BUCKET, "Key": key}
+    if limit is not None:
+        params["Range"] = f"bytes=0-{limit}"
     async with s3_client() as s3:
-        obj = await s3.get_object(Bucket=config.AUDIO_BUCKET, Key=key)
+        obj = await s3.get_object(**params)
         async with obj["Body"] as body:
-            return await body.read()
+            data = await body.read()
+    if limit is not None and len(data) > limit:
+        raise ImportFailure("파일이 너무 큽니다.")
+    return data
 
 
 async def _delete_objects(keys: List[str]) -> None:
@@ -397,7 +412,7 @@ async def run_import(
             raise ImportFailure("파일이 너무 큽니다.")
         if job.kind == "text":
             await status("reading")
-            segments = [Segment(float(i), t) for i, t in enumerate(split_text(decode_text(await _read_object(job.key)), job.ext))]
+            segments = [Segment(float(i), t) for i, t in enumerate(split_text(decode_text(await _read_object(job.key, MAX_TEXT_BYTES)), job.ext))]
         else:
             await status("transcribing")
             segments = await transcribe_file(job)

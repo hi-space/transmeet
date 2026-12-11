@@ -1900,7 +1900,7 @@ async def _handle_import_upload_url(state: ConnectionState, ws: WebSocket, data:
     _pending_imports[import_id] = (state.user_id, importer.ImportJob(
         meeting_id=meeting_id, import_id=import_id, file_name=file_name, kind=kind, ext=ext, key=key,
     ), now)
-    url = await importer.presign_upload(key, content_type)
+    url = await importer.presign_upload(key, content_type, size)
     await _safe_send(ws, {
         "type": "import_upload_url", "importId": import_id, "meetingId": meeting_id,
         "kind": kind, "uploadUrl": url, "contentType": content_type,
