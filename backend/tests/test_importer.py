@@ -26,6 +26,16 @@ def test_split_text_paragraphs_join_wrapped_lines():
     assert importer.split_text(text) == ["first line wrapped tail.", "second para"]
 
 
+def test_split_text_keeps_finished_lines_apart_inside_paragraphs():
+    text = "오늘 회의는 일정을 정리합니다.\n\nWe agreed on the beta.\n한 줄씩 적은 대화록도 됩니다.\nwrapped line\ncontinues here"
+    assert importer.split_text(text) == [
+        "오늘 회의는 일정을 정리합니다.",
+        "We agreed on the beta.",
+        "한 줄씩 적은 대화록도 됩니다.",
+        "wrapped line continues here",
+    ]
+
+
 def test_split_text_chunks_long_paragraph_on_sentences():
     sentence = "가" * 300 + "."
     chunks = importer.split_text(f"{sentence} {sentence} {sentence}")

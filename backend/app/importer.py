@@ -164,7 +164,9 @@ def _chunk_long(text: str, limit: int = MAX_SEGMENT_CHARS) -> List[str]:
 def split_text(text: str, ext: str = "txt") -> List[str]:
     """텍스트 파일을 발화 단위로 나눈다.
 
-    빈 줄로 나뉜 문단이 있으면 문단 하나가 한 발화(문단 안 줄바꿈은 줄 바꿈 포장으로 보고 잇는다),
+    빈 줄로 나뉜 문단이 있으면 문단 단위로 보되, 문단 안에서는 문장 부호로 끝나지 않은 줄만
+    다음 줄과 잇는다(줄 바꿈 포장). 문장이 끝난 줄은 따로 둔다 — 문단과 한 줄짜리 대화가
+    섞인 파일에서 서로 다른 말이 한 말풍선에 들어가지 않게.
     빈 줄이 없으면 줄 하나가 한 발화다. 대화록은 보통 한 줄에 한 사람의 말이다.
     """
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -175,7 +177,18 @@ def split_text(text: str, ext: str = "txt") -> List[str]:
         return []
     blocks = re.split(r"\n\s*\n", text)
     if len(blocks) > 1:
-        units = [" ".join(line.strip() for line in block.splitlines() if line.strip()) for block in blocks]
+        units = []
+        for block in blocks:
+            current = ""
+            for line in (line.strip() for line in block.splitlines()):
+                if not line:
+                    continue
+                current = f"{current} {line}" if current else line
+                if _ENDS_SENTENCE.search(line):
+                    units.append(current)
+                    current = ""
+            if current:
+                units.append(current)
     else:
         units = [line.strip() for line in text.splitlines()]
     segments: List[str] = []
@@ -475,5 +488,10 @@ async def run_import(
         logger.exception("[import] failed meeting_id=%s import_id=%s", job.meeting_id, job.import_id)
         await status("error", message="파일을 가져오는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.", done=saved)
     finally:
-        await _delete_objects([job.key, transcript_key(job.meeting_id, job.import_id)])
+        await _delete_objects([
+            job.key,
+            transcript_key(job.meeting_id, job.import_id),
+            # Transcribe 가 출력 위치에 쓰기 권한 확인용으로 남기는 파일
+            f"meetings/{job.meeting_id}/imports/.write_access_check_file.temp",
+        ])
     return saved
