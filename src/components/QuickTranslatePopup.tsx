@@ -333,7 +333,7 @@ export default function QuickTranslatePopup({
         </button>
       </div>
       <div
-        className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
+        className="scrollbar-thin min-h-0 flex-auto overflow-y-auto overscroll-contain p-5"
         style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}
       >
         <div

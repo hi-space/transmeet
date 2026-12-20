@@ -127,6 +127,8 @@ async def scenario(browser, device, name):
         assert count == await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()
+        if device.get("is_mobile"):
+            await expect(page.get_by_role("button", name="번역하기", exact=True)).to_be_in_viewport(ratio=1)
         quick_input = page.get_by_label("번역할 내용")
         await check_focused_viewport(quick_input)
         await quick_input.fill("Thank you.")
