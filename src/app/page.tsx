@@ -234,6 +234,7 @@ export default function Home() {
   const [mobileBriefOpen, setMobileBriefOpen] = useState(false)
   const [desktopLayout, setDesktopLayout] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(true)
+  const [aiReplyMeetingId, setAiReplyMeetingId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const openSettings = useCallback((tab: SettingsTab) => {
@@ -2048,6 +2049,7 @@ export default function Home() {
   useEffect(() => {
     // 미팅을 바꾸면 그 미팅의 생성 상태를 복원한다 (생성 중이던 미팅으로 돌아오면 "생성 중")
     setPageGen(pageGenByMeetingRef.current.get(activeMeetingId) ?? PAGE_GEN_IDLE)
+    setAiReplyMeetingId(null)
   }, [activeMeetingId])
 
   // 마이크를 끄고 화면의 진행 중 자막 상태를 정리한다 (서버에 보내는 정지 신호는 호출부가 고른다)
@@ -3195,7 +3197,7 @@ export default function Home() {
                       key={activeMeetingId}
                       visible={desktopLayout || activeTab === 'voice'}
                       utterance={replyUtterance}
-                      deviceTranslation={settings.deviceTranslation}
+                      direct={settings.deviceTranslation && aiReplyMeetingId !== activeMeetingId}
                       connected={wsStatus === 'connected'}
                       onRequest={prepareReply}
                       streamHandlerRef={replyStreamRef}
@@ -3535,6 +3537,14 @@ export default function Home() {
         <SettingsPanel
           settings={settings}
           onUpdate={updateSettings}
+          replySuggestions={
+            activeMeetingId && settings.showConversation && settings.deviceTranslation
+              ? {
+                  enabled: aiReplyMeetingId === activeMeetingId,
+                  onChange: (enabled) => setAiReplyMeetingId(enabled ? activeMeetingId : null),
+                }
+              : undefined
+          }
           sttStatus={selectedSttStatus}
           sttConnected={wsStatus === 'connected'}
           onSttSelect={handleSttSelect}

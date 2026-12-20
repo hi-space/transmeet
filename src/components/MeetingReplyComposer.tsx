@@ -8,7 +8,7 @@ import { translateOnDevice } from '@/lib/deviceTranslation'
 import type { MeetingReplyMessage, ReplyChoice } from '@/lib/websocket'
 
 interface Props {
-  deviceTranslation: boolean
+  direct: boolean
   utterance: string
   connected: boolean
   visible: boolean
@@ -17,7 +17,7 @@ interface Props {
 }
 
 export default function MeetingReplyComposer({
-  deviceTranslation,
+  direct,
   utterance,
   connected,
   visible,
@@ -28,8 +28,6 @@ export default function MeetingReplyComposer({
   const [draftContext, setDraftContext] = useState('')
   const [editedEnglish, setEditedEnglish] = useState<string | null>(null)
   const [composing, setComposing] = useState(false)
-  const [useAi, setUseAi] = useState(false)
-  const direct = deviceTranslation && !useAi
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
   // Pin the other person's turn as soon as the user begins their own reply.
@@ -136,37 +134,6 @@ export default function MeetingReplyComposer({
 
   return (
     <section aria-label="영어로 답하기" className="border-t border-subtle bg-panel px-3 py-2.5">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor="meeting-reply-input" className="text-xs font-semibold text-ink">
-          영어로 답하기
-        </label>
-        {deviceTranslation && (
-          <button
-            type="button"
-            aria-pressed={useAi}
-            className="ui-button px-2 text-xs"
-            title="상대 발언과 키워드를 서버로 보내 답변을 추천받습니다"
-            onClick={() => {
-              setUseAi(!useAi)
-              setEditedEnglish(null)
-            }}
-          >
-            {useAi ? 'AI 추천 켜짐' : 'AI 답변 추천'}
-          </button>
-        )}
-        {korean && (
-          <button
-            type="button"
-            className="ui-button px-2 text-xs"
-            onClick={() => {
-              editIntent('')
-              inputRef.current?.focus()
-            }}
-          >
-            <Icon name="plus" className="h-3.5 w-3.5" />새 답변
-          </button>
-        )}
-      </div>
       {!intent && !direct && choices.length > 0 && (
         <div role="group" aria-label="상대 발언에 맞는 답변" className="mb-2 flex flex-wrap gap-1">
           {choices.map((choice) => (
@@ -185,6 +152,7 @@ export default function MeetingReplyComposer({
         <textarea
           ref={inputRef}
           id="meeting-reply-input"
+          aria-label="영어로 답하기"
           lang="ko"
           rows={1}
           maxLength={2000}
@@ -206,7 +174,7 @@ export default function MeetingReplyComposer({
           }}
           className="ui-input min-w-0 flex-1 resize-none"
         />
-        {!!intent && (
+        {!!intent && !editable && (
           <button
             type="button"
             onClick={() => setExpedite({ query })}
@@ -215,6 +183,20 @@ export default function MeetingReplyComposer({
             className="ui-button ui-button-tinted shrink-0"
           >
             {result?.phase === 'error' ? '다시 시도' : '작성'}
+          </button>
+        )}
+        {korean && (
+          <button
+            type="button"
+            aria-label="새 답변"
+            title="새 답변"
+            className="ui-icon-button shrink-0"
+            onClick={() => {
+              editIntent('')
+              inputRef.current?.focus()
+            }}
+          >
+            <Icon name="close" />
           </button>
         )}
       </div>
@@ -231,29 +213,23 @@ export default function MeetingReplyComposer({
         )}
       </div>
       {english !== undefined && (
-        <div className="mt-2">
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <label
-              htmlFor="meeting-reply-english"
-              className="text-xs font-medium text-accent-700 dark:text-accent-300"
-            >
-              내가 말할 영어
-            </label>
-            <CopyButton
-              label="복사"
-              title="영어 답변 복사"
-              disabled={!editable || !english.trim()}
-              onCopy={() => copyText(english)}
-            />
-          </div>
+        <div className="mt-2 flex items-start gap-2">
           <textarea
             id="meeting-reply-english"
+            aria-label="내가 말할 영어"
             lang="en"
             rows={2}
             value={english}
             readOnly={!editable}
             onChange={(event) => setEditedEnglish(event.target.value)}
-            className="ui-input resize-none leading-relaxed"
+            className="ui-input min-w-0 flex-1 resize-none leading-relaxed"
+          />
+          <CopyButton
+            compact
+            label="복사"
+            title="영어 답변 복사"
+            disabled={!editable || !english.trim()}
+            onCopy={() => copyText(english)}
           />
         </div>
       )}

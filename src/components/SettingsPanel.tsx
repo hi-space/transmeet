@@ -34,6 +34,7 @@ interface Props {
   settings: Settings
   onUpdate: (patch: Partial<Settings>) => void
   onClose: () => void
+  replySuggestions?: { enabled: boolean; onChange: (enabled: boolean) => void }
   sttStatus?: SttStatus
   sttConnected?: boolean
   onSttSelect?: (provider: SttProvider) => void
@@ -113,6 +114,7 @@ export default function SettingsPanel({
   onUpdate,
   onClose,
   sttStatus,
+  replySuggestions,
   sttConnected = false,
   onSttSelect,
   onPrepareStt,
@@ -296,6 +298,16 @@ export default function SettingsPanel({
                         ? '언어팩 준비하고 사용'
                         : '이 환경에서 사용 불가'}
                 </button>
+                {replySuggestions && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="ui-setting-label">이 회의의 AI 답변 추천</span>
+                    <Switch
+                      label="이 회의의 AI 답변 추천"
+                      checked={replySuggestions.enabled}
+                      onChange={replySuggestions.onChange}
+                    />
+                  </div>
+                )}
                 {deviceError && (
                   <p role="alert" className="ui-setting-hint">
                     {deviceError}

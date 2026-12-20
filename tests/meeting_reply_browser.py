@@ -66,6 +66,12 @@ async def scenario(browser, device, name):
         assert metrics["font"] >= 16 and abs(metrics["scale"] - 1) < .01, metrics
         assert metrics["viewport"] == metrics["content"] and metrics["x"] == metrics["offset"] == 0, metrics
 
+    async def open_settings():
+        await page.get_by_role("button", name="설정", exact=True).click()
+        full = page.get_by_role("button", name="전체 설정", exact=True)
+        if await full.is_visible():
+            await full.click()
+
     async def emit(message):
         await page.evaluate("msg => window.__recordingSockets.find(s => s.readyState === 1).emit(msg)", message)
 
@@ -83,6 +89,9 @@ async def scenario(browser, device, name):
         section = page.get_by_role("region", name="영어로 답하기")
         input_ko = section.get_by_label("영어로 답하기", exact=True)
         en = section.get_by_label("내가 말할 영어", exact=True)
+        await expect(input_ko).to_be_visible()
+        await expect(section.get_by_text("영어로 답하기", exact=True)).to_have_count(0)
+        await expect(section.get_by_role("button", name=re.compile("AI.*추천"))).to_have_count(0)
         auto = await request("")
         await expect(section.get_by_role("group")).to_have_count(0)
         await check_focused_viewport(input_ko)
@@ -107,10 +116,7 @@ async def scenario(browser, device, name):
         await en.fill("Friday afternoon works.")
         await expect(en).to_have_value("Friday afternoon works.")
 
-        await page.get_by_role("button", name="설정", exact=True).click()
-        full = page.get_by_role("button", name="전체 설정", exact=True)
-        if await full.is_visible():
-            await full.click()
+        await open_settings()
         prepare_pack = page.get_by_role("button", name="언어팩 준비하고 사용")
         if device.get("is_mobile"):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
@@ -153,6 +159,31 @@ async def scenario(browser, device, name):
         await expect(en).to_have_value(re.compile(r"[Ff]riday"), timeout=20000)
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply')")
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # The empty local composer takes exactly one input row plus its border and padding.
+        await section.get_by_role("button", name="새 답변").click()
+        spare_height = await input_ko.evaluate("""field => {
+            const panel = field.closest('section'), style = getComputedStyle(panel);
+            return panel.offsetHeight - field.offsetHeight - parseFloat(style.paddingTop)
+                   - parseFloat(style.paddingBottom) - parseFloat(style.borderTopWidth);
+        }""")
+        assert abs(spare_height) <= 1, spare_height
+        await page.goto(BASE + "/?meeting=m1")
+        await open_settings()
+        toggle = page.get_by_role("switch", name="이 회의의 AI 답변 추천")
+        await expect(toggle).not_to_be_checked()
+        await toggle.click()
+        await expect(toggle).to_be_checked()
+        await page.get_by_role("button", name="설정 닫기").click()
+        candidate_request = await request("")
+        assert candidate_request["utterance"] == msg["originalText"]
+        await emit({"type":"meeting_reply", "messageId":candidate_request["messageId"], "phase":"done", "choices":[choice]})
+        await section.get_by_role("button", name=choice["ko"]).click()
+        await expect(en).to_have_value(choice["en"])
+        await expect(section.get_by_text("내가 말할 영어", exact=True)).to_have_count(0)
+        await open_settings()
+        await toggle.click()
+        await expect(toggle).not_to_be_checked()
+        await page.get_by_role("button", name="설정 닫기").click()
         assert not errors, errors
         print(name, "passed", flush=True)
     except Exception:
