@@ -64,3 +64,12 @@ async def test_device_subtitle_persists_before_completion_without_bedrock(monkey
     assert all(payload["translationEngine"] == "device" for _, payload in trace)
     assert trace[1][1]["id"] == trace[-1][1]["messageId"]
     assert trace[-1][1]["translatedText"] == ""
+
+
+def test_fenced_choices_and_incomplete_last_candidate():
+    entry = {"ko": "시간대 묻기", "en": "What time works for you?"}
+    encoded = json.dumps(entry, ensure_ascii=False)
+    assert meeting_replies.parse_choices("```json\n[" + encoded + "]\n```") == [entry]
+    assert meeting_replies.parse_choices("[" + encoded + ', {"ko": "미완성') == [entry]
+    with pytest.raises(ValueError):
+        meeting_replies.parse_choices('[{"ko": "미완성')

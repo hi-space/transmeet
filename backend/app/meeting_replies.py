@@ -15,8 +15,9 @@ SYSTEM = (
 )
 CHOICES = (
     'Return only a JSON array of three distinct possible replies to the most recent point. '
-    'Each object has "ko" (a short Korean phrase expressing the reply) and "en" (one speakable '
-    'English sentence with the same meaning). Offer different ways to respond, such as clarifying '
+    'Each object has "ko" (a 2-5 word Korean intent button label, e.g. "시간대 묻기", never a full sentence) and "en" (one brief spoken '
+    'English sentence expressing that intent, under 22 words). Do not assume the speaker can attend, '
+    'promise a date, or offer a discount without their input. Offer different ways to respond, such as clarifying '
     'the request, checking a detail, or proposing a next step. Tailor them to the actual utterance.'
 )
 CUSTOM = (
@@ -28,11 +29,26 @@ CUSTOM = (
 
 
 def parse_choices(text):
-    choices = json.loads(text)
-    if not isinstance(choices, list):
+    # A capped generation may end halfway through the last item. Only complete
+    # JSON objects can become buttons; a clipped sentence is never selectable.
+    data = text.strip()
+    if data.startswith("```"):
+        data = data.partition("\n")[2].strip()
+    if not data.startswith("["):
         raise ValueError("Expected reply choices")
+    data = data[1:].lstrip()
+    decoder = json.JSONDecoder()
     valid = []
-    for item in choices:
+    while data and not data.startswith("]"):
+        try:
+            item, end = decoder.raw_decode(data)
+        except json.JSONDecodeError:
+            break
+        data = data[end:].lstrip()
+        if data.startswith(","):
+            data = data[1:].lstrip()
+        elif not data.startswith("]"):
+            data = ""
         if not isinstance(item, dict):
             continue
         ko, en = item.get("ko"), item.get("en")
@@ -61,8 +77,10 @@ async def prepare_reply(send, request_id, utterance, intent, model_id):
             "modelId": model_id,
             "system": [{"text": SYSTEM + " " + (CUSTOM if intent else CHOICES)}],
             "messages": [{"role": "user", "content": [{"text": data}]}],
-            "inferenceConfig": {"maxTokens": 1024 if intent else 512},
+            "inferenceConfig": {"maxTokens": 1024},
         }
+        if "claude-haiku-5-5" in model_id:
+            request["additionalModelRequestFields"] = {"thinking": {"type": "disabled"}}
         async with asyncio.timeout(20), bedrock_client() as br:
             if intent:
                 stream = await br.converse_stream(**request)
