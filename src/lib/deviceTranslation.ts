@@ -1,6 +1,8 @@
 // Bergamot's worker and Mozilla's pinned, memory-optimised EN/KO models run on this device.
 import models from './deviceTranslationModels.json'
 
+import type { DeviceModel, GenerativeModel } from './localTranslationModels'
+
 type Language = 'ko' | 'en'
 type ModelFile = { file: string; integrity: string }
 const modelHost =
@@ -160,19 +162,50 @@ export function supportsDeviceTranslation() {
   )
 }
 
-export async function translateOnDevice(text: string, from: Language, to: Language) {
+const modulePath = '/guide/local-translation/generative.js'
+type GenerativeRuntime = typeof import('../../public/guide/local-translation/generative')
+let generative: Promise<GenerativeRuntime> | undefined
+function getGenerative(): Promise<GenerativeRuntime> {
+  generative ??= import(/* webpackIgnore: true */ modulePath).catch((error) => {
+    generative = undefined
+    throw error
+  })
+  return generative!
+}
+
+export async function isDeviceModelStored(id: GenerativeModel) {
+  return (await getGenerative()).isStored(id)
+}
+
+export async function removeDeviceModel(id: GenerativeModel) {
+  await (await getGenerative()).remove(id)
+}
+
+export async function translateOnDevice(
+  text: string,
+  from: Language,
+  to: Language,
+  id: DeviceModel,
+  signal?: AbortSignal
+): Promise<string> {
   if (from === to || !text.trim()) return text
   if (!supportsDeviceTranslation())
     throw new Error('이 기기에서는 로컬 번역 엔진을 실행할 수 없습니다.')
+  if (id !== 'bergamot') return (await getGenerative()).translate(id, text, from, to, signal)
   engine ??= new DeviceTranslator()
   return engine.translate(text, from, to)
 }
 
-export async function prepareDeviceTranslation() {
-  await translateOnDevice('Hello.', 'en', 'ko')
-  await translateOnDevice('안녕하세요.', 'ko', 'en')
+export async function prepareDeviceTranslation(
+  id: DeviceModel,
+  options?: { download?: boolean; signal?: AbortSignal; onProgress?: (percent: number) => void }
+) {
+  if (id !== 'bergamot') return (await getGenerative()).prepare(id, options)
+  await translateOnDevice('Hello.', 'en', 'ko', id)
+  await translateOnDevice('안녕하세요.', 'ko', 'en', id)
 }
 
-export function releaseDeviceTranslation() {
-  engine?.close()
+export function releaseDeviceTranslation(id: DeviceModel) {
+  if (id === 'bergamot') engine?.close()
+  else if (generative) void generative.then((runtime) => runtime.release(id)).catch(() => {})
 }

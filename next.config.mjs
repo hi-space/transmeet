@@ -1,4 +1,4 @@
-import withPWAInit from '@ducanh2912/next-pwa'
+import withPWAInit, { runtimeCaching } from '@ducanh2912/next-pwa'
 import { cpSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -24,6 +24,17 @@ const withPWA = withPWAInit({
   dest: 'public',
   publicExcludes: ['!noprecache/**/*', '!guide/local-translation/**/*', '!device-mt/**/*'],
   disable: process.env.NODE_ENV === 'development',
+  // GGUF files already live in the model cache. Avoid a second multi-GB copy in Workbox.
+  workboxOptions: {
+    runtimeCaching: [
+      {
+        urlPattern: ({ url }) =>
+          url.hostname === 'huggingface.co' && url.pathname.endsWith('.gguf'),
+        handler: 'NetworkOnly',
+      },
+      ...runtimeCaching,
+    ],
+  },
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
   reloadOnOnline: true,

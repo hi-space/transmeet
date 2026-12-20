@@ -5,14 +5,8 @@
  * 반드시 클라이언트(useEffect / 이벤트 핸들러)에서만 호출할 것.
  */
 
-/** iOS(iPhone/iPad/iPod) 및 iPadOS 13+ (Macintosh로 위장) 판별 */
-export function isIOS(): boolean {
-  if (typeof navigator === 'undefined') return false
-  const ua = navigator.userAgent
-  if (/iPad|iPhone|iPod/.test(ua)) return true
-  // iPadOS 13+ 는 UA를 Macintosh로 보고하므로 터치 지원 여부로 구분
-  return ua.includes('Macintosh') && navigator.maxTouchPoints > 1
-}
+import { isIOS } from '../../public/guide/local-translation/models'
+export { isIOS }
 
 /**
  * 시스템 오디오 캡처(getDisplayMedia) 가능 여부.

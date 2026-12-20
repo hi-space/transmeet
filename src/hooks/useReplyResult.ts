@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { MeetingReplyMessage, ReplyChoice } from '@/lib/websocket'
 
-type Request = (id: string) => boolean | Promise<string>
+type Request = (id: string, signal: AbortSignal) => boolean | Promise<string>
 type Response = {
   request: Request
   id: string
@@ -43,6 +43,7 @@ export function useReplyResult(
   useEffect(() => {
     if (!active || !request || done) return
     const id = prefix + crypto.randomUUID()
+    const controller = new AbortController()
     let cancelled = false
     let deadline: ReturnType<typeof setTimeout>
     const complete = (text: string) => {
@@ -56,11 +57,11 @@ export function useReplyResult(
     const timer = setTimeout(
       () => {
         setResponse({ id, request, phase: 'pending' })
-        deadline = setTimeout(() => complete(''), 22000)
         try {
-          const started = request(id)
+          const started = request(id, controller.signal)
           if (typeof started !== 'boolean') void started.then(complete, () => complete(''))
           else if (!started) complete('')
+          else deadline = setTimeout(() => complete(''), 22000)
         } catch {
           complete('')
         }
@@ -69,6 +70,7 @@ export function useReplyResult(
     )
     return () => {
       cancelled = true
+      controller.abort()
       clearTimeout(timer)
       clearTimeout(deadline)
     }

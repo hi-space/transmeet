@@ -190,7 +190,12 @@ export default function QuickTranslatePopup({
 
     if (settings.deviceTranslation) {
       try {
-        const translated = await translateOnDevice(text, sourceLang, targetLang)
+        const translated = await translateOnDevice(
+          text,
+          sourceLang,
+          targetLang,
+          settings.deviceModel
+        )
         setResult({ text: translated })
         addRecord({ sourceText: text, targetText: translated, sourceLang, targetLang })
       } catch {
@@ -239,6 +244,7 @@ export default function QuickTranslatePopup({
     targetLang,
     settings.translationModel,
     settings.deviceTranslation,
+    settings.deviceModel,
     addRecord,
     wsConnected,
     sendTranslate,

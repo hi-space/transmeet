@@ -6,6 +6,7 @@ import Icon from '@/components/ui/Icon'
 import Switch from '@/components/ui/Switch'
 import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
+import type { DeviceModel } from '@/lib/localTranslationModels'
 import { translateOnDevice } from '@/lib/deviceTranslation'
 import {
   REPLY_TRANSLATION_PREFIX,
@@ -15,6 +16,7 @@ import {
 
 interface Props {
   deviceTranslation: boolean
+  deviceModel: DeviceModel
   suggestions: { enabled: boolean; onChange: (enabled: boolean) => void }
   utterance: string
   connected: boolean
@@ -91,6 +93,7 @@ function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdi
 
 export default function MeetingReplyComposer({
   deviceTranslation,
+  deviceModel,
   suggestions,
   utterance,
   connected,
@@ -114,9 +117,11 @@ export default function MeetingReplyComposer({
     () =>
       !intent || editedTranslation !== null
         ? null
-        : (id: string) =>
-            deviceTranslation ? translateOnDevice(intent, 'ko', 'en') : onTranslate(id, intent),
-    [intent, editedTranslation, deviceTranslation, onTranslate]
+        : (id: string, signal: AbortSignal) =>
+            deviceTranslation
+              ? translateOnDevice(intent, 'ko', 'en', deviceModel, signal)
+              : onTranslate(id, intent),
+    [intent, editedTranslation, deviceTranslation, deviceModel, onTranslate]
   )
   const prepare = useMemo(
     () =>

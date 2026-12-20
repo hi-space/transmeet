@@ -2,7 +2,36 @@
 // storing a Blob fails. Fixed-size chunks also avoid per-record size limits.
 const chunkSize = 4 * 1024 * 1024
 
-export async function browserCache() {
+// The async wllama reader requests bounded slices on the main thread. Satisfy those
+// from IndexedDB directly so WebKit never has to stage another full copy of a model.
+function fileRange(readChunk, start, end) {
+  const size = end - start
+  function offset(value) {
+    return value < 0 ? Math.max(size + value, 0) : Math.min(size, value)
+  }
+  return {
+    size,
+    slice(from = 0, to = size) {
+      const first = start + offset(from)
+      return fileRange(readChunk, first, Math.max(first, start + offset(to)))
+    },
+    async arrayBuffer() {
+      const output = new Uint8Array(size)
+      for (let position = start; position < end; ) {
+        const index = Math.floor(position / chunkSize)
+        const chunk = await readChunk(index)
+        const within = position % chunkSize
+        const length = Math.min(end - position, chunk.length - within)
+        if (length <= 0) throw new Error('Incomplete model file')
+        output.set(chunk.subarray(within, within + length), position - start)
+        position += length
+      }
+      return output.buffer
+    },
+  }
+}
+
+export async function browserCache(useRangeReads = () => false) {
   const db = await new Promise((resolve, reject) => {
     const open = indexedDB.open('transmeet-local-model-chunks-v1', 1)
     open.onupgradeneeded = () => {
@@ -74,6 +103,7 @@ export async function browserCache() {
       if (file.bytes <= chunkSize) {
         return new Blob(file.bytes ? [await part(0)] : [])
       }
+      if (useRangeReads()) return fileRange(part, 0, file.bytes)
       // A Blob composed of hundreds of JS-backed parts can exceed Safari's
       // memory budget during WASM startup. Materialize one disk-backed response.
       const staging = await caches.open('transmeet-model-read')

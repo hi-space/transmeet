@@ -13,6 +13,7 @@ import {
   normalizeTranslationModel,
   type TranslationModelId,
 } from '@/lib/translationModels'
+import { savedDeviceModel, type DeviceModel } from '@/lib/localTranslationModels'
 import { normalizeSpeechLanguages, type SpeechLanguages } from '@/lib/speechLanguages'
 
 export interface Settings extends SpeechLanguages {
@@ -24,6 +25,7 @@ export interface Settings extends SpeechLanguages {
   pollyVoiceId: string
   translationModel: TranslationModelId
   deviceTranslation: boolean
+  deviceModel: DeviceModel
   translationTiming: 'sentence' | 'realtime' | 'manual'
   partialTranslationMode: 'realtime' | 'sentence'
   partialThrottleMs: 500 | 1000 | 1500 | 2000 | 3000
@@ -61,6 +63,7 @@ const DEFAULT: Settings = {
   pollyVoiceId: 'Ruth',
   translationModel: DEFAULT_TRANSLATION_MODEL_ID,
   deviceTranslation: false,
+  deviceModel: 'lfm2',
   translationTiming: 'realtime',
   partialTranslationMode: 'sentence',
   partialThrottleMs: 1500,
@@ -93,6 +96,7 @@ export function useSettings() {
         // 이전 모델 선택도 현재 제공하는 글로벌 추론 프로필로 정리한다.
         loaded.translationModel = normalizeTranslationModel(loaded.translationModel)
         loaded.deviceTranslation = loaded.deviceTranslation === true
+        loaded.deviceModel = savedDeviceModel(savedSettings.deviceModel, loaded.deviceTranslation)
         loaded.sttProvider = normalizeSttProvider(loaded.sttProvider)
         loaded.sttChunkSeconds = normalizeSttChunkSeconds(loaded.sttChunkSeconds)
         loaded.receiveReplies =

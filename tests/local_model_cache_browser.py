@@ -25,6 +25,10 @@ async def main():
                 result = await page.evaluate("""async () => {
                     const cache = await (await import('./model-cache.js')).browserCache()
                     const file = await cache.read('fixture')
+                    const ranges = await (await import('./model-cache.js')).browserCache(() => true)
+                    const range = await ranges.read('fixture')
+                    const edge = await range.slice(4 * 1024 * 1024 - 2).slice(-8).arrayBuffer()
+                    if (edge.byteLength !== 8 || new Uint8Array(edge)[7] !== 123) throw Error('bad range')
                     const last = new Uint8Array(await file.slice(-1).arrayBuffer())[0]
                     const size = await cache.getSize('fixture')
                     await cache.delete('fixture')

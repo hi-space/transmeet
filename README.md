@@ -21,11 +21,10 @@ iPhone용 Xcode 프로젝트도 제공합니다. 기존 웹 화면과 계정을 
 
 **대화 탭 아래 답변란**에서 상대방의 최근 발언에 맞는 한국어 답변 후보를 누르면 바로 읽을 영어 문장이 표시됩니다. “금요일 오후 가능”처럼 키워드만 넣어도 영어 답변을 작성합니다. 입력칸 옆 **AI** 스위치를 켜면 일반 번역과 회의 맥락에 맞춘 AI 답변이 함께 표시됩니다. 각 영어 문장을 직접 수정하거나 복사할 수 있습니다.
 
-**설정 → 음성 · 번역 → 한↔영 기기 번역 → 언어팩 준비하고 사용**을 누르면 약 80MB의 양방향 모델과 실행 엔진을 준비합니다. 데스크톱 Chrome, Android 웹/PWA, iPhone 앱의 웹 화면이 같은 WebAssembly 워커를 사용합니다. 언어팩 준비가 끝나면 자막·빠른 번역·답변란의 문장 번역이 기기에서 실행됩니다. 이 모드에서 키워드를 확장하거나 상대 발언에 맞는 후보를 받으려면 답변 입력칸 옆의 **AI** 스위치를 켜세요. 음성 인식과 AI 추천에는 서버 연결이 필요합니다.
+**설정 → 음성 · 번역 → 한↔영 기기 번역**에서 LFM2 한↔영 또는 Google TranslateGemma 4B를 고르고 **받아서 사용**을 누릅니다. 다운로드 크기는 모델 이름 옆에 표시됩니다. 모델을 열면 자막, 빠른 번역, 답변란의 일반 번역에 적용됩니다. 두 모델을 받아 두면 **저장된 모델 사용**으로 전환할 수 있고, **모델 삭제**로 기기의 공간을 비울 수 있습니다. 음성 인식과 AI 답변 추천에는 서버 연결이 필요합니다. iPhone에서 사용할 수 있는 회의용 모델은 LFM2입니다. Google 모델은 데스크톱 Chrome과 Android에서 선택할 수 있습니다.
 
-**설정 → 음성 · 번역 → 로컬 생성형 번역 시험**에서 LFM2 한↔영 모델(약 731MB)을 별도로 내려받고 직접 문장을 번역해 볼 수 있습니다. 시험 화면에서 내려받은 모델을 삭제할 수 있습니다.
+LFM2는 Liquid AI의 모델을 gyung이 한↔영 번역용으로 추가 학습한 버전입니다. Google 모델은 TranslateGemma 4B입니다. 두 모델은 wllama로 기기에서 실행합니다. 이전 버전에서 Mozilla 언어팩을 켜 둔 기기는 새 모델을 선택할 때까지 기존 번역을 사용합니다. [LFM2 한↔영 모델](https://huggingface.co/gyung/lfm2-1.2b-koen-mt-v6.4-merged) · [Google TranslateGemma](https://huggingface.co/google/translategemma-4b-it)
 
-기기 번역은 Mozilla의 한↔영 `base-memory` 모델과 Bergamot을 사용합니다. [모델 출처](https://github.com/mozilla/translations) · [실행 엔진 소스](https://github.com/browsermt/bergamot-translator)
 
 ## Features
 

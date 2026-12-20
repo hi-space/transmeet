@@ -1,17 +1,17 @@
 """Run against a local dev build configured as in meeting_controls_browser.py.
-Meeting services are intercepted; model files are real, pinned Mozilla language packs.
+Meeting services are intercepted; model files are real, pinned local translation models.
 """
 import asyncio
 import json
 import re
+from tempfile import TemporaryDirectory
 from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright, expect
 from meeting_controls_browser import BASE, API, CLIENT_ID, SOCKET, token
 
 
-async def scenario(browser, device, name):
-    ctx = await browser.new_context(**device)
+async def scenario(ctx, device, name):
     await ctx.add_init_script("if (window === window.top) {delete Navigator.prototype.serviceWorker;" + SOCKET + "}")
     if CLIENT_ID:
         auth = {"client": CLIENT_ID, "id": token(), "access": token(True)}
@@ -23,7 +23,8 @@ async def scenario(browser, device, name):
             localStorage.setItem(prefix + '.controls-test.' + key, value);
         })""" + f"({json.dumps(auth)})")
     page = await ctx.new_page()
-    errors, saved = [], []
+    errors, saved, downloads = [], [], []
+    page.on("request", lambda request: downloads.append(request.url) if ".gguf" in request.url else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     m = {"meetingId": "m1", "title": "Demo", "createdAt": "2026-10-28T01:00:00Z", "messageCount": 1}
     msg = {"id": "a", "speaker": "speaker1", "originalText": "Could we schedule a demo on Friday?",
@@ -169,19 +170,24 @@ async def scenario(browser, device, name):
         assert await page.locator(".voice-translation").count() == 1
 
         await open_settings()
-        prepare_pack = page.get_by_role("button", name="언어팩 준비하고 사용")
+        prepare_pack = page.get_by_role("button", name="받아서 사용")
         if device.get("is_mobile"):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
+        selector = page.locator("#device-model")
+        assert await selector.locator("option").count() == 2
+        await selector.select_option("translategemma")
+        await selector.select_option("lfm2")
+        assert not downloads
         await prepare_pack.click()
         await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         await section.get_by_role("button", name="새 답변").click()
         await expect(section.get_by_role("group")).to_have_count(0)
         # Block the model host while keeping the app origin available on HTTPS deployments.
-        await ctx.route("https://storage.googleapis.com/**", lambda r: r.abort())
+        await ctx.route("https://huggingface.co/**", lambda r: r.abort())
         count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await input_ko.fill("금요일 오후에 가능합니다.")
-        await expect(literal).to_have_value(re.compile(r"[Ff]riday"))
+        await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
         assert count == await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()
@@ -191,7 +197,7 @@ async def scenario(browser, device, name):
         await check_focused_viewport(quick_input)
         await quick_input.fill("Thank you.")
         await page.get_by_role("button", name="번역하기", exact=True).click()
-        await expect(page.get_by_role("dialog").get_by_role("button", name="음성 재생")).to_be_visible()
+        await expect(page.get_by_role("dialog").get_by_role("button", name="음성 재생")).to_be_visible(timeout=60000)
         await expect(page.get_by_role("dialog").get_by_text(re.compile("감사|고마"))).not_to_have_count(0)
         await page.get_by_role("button", name="빠른 번역 닫기").click()
         event = {"type":"subtitle_stream", "messageId":"device-1", "speaker":"speaker1",
@@ -199,7 +205,7 @@ async def scenario(browser, device, name):
                  "translationEngine":"device", "timestamp":"2026-10-28T01:04:00Z"}
         await emit({**event, "phase":"stt"})
         await emit({**event, "phase":"done","translatedText":""})
-        await expect(page.locator(".voice-translation").last).to_contain_text(re.compile("감사|고마"))
+        await expect(page.locator(".voice-translation").last).to_contain_text(re.compile("감사|고마"), timeout=60000)
         for _ in range(40):
             if saved: break
             await asyncio.sleep(.05)
@@ -208,7 +214,7 @@ async def scenario(browser, device, name):
         # A fresh worker can also use the cached language pack with its host blocked.
         await page.reload()
         await input_ko.fill("금요일 오후에 가능합니다.")
-        await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=20000)
+        await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply')")
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await expect(switch).not_to_be_checked()
@@ -217,7 +223,7 @@ async def scenario(browser, device, name):
         dual_local = await request("금요일 오후에 가능합니다.")
         await emit({"type":"meeting_reply","messageId":dual_local["messageId"],"phase":"done","text":"How about Friday afternoon?"})
         await expect(ai).to_have_value("How about Friday afternoon?")
-        await expect(literal).to_have_value(re.compile(r"[Ff]riday"))
+        await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
         await open_settings()
         await expect(page.get_by_role("switch",name="이 회의의 AI 답변 추천")).to_be_checked()
@@ -242,7 +248,7 @@ async def scenario(browser, device, name):
         assert not errors, errors
         print(name, "passed", flush=True)
     except Exception:
-        print(name, "browser errors:", errors, flush=True)
+        print(name, "browser errors:", errors, "model status:", await page.locator("#device-model").count() and await page.locator("#device-model").locator("..").get_by_role("status").all_text_contents(), flush=True)
         raise
     finally:
         await ctx.close()
@@ -251,13 +257,12 @@ async def scenario(browser, device, name):
 async def main():
     async with async_playwright() as p:
         for engine, profile in [(p.chromium, None), (p.chromium, "Pixel 7"), (p.webkit, "iPhone 13")]:
-            browser = await engine.launch()
-            try:
-                device = dict(p.devices[profile]) if profile else {"viewport":{"width":1366,"height":850}}
-                device.pop("default_browser_type", None)
-                await scenario(browser, device, profile or "Desktop Chromium")
-            finally:
-                await browser.close()
+            device = dict(p.devices[profile]) if profile else {"viewport":{"width":1366,"height":850}}
+            device.pop("default_browser_type", None)
+            # Test a regular browser profile, including disk-backed storage for large models.
+            with TemporaryDirectory() as profile_dir:
+                ctx = await engine.launch_persistent_context(profile_dir, **device)
+                await scenario(ctx, device, profile or "Desktop Chromium")
 
 if __name__ == "__main__":
     asyncio.run(main())

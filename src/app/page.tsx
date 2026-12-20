@@ -473,18 +473,19 @@ export default function Home() {
   useEffect(() => {
     if (!settings.deviceTranslation || authLoading || (HAS_COGNITO && !user)) return
     let mounted = true
-    void prepareDeviceTranslation().catch(() => {
+    void prepareDeviceTranslation(settings.deviceModel).catch(() => {
       if (mounted)
         setRecordingNotice('기기 번역 언어팩을 열지 못했습니다. 설정에서 다시 준비해 주세요.')
     })
     return () => {
       mounted = false
-      releaseDeviceTranslation()
+      releaseDeviceTranslation(settings.deviceModel)
     }
-  }, [settings.deviceTranslation, authLoading, user])
+  }, [settings.deviceTranslation, settings.deviceModel, authLoading, user])
   useEffect(() => {
     const message = pendingDeviceSubtitle
     if (!message || !message.detectedLanguage || !message.targetLanguage) return
+    const translation = new AbortController()
     let active = true
     const update = (patch: Partial<Message>) => {
       setMeetings((previous) =>
@@ -500,7 +501,13 @@ export default function Home() {
         )
       )
     }
-    void translateOnDevice(message.original, message.detectedLanguage, message.targetLanguage)
+    void translateOnDevice(
+      message.original,
+      message.detectedLanguage,
+      message.targetLanguage,
+      settings.deviceModel,
+      translation.signal
+    )
       .then((text) => {
         if (!active) return
         update({ translation: text })
@@ -518,8 +525,9 @@ export default function Home() {
       })
     return () => {
       active = false
+      translation.abort()
     }
-  }, [pendingDeviceSubtitle, activeMeetingId])
+  }, [pendingDeviceSubtitle, activeMeetingId, settings.deviceModel])
 
   const handleBriefUpdate = useCallback((meetingId: string, brief: MeetingBrief) => {
     setMeetings((prev) =>
@@ -1781,10 +1789,14 @@ export default function Home() {
       sendTranslateRef.current = sendTranslate
       return
     }
+    let partial: AbortController | undefined
     sendTranslateRef.current = (id, text, speaker, from, to) => {
+      partial?.abort()
+      const pending = new AbortController()
+      partial = pending
       if ((from !== 'en' && from !== 'ko') || (to !== 'en' && to !== 'ko')) return
       const utterance = pendingDirectionRef.current
-      void translateOnDevice(text, from, to)
+      void translateOnDevice(text, from, to, settings.deviceModel, pending.signal)
         .then((translated) => {
           const current = pendingDirectionRef.current
           if (
@@ -1812,7 +1824,14 @@ export default function Home() {
           /* Confirmed subtitles have a visible retry path. */
         })
     }
-  }, [sendTranslate, settings.deviceTranslation, handleWsMessage, activeMeetingId])
+    return () => partial?.abort()
+  }, [
+    sendTranslate,
+    settings.deviceTranslation,
+    settings.deviceModel,
+    handleWsMessage,
+    activeMeetingId,
+  ])
 
   useEffect(() => {
     sendQaRequestRef.current = sendQaRequest
@@ -2661,7 +2680,7 @@ export default function Home() {
           .find((m) => m.id === activeMeetingId)
           ?.messages.find((m) => m.id === id)
         if (!message) return
-        void translateOnDevice(text, sourceLang, targetLang)
+        void translateOnDevice(text, sourceLang, targetLang, settings.deviceModel)
           .then((translated) => {
             setMeetings((previous) =>
               previous.map((meeting) =>
@@ -2734,6 +2753,7 @@ export default function Home() {
     },
     [
       settings.deviceTranslation,
+      settings.deviceModel,
       wsStatus,
       sendTranslate,
       activeMeetingId,
@@ -3240,6 +3260,7 @@ export default function Home() {
                       visible={desktopLayout || activeTab === 'voice'}
                       utterance={replyUtterance}
                       deviceTranslation={settings.deviceTranslation}
+                      deviceModel={settings.deviceModel}
                       onTranslate={translateReply}
                       suggestions={replySuggestions}
                       connected={wsStatus === 'connected'}
