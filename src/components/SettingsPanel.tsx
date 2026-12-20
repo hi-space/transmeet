@@ -164,7 +164,7 @@ export default function SettingsPanel({
   )
 
   return (
-    <Dialog labelledBy="settings-title" onClose={onClose}>
+    <Dialog labelledBy="settings-title" onClose={onClose} className="max-sm:h-[92dvh]">
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-2.5">
           <Icon name="settings" className="h-[18px] w-[18px] text-muted" />

@@ -111,7 +111,10 @@ async def scenario(browser, device, name):
         full = page.get_by_role("button", name="전체 설정", exact=True)
         if await full.is_visible():
             await full.click()
-        await page.get_by_role("button", name="언어팩 준비하고 사용").click()
+        prepare_pack = page.get_by_role("button", name="언어팩 준비하고 사용")
+        if device.get("is_mobile"):
+            await expect(prepare_pack).to_be_in_viewport(ratio=1)
+        await prepare_pack.click()
         await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         await section.get_by_role("button", name="새 답변").click()
