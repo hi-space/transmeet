@@ -1,7 +1,7 @@
 // Global inference profiles verified in us-east-1 on 2026-10-28.
 export const TRANSLATION_MODELS = [
-  { id: 'global.anthropic.claude-haiku-5-5', label: 'Haiku 5.5' },
   { id: 'global.openai.gpt-6-luna', label: 'GPT-6 Luna' },
+  { id: 'global.anthropic.claude-haiku-5-5', label: 'Haiku 5.5' },
 ] as const
 
 export type TranslationModelId = (typeof TRANSLATION_MODELS)[number]['id']

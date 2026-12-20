@@ -47,6 +47,12 @@ SUMMARY_CLIENT_CONFIG = AioConfig(
 )
 
 
+def haiku_thinking_options(model_id: str) -> dict:
+    if model_id.endswith("anthropic.claude-haiku-5-5"):
+        return {"additionalModelRequestFields": {"thinking": {"type": "disabled"}}}
+    return {}
+
+
 @asynccontextmanager
 async def bedrock_client(client_config: AioConfig | None = None):
     async with _session.create_client(

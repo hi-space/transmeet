@@ -3,7 +3,7 @@ import asyncio
 import json
 import logging
 
-from .aws_clients import bedrock_client
+from .aws_clients import bedrock_client, haiku_thinking_options
 
 logger = logging.getLogger(__name__)
 
@@ -78,9 +78,8 @@ async def prepare_reply(send, request_id, utterance, intent, model_id):
             "system": [{"text": SYSTEM + " " + (CUSTOM if intent else CHOICES)}],
             "messages": [{"role": "user", "content": [{"text": data}]}],
             "inferenceConfig": {"maxTokens": 1024},
+            **haiku_thinking_options(model_id),
         }
-        if "claude-haiku-5-5" in model_id:
-            request["additionalModelRequestFields"] = {"thinking": {"type": "disabled"}}
         async with asyncio.timeout(20), bedrock_client() as br:
             if intent:
                 stream = await br.converse_stream(**request)

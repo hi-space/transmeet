@@ -33,12 +33,13 @@ class Config(BaseSettings):
     NEMOTRON_ASR_INFERENCE_COMPONENT: str = ""
     # Zero disables idle shutdown so the retained model copies stay ready.
     STT_IDLE_SECONDS: int = 0
+    TRANSLATION_MODEL_ID: str = "global.openai.gpt-6-luna"
     BEDROCK_MODEL_ID: str = "global.anthropic.claude-haiku-5-5"
     QA_MODEL_ID: str = "global.anthropic.claude-sonnet-5-5"
     # 요약 패널(WebSocket summarize). 실시간 번역 모델과 분리 — 페이지 수준의 디테일을 내야 해서 큰 모델을 쓴다.
     # 페이지 에이전트와 같은 최신 모델. Opus 5.5 는 thinking 이 항상 켜져 있고 기본 effort 는 medium.
     # global. 프로파일: 2026-10-10 us. 프로파일이 503 을 반복하고 정상일 때도 한 단어에 21~52초 걸린 반면
-    # global. 은 1~7초였다. 번역(BEDROCK_MODEL_ID)·Q&A(QA_MODEL_ID)도 이미 global. 을 쓴다.
+    # global. 은 1~7초였다. 번역(TRANSLATION_MODEL_ID)·Q&A(QA_MODEL_ID)도 이미 global. 을 쓴다.
     SUMMARY_MODEL_ID: str = "global.anthropic.claude-opus-5-5"
     SUMMARY_MAX_TOKENS: int = 16384
     # Opus 5.5 는 thinking 을 끌 수 없고 기본 effort 가 medium. 78줄 기준 첫 텍스트 medium 12.8초 → low 6.6초,

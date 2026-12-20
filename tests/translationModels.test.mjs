@@ -14,12 +14,12 @@ test('moves retired translation choices to the current default', () => {
     'global.amazon.nova-2-lite-v1:0',
     'global.anthropic.claude-haiku-4-5-20251001-v1:0',
   ]) {
-    assert.equal(normalizeTranslationModel(model), 'global.anthropic.claude-haiku-5-5')
+    assert.equal(normalizeTranslationModel(model), 'global.openai.gpt-6-luna')
   }
 })
 
 test('rejects malformed and non-global model identifiers', () => {
   for (const model of [null, undefined, '', 12, {}, [], '__proto__', 'openai.gpt-6-luna']) {
-    assert.equal(normalizeTranslationModel(model), 'global.anthropic.claude-haiku-5-5')
+    assert.equal(normalizeTranslationModel(model), 'global.openai.gpt-6-luna')
   }
 })

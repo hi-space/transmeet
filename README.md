@@ -86,12 +86,12 @@ npm run format
 
 ### 번역 모델
 
-**설정 → 음성 · 번역**에서 두 모델을 선택할 수 있습니다. 기본값은 Haiku 5.5입니다.
+**설정 → 음성 · 번역**에서 두 모델을 선택할 수 있습니다. 클라우드 번역과 AI 답변 추천의 기본값은 GPT-6 Luna입니다.
 
 - **Haiku 5.5:** `global.anthropic.claude-haiku-5-5`
 - **GPT-6 Luna:** `global.openai.gpt-6-luna`
 
-두 모델 모두 Bedrock 글로벌 추론 프로필을 사용합니다. 이전 Nova 모델 선택은 Haiku 5.5로 정리됩니다. 프로필·호출 검증 기록은 [번역 모델 검증](docs/translation-models.md)을 참고하세요.
+두 모델 모두 Bedrock 글로벌 추론 프로필을 사용합니다. 이전 Nova 모델 선택은 GPT-6 Luna로 정리됩니다. 프로필·호출 검증 기록은 [번역 모델 검증](docs/translation-models.md)을 참고하세요.
 
 ### 요약 방식
 
@@ -310,7 +310,7 @@ graph LR
   end
 
   subgraph AI[AI / ML]
-    BR[Bedrock<br/>Claude Haiku 5.5]
+    BR[Bedrock<br/>GPT-6 Luna]
     BR_S[Bedrock<br/>Claude Opus 5.5]
   end
 
@@ -541,6 +541,7 @@ QWEN_ASR_ENDPOINT=
 NEMOTRON_ASR_ENDPOINT=
 
 # Bedrock
+TRANSLATION_MODEL_ID=global.openai.gpt-6-luna
 BEDROCK_MODEL_ID=global.anthropic.claude-haiku-5-5
 
 # API Gateway REST

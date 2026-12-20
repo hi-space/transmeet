@@ -22,6 +22,7 @@ import { Construct } from 'constructs';
 import * as path from 'path';
 
 const WHISPER_ENDPOINT = 'whisper-large';
+const TRANSLATION_MODEL_ID = 'global.openai.gpt-6-luna';
 const BEDROCK_MODEL_ID = 'global.anthropic.claude-haiku-5-5';
 const REGION = 'us-east-1';
 const MEETINGS_TABLE = 'transmeet-meetings';
@@ -260,6 +261,7 @@ export class TransmeetStack extends cdk.Stack {
       entry: path.join(__dirname, '../lambda/tts/index.ts'),
       timeout: cdk.Duration.seconds(30),
       ...commonNodejsFunctionProps,
+      environment: { ...commonEnv, BEDROCK_MODEL_ID: TRANSLATION_MODEL_ID },
     });
 
     // ─── REST API ───────────────────────────────────────────────────────────────
@@ -833,6 +835,7 @@ export class TransmeetStack extends cdk.Stack {
         NEMOTRON_STREAMING_REGION: nemotronStreamingRegion,
         STT_IDLE_SECONDS: process.env.STT_IDLE_SECONDS || '0',
         BEDROCK_MODEL_ID,
+        TRANSLATION_MODEL_ID,
         PAGE_AGENT_RUNTIME_ARN: runtimeArn,
         PAGE_AGENT_MODEL_ID,
         PAGE_AGENT_FALLBACK_MODEL_ID,

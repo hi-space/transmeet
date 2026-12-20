@@ -198,11 +198,14 @@ async def test_buffered_utterance_keeps_its_translation_target_when_settings_cha
     assert final_events(ws)[0]["translatedText"] == "검토를 완료했습니다."
 
 
-async def test_translation_request_keeps_source_as_data_and_disables_thinking(translation_service):
+@pytest.mark.parametrize("selected", [None, "global.anthropic.claude-haiku-5-5"])
+async def test_translation_request_uses_model_specific_options(translation_service, selected):
     """원문은 <source> 태그 안 데이터로만, 지시는 system 에. "Text: ..." 로 끝나던 예전
     프롬프트는 "Translated: ..." 접두어를 불렀다. 자막 지연을 줄이려 생각은 끈다."""
     ws, _ = translation_service
     state = ws_handler.ConnectionState(ws=ws, source_lang="ko")
+    if selected:
+        state.model_id = selected
     state.translation_target = "en"
     await ws_handler._process_segment(ws, "다음 주에 배포할까요?", "speaker1", "ko", state, "now")
     (req,) = ws.requests
@@ -213,4 +216,8 @@ async def test_translation_request_keeps_source_as_data_and_disables_thinking(tr
     assert "Korean text to English" in system
     assert "never answer" in system
     assert "Text:" not in req["messages"][0]["content"][0]["text"]
-    assert req["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+    assert req["modelId"] == (selected or "global.openai.gpt-6-luna")
+    if selected:
+        assert req["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+    else:
+        assert "additionalModelRequestFields" not in req
