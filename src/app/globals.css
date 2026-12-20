@@ -637,9 +637,8 @@
     min-width: 44px;
   }
 
-  input,
-  textarea,
-  select {
+  /* Keep touch keyboards from zooming even on fields with compact text utilities. */
+  :root :is(input, textarea, select) {
     font-size: max(1rem, 16px);
   }
 }

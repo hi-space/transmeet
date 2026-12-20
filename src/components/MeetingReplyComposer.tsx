@@ -7,12 +7,6 @@ import { copyText } from '@/lib/clipboard'
 import { translateOnDevice } from '@/lib/deviceTranslation'
 import type { MeetingReplyMessage, ReplyChoice } from '@/lib/websocket'
 
-const COMMON_REPLIES: ReplyChoice[] = [
-  { ko: '잠시 확인할게요', en: 'Give me a moment to check.' },
-  { ko: '좀 더 설명해 주세요', en: 'Could you tell me a little more about that?' },
-  { ko: '다음 일정 잡기', en: 'When would be a good time for our next meeting?' },
-]
-
 interface Props {
   deviceTranslation: boolean
   utterance: string
@@ -128,7 +122,7 @@ export default function MeetingReplyComposer({
   const editable = editedEnglish !== null || result?.phase === 'done'
   const busy = result?.phase === 'pending' || result?.phase === 'partial'
   const canRequest = (direct || connected) && !!intent && !composing && !busy && !editable
-  const choices = result?.choices?.length ? result.choices : COMMON_REPLIES
+  const choices = result?.choices ?? []
   const status =
     !direct && !connected && intent && editedEnglish === null
       ? '서버에 연결되면 답변을 준비합니다.'
@@ -173,12 +167,8 @@ export default function MeetingReplyComposer({
           </button>
         )}
       </div>
-      {!intent && (
-        <div
-          role="group"
-          aria-label={result?.choices?.length ? '상대 발언에 맞는 답변' : '자주 쓰는 표현'}
-          className="mb-2 flex flex-wrap gap-1"
-        >
+      {!intent && !direct && choices.length > 0 && (
+        <div role="group" aria-label="상대 발언에 맞는 답변" className="mb-2 flex flex-wrap gap-1">
           {choices.map((choice) => (
             <button
               key={choice.ko + choice.en}

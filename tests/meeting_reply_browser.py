@@ -53,6 +53,19 @@ async def scenario(browser, device, name):
             raise AssertionError((method, path))
         await route.fulfill(json=data, headers=headers)
 
+    async def check_focused_viewport(field):
+        if not device.get("is_mobile"):
+            return
+        await field.tap()
+        await expect(field).to_be_focused()
+        metrics = await field.evaluate("""field => ({
+            font: parseFloat(getComputedStyle(field).fontSize), scale: visualViewport.scale,
+            viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth,
+            x: window.scrollX, offset: visualViewport.offsetLeft
+        })""")
+        assert metrics["font"] >= 16 and abs(metrics["scale"] - 1) < .01, metrics
+        assert metrics["viewport"] == metrics["content"] and metrics["x"] == metrics["offset"] == 0, metrics
+
     async def emit(message):
         await page.evaluate("msg => window.__recordingSockets.find(s => s.readyState === 1).emit(msg)", message)
 
@@ -71,6 +84,8 @@ async def scenario(browser, device, name):
         input_ko = section.get_by_label("영어로 답하기", exact=True)
         en = section.get_by_label("내가 말할 영어", exact=True)
         auto = await request("")
+        await expect(section.get_by_role("group")).to_have_count(0)
+        await check_focused_viewport(input_ko)
         assert auto["utterance"] == msg["originalText"]
         choice = {"ko": "시간대 묻기", "en": "What time on Friday works for you?"}
         await emit({"type":"meeting_reply", "messageId":auto["messageId"], "phase":"done", "choices":[choice]})
@@ -88,6 +103,7 @@ async def scenario(browser, device, name):
         await emit({"type":"meeting_reply","messageId":old["messageId"],"phase":"done","text":"An obsolete reply"})
         await expect(en).to_have_value("The afternoon")
         await emit({"type":"meeting_reply","messageId":latest["messageId"],"phase":"done","text":"The afternoon works."})
+        await check_focused_viewport(en)
         await en.fill("Friday afternoon works.")
         await expect(en).to_have_value("Friday afternoon works.")
 
@@ -98,6 +114,8 @@ async def scenario(browser, device, name):
         await page.get_by_role("button", name="언어팩 준비하고 사용").click()
         await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
+        await section.get_by_role("button", name="새 답변").click()
+        await expect(section.get_by_role("group")).to_have_count(0)
         # Block the model host while keeping the app origin available on HTTPS deployments.
         await ctx.route("https://storage.googleapis.com/**", lambda r: r.abort())
         count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
@@ -106,7 +124,9 @@ async def scenario(browser, device, name):
         assert count == await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()
-        await page.get_by_label("번역할 내용").fill("Thank you.")
+        quick_input = page.get_by_label("번역할 내용")
+        await check_focused_viewport(quick_input)
+        await quick_input.fill("Thank you.")
         await page.get_by_role("button", name="번역하기", exact=True).click()
         await expect(page.get_by_role("dialog").get_by_role("button", name="음성 재생")).to_be_visible()
         await expect(page.get_by_role("dialog").get_by_text(re.compile("감사|고마"))).not_to_have_count(0)
