@@ -1,0 +1,302 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		1276CB92DAE5F57B65193136 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "AppDelegate.swift";
+			sourceTree = "<group>";
+		};
+		BFA40656892175F495D0D54D = {
+			isa = "PBXBuildFile";
+			fileRef = "1276CB92DAE5F57B65193136";
+		};
+		B654433EE2766019927972AA = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "MeetingRecorder.swift";
+			sourceTree = "<group>";
+		};
+		C50BBA09D9CC9E8B19F4A1EF = {
+			isa = "PBXBuildFile";
+			fileRef = "B654433EE2766019927972AA";
+		};
+		7F4EC82F52F07D0130767720 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "MeetingViewController.swift";
+			sourceTree = "<group>";
+		};
+		3A1B38E2BEDA212C34019C4C = {
+			isa = "PBXBuildFile";
+			fileRef = "7F4EC82F52F07D0130767720";
+		};
+		187D6020BF57B149EF0165C4 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "RecordingCoordinator.swift";
+			sourceTree = "<group>";
+		};
+		F22B1AA5C145905D8C60A3D9 = {
+			isa = "PBXBuildFile";
+			fileRef = "187D6020BF57B149EF0165C4";
+		};
+		AC490DDFC95AD78214F5CB7F = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "RecordingFile.swift";
+			sourceTree = "<group>";
+		};
+		35CAEADF49F2639B5A425B75 = {
+			isa = "PBXBuildFile";
+			fileRef = "AC490DDFC95AD78214F5CB7F";
+		};
+		05470D4828CD1513C71BDDFF = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "RecordingFilesViewController.swift";
+			sourceTree = "<group>";
+		};
+		243DF4591EDF161FF041621E = {
+			isa = "PBXBuildFile";
+			fileRef = "05470D4828CD1513C71BDDFF";
+		};
+		A626DDD2BDAEDFBF3D03AB8F = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "sourcecode.swift";
+			path = "RecordingUpload.swift";
+			sourceTree = "<group>";
+		};
+		CDD52189560E9FB3B6291B3D = {
+			isa = "PBXBuildFile";
+			fileRef = "A626DDD2BDAEDFBF3D03AB8F";
+		};
+		69B4EB524AD7C8E9D0EED737 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "text.plist.xml";
+			path = "Info.plist";
+			sourceTree = "<group>";
+		};
+		B1A66983EE377D5AADB2F867 = {
+			isa = "PBXFileReference";
+			lastKnownFileType = "folder.assetcatalog";
+			path = "Assets.xcassets";
+			sourceTree = "<group>";
+		};
+		1AAAA25BB054EED15A3D3FBA = {
+			isa = "PBXBuildFile";
+			fileRef = "B1A66983EE377D5AADB2F867";
+		};
+		C782DFD8797A5444CA4C349C = {
+			isa = "PBXFileReference";
+			explicitFileType = "wrapper.application";
+			includeInIndex = 0;
+			path = "TransMeet.app";
+			sourceTree = "BUILT_PRODUCTS_DIR";
+		};
+		855A1222C47971AD08E9C8D7 = {
+			isa = "PBXGroup";
+			children = (
+				"1276CB92DAE5F57B65193136",
+				"B654433EE2766019927972AA",
+				"7F4EC82F52F07D0130767720",
+				"187D6020BF57B149EF0165C4",
+				"AC490DDFC95AD78214F5CB7F",
+				"05470D4828CD1513C71BDDFF",
+				"A626DDD2BDAEDFBF3D03AB8F",
+				"69B4EB524AD7C8E9D0EED737",
+				"B1A66983EE377D5AADB2F867",
+			);
+			path = "TransMeet";
+			sourceTree = "<group>";
+		};
+		9BB9841B9A61CC84CF991198 = {
+			isa = "PBXGroup";
+			children = (
+				"C782DFD8797A5444CA4C349C",
+			);
+			name = "Products";
+			sourceTree = "<group>";
+		};
+		3DAC112315F2656E18A41424 = {
+			isa = "PBXGroup";
+			children = (
+				"855A1222C47971AD08E9C8D7",
+				"9BB9841B9A61CC84CF991198",
+			);
+			sourceTree = "<group>";
+		};
+		3101A5C9391D3F1E644C6EC6 = {
+			isa = "PBXSourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				"BFA40656892175F495D0D54D",
+				"C50BBA09D9CC9E8B19F4A1EF",
+				"3A1B38E2BEDA212C34019C4C",
+				"F22B1AA5C145905D8C60A3D9",
+				"35CAEADF49F2639B5A425B75",
+				"243DF4591EDF161FF041621E",
+				"CDD52189560E9FB3B6291B3D",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		10EB539D7F0D719336FCD1EB = {
+			isa = "PBXFrameworksBuildPhase";
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		45B2D936628009313CB80977 = {
+			isa = "PBXResourcesBuildPhase";
+			buildActionMask = 2147483647;
+			files = (
+				"1AAAA25BB054EED15A3D3FBA",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		38F6B8946365C210325A34B8 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				SDKROOT = "iphoneos";
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				CLANG_ENABLE_MODULES = "YES";
+				SWIFT_VERSION = "5.0";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+				ENABLE_TESTABILITY = "YES";
+			};
+			name = "Debug";
+		};
+		B22E3D27F943CB0F936187D1 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				SDKROOT = "iphoneos";
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				CLANG_ENABLE_MODULES = "YES";
+				SWIFT_VERSION = "5.0";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = "NO";
+			};
+			name = "Release";
+		};
+		3910FC24D07B4C8510EA1299 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				"38F6B8946365C210325A34B8",
+				"B22E3D27F943CB0F936187D1",
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		36704452A2924370D4ABA13F = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				PRODUCT_NAME = "TransMeet";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.hi-yoo.transmeet";
+				TRANSMEET_WEB_HOST = "transmeet.hi-yoo.com";
+				TRANSMEET_API_BASE = "https://mk099wz1bd.execute-api.us-east-1.amazonaws.com/prod";
+				MARKETING_VERSION = "1.0";
+				CURRENT_PROJECT_VERSION = "1";
+				CODE_SIGN_STYLE = "Automatic";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "TransMeet/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = "NO";
+				SWIFT_EMIT_LOC_STRINGS = "YES";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+			name = "Debug";
+		};
+		0569D050BDCB679E03104BD5 = {
+			isa = "XCBuildConfiguration";
+			buildSettings = {
+				PRODUCT_NAME = "TransMeet";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.hi-yoo.transmeet";
+				TRANSMEET_WEB_HOST = "transmeet.hi-yoo.com";
+				TRANSMEET_API_BASE = "https://mk099wz1bd.execute-api.us-east-1.amazonaws.com/prod";
+				MARKETING_VERSION = "1.0";
+				CURRENT_PROJECT_VERSION = "1";
+				CODE_SIGN_STYLE = "Automatic";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "TransMeet/Info.plist";
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = "NO";
+				SWIFT_EMIT_LOC_STRINGS = "YES";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+			};
+			name = "Release";
+		};
+		39110FF34BFA400B036A1984 = {
+			isa = "XCConfigurationList";
+			buildConfigurations = (
+				"36704452A2924370D4ABA13F",
+				"0569D050BDCB679E03104BD5",
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Release";
+		};
+		0ADCFC46EC63E81735C7A19B = {
+			isa = "PBXNativeTarget";
+			buildConfigurationList = "39110FF34BFA400B036A1984";
+			buildPhases = (
+				"3101A5C9391D3F1E644C6EC6",
+				"10EB539D7F0D719336FCD1EB",
+				"45B2D936628009313CB80977",
+			);
+			buildRules = ();
+			dependencies = ();
+			name = "TransMeet";
+			productName = "TransMeet";
+			productReference = "C782DFD8797A5444CA4C349C";
+			productType = "com.apple.product-type.application";
+		};
+		96D880F8AA9CE9298333012C = {
+			isa = "PBXProject";
+			attributes = {
+				LastSwiftUpdateCheck = "1600";
+				LastUpgradeCheck = "1600";
+				TargetAttributes = {
+					0ADCFC46EC63E81735C7A19B = {
+						CreatedOnToolsVersion = "16.0";
+						SystemCapabilities = {
+							com.apple.BackgroundModes = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = "3910FC24D07B4C8510EA1299";
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "ko";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"ko",
+				"en",
+				"Base",
+			);
+			mainGroup = "3DAC112315F2656E18A41424";
+			productRefGroup = "9BB9841B9A61CC84CF991198";
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				"0ADCFC46EC63E81735C7A19B",
+			);
+		};
+	};
+	rootObject = 96D880F8AA9CE9298333012C;
+}

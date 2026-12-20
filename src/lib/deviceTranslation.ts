@@ -1,0 +1,178 @@
+// Bergamot's worker and Mozilla's pinned, memory-optimised EN/KO models run on this device.
+import models from './deviceTranslationModels.json'
+
+type Language = 'ko' | 'en'
+type ModelFile = { file: string; integrity: string }
+const modelHost =
+  'https://storage.googleapis.com/download/storage/v1/b/moz-fx-translations-data--303e-prod-translations-data/o/'
+
+// Store the verified compressed bytes in origin-owned IndexedDB. Some WebKit
+// profiles discard CacheStorage entries on navigation, even within one session.
+let modelDatabase: Promise<IDBDatabase | undefined> | undefined
+
+function openModelDatabase() {
+  if (!modelDatabase) {
+    modelDatabase = new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('transmeet-device-models', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('files')
+      open.onsuccess = () => resolve(open.result)
+      open.onerror = () => reject(open.error)
+    }).catch(() => undefined)
+  }
+  return modelDatabase
+}
+
+function readCachedFile(db: IDBDatabase, key: string) {
+  return new Promise<ArrayBuffer | undefined>((resolve, reject) => {
+    const read = db.transaction('files').objectStore('files').get(key)
+    read.onsuccess = () => resolve(read.result)
+    read.onerror = () => reject(read.error)
+  })
+}
+
+function cacheFile(db: IDBDatabase, key: string, bytes: ArrayBuffer) {
+  return new Promise<void>((resolve, reject) => {
+    const write = db.transaction('files', 'readwrite')
+    write.oncomplete = () => resolve()
+    write.onabort = () => reject(write.error)
+    write.objectStore('files').put(bytes, key)
+  })
+}
+
+async function readModelFile(folder: string, file: ModelFile) {
+  const db = await openModelDatabase()
+  let bytes = db && (await readCachedFile(db, file.integrity).catch(() => undefined))
+  if (!bytes) {
+    const url = modelHost + encodeURIComponent(folder + '/' + file.file) + '?alt=media'
+    const response = await fetch(url, {
+      credentials: 'omit',
+      integrity: file.integrity,
+      signal: AbortSignal.timeout(120000),
+    })
+    if (!response.ok) throw new Error('언어팩을 다운로드하지 못했습니다.')
+    bytes = await response.arrayBuffer()
+    // With a full disk the verified in-memory pack still works for this meeting.
+    if (db) await cacheFile(db, file.integrity, bytes).catch(() => {})
+  }
+  const inflated = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(inflated).arrayBuffer()
+}
+
+class DeviceTranslator {
+  private worker = new Worker('/device-mt/0.4.9/translator-worker.js')
+  private serial = 0
+  private pending = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
+  >()
+  private languages = new Map<Language, Promise<void>>()
+  private ready: Promise<unknown>
+
+  constructor() {
+    this.worker.onmessage = ({ data }) => {
+      const request = this.pending.get(data.id)
+      if (!request) return
+      this.pending.delete(data.id)
+      if (data.error) request.reject(new Error(data.error.message))
+      else request.resolve(data.result)
+    }
+    this.worker.onerror = () => this.close()
+    this.ready = this.call('initialize', [{ cacheSize: 0 }])
+  }
+
+  close() {
+    this.worker.terminate()
+    this.pending.forEach((request) => request.reject(new Error('기기 번역 엔진이 종료되었습니다.')))
+    this.pending.clear()
+    if (engine === this) engine = undefined
+  }
+
+  private call(name: string, args: unknown[], transfer: ArrayBuffer[] = []) {
+    const id = ++this.serial
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => this.close(), 30000)
+      this.pending.set(id, {
+        resolve: (value) => {
+          clearTimeout(timer)
+          resolve(value)
+        },
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      })
+      this.worker.postMessage({ id, name, args }, transfer)
+    })
+  }
+
+  private async load(from: Language) {
+    await this.ready
+    const to = from === 'ko' ? 'en' : 'ko'
+    const { folder, files } = models[from === 'ko' ? 'ko-en' : 'en-ko']
+    const entries = await Promise.all(
+      Object.entries(files).map(
+        async ([name, file]) => [name, await readModelFile(folder, file)] as const
+      )
+    )
+    const data = Object.fromEntries(entries)
+    const vocabs = data.vocab ? [data.vocab] : [data.srcVocab, data.trgVocab]
+    if (engine !== this) throw new Error('기기 번역이 중단되었습니다.')
+    await this.call(
+      'loadTranslationModel',
+      [
+        { from, to },
+        { model: data.model, shortlist: data.lexicalShortlist, vocabs },
+      ],
+      Object.values(data)
+    )
+  }
+
+  async translate(text: string, from: Language, to: Language) {
+    if (!this.languages.has(from)) {
+      this.languages.set(
+        from,
+        this.load(from).catch((error) => {
+          this.languages.delete(from)
+          throw error
+        })
+      )
+    }
+    await this.languages.get(from)
+    const output = (await this.call('translate', [
+      { models: [{ from, to }], texts: [{ text, html: false }] },
+    ])) as { target: { text: string } }[]
+    const translated = output[0]?.target.text.trim()
+    if (!translated) throw new Error('기기 번역 결과가 비어 있습니다.')
+    return translated
+  }
+}
+
+let engine: DeviceTranslator | undefined
+
+export function supportsDeviceTranslation() {
+  return (
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    typeof Worker !== 'undefined' &&
+    typeof WebAssembly !== 'undefined' &&
+    typeof DecompressionStream !== 'undefined' &&
+    typeof AbortSignal.timeout === 'function'
+  )
+}
+
+export async function translateOnDevice(text: string, from: Language, to: Language) {
+  if (from === to || !text.trim()) return text
+  if (!supportsDeviceTranslation())
+    throw new Error('이 기기에서는 로컬 번역 엔진을 실행할 수 없습니다.')
+  engine ??= new DeviceTranslator()
+  return engine.translate(text, from, to)
+}
+
+export async function prepareDeviceTranslation() {
+  await translateOnDevice('Hello.', 'en', 'ko')
+  await translateOnDevice('안녕하세요.', 'ko', 'en')
+}
+
+export function releaseDeviceTranslation() {
+  engine?.close()
+}

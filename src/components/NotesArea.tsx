@@ -21,6 +21,7 @@ interface Props {
   isMessageLoading?: boolean
   onPlayMessage?: (id: string, text: string) => void
   onStopMessage?: () => void
+  onRetryNote?: (message: Message) => void
   onTranslateMessage?: (
     id: string,
     text: string,
@@ -36,6 +37,7 @@ export default function NotesArea({
   isMessageLoading,
   onPlayMessage,
   onStopMessage,
+  onRetryNote,
   onTranslateMessage,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -96,7 +98,7 @@ export default function NotesArea({
                 </time>
               </div>
               <div className="flex gap-0.5">
-                {onTranslateMessage && (
+                {!message.noteOnly && onTranslateMessage && (
                   <button
                     type="button"
                     onClick={() =>
@@ -118,7 +120,7 @@ export default function NotesArea({
                     />
                   </button>
                 )}
-                {message.original && !translating && onPlayMessage && (
+                {!message.noteOnly && message.original && !translating && onPlayMessage && (
                   <button
                     type="button"
                     onClick={() =>
@@ -137,14 +139,37 @@ export default function NotesArea({
               </div>
             </div>
             <p className="break-words text-sm leading-reading text-ink">
-              {message.translation || '번역 중…'}
+              {message.noteOnly ? message.original : message.translation || '번역 중…'}
             </p>
-            <p className="mt-2 break-words text-sm leading-reading text-muted">
-              {message.original}
-              {translating && (
-                <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-accent-500 align-middle" />
-              )}
-            </p>
+            {!message.noteOnly && (
+              <p className="mt-2 break-words text-sm leading-reading text-muted">
+                {message.original}
+                {translating && (
+                  <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-accent-500 align-middle" />
+                )}
+              </p>
+            )}
+            {message.noteSaveState === 'saving' && (
+              <p role="status" className="mt-2 text-xs text-muted">
+                저장 중…
+              </p>
+            )}
+            {message.noteSaveState === 'error' && (
+              <div
+                role="alert"
+                className="mt-2 flex items-center gap-2 text-xs text-red-600 dark:text-red-400"
+              >
+                <span>메모를 저장하지 못했습니다.</span>
+                <button
+                  type="button"
+                  onClick={() => onRetryNote?.(message)}
+                  className="min-h-11 underline"
+                  aria-label="메모 저장 재시도"
+                >
+                  다시 저장
+                </button>
+              </div>
+            )}
             {message.qaResponse && (
               <div
                 className={`mt-3 rounded-lg border p-3 ${message.qaStreamPhase === 'error' ? 'border-red-200 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-500/10 dark:text-red-400' : 'border-subtle bg-subtle'}`}

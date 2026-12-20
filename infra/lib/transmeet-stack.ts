@@ -311,6 +311,7 @@ export class TransmeetStack extends cdk.Stack {
     const messagesResource = meetingResource.addResource('messages');
     messagesResource.addMethod('GET', meetingsIntegration, authed);
     messagesResource.addMethod('POST', meetingsIntegration, authed);
+    messagesResource.addMethod('PUT', meetingsIntegration, authed);
 
     // /meetings/{id}/summarize
     meetingResource.addResource('summarize').addMethod(

@@ -8,6 +8,7 @@ interface Props {
   hasNewVoice?: boolean
   hasNewNotes?: boolean
   hasNewPage?: boolean
+  showConversation?: boolean
 }
 
 export default function MobileTabBar({
@@ -16,6 +17,7 @@ export default function MobileTabBar({
   hasNewVoice,
   hasNewNotes,
   hasNewPage,
+  showConversation = true,
 }: Props) {
   return (
     <div className="shrink-0 bg-panel px-2 lg:hidden">
@@ -24,13 +26,17 @@ export default function MobileTabBar({
         value={activeTab}
         onChange={onTabChange}
         items={[
-          {
-            value: 'voice',
-            label: '대화',
-            icon: 'waveform',
-            badge: hasNewVoice,
-            panelId: 'meeting-voice-panel',
-          },
+          ...(showConversation
+            ? [
+                {
+                  value: 'voice' as const,
+                  label: '대화',
+                  icon: 'waveform' as const,
+                  badge: hasNewVoice,
+                  panelId: 'meeting-voice-panel',
+                },
+              ]
+            : []),
           {
             value: 'notes',
             label: '내 메모',

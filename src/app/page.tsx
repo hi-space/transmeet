@@ -4,6 +4,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type ChangeEvent,
   type CSSProperties,
@@ -14,12 +15,19 @@ import SummaryPanel from '@/components/SummaryPanel'
 import ControlPanel from '@/components/ControlPanel'
 import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
 import QuickTranslatePopup from '@/components/QuickTranslatePopup'
+import MeetingReplyComposer from '@/components/MeetingReplyComposer'
 import AuthScreen from '@/components/AuthScreen'
 import MobileTabBar from '@/components/MobileTabBar'
 import type { PageStyle } from '@/lib/pageStyles'
 import MeetingPagePanel, { PAGE_GEN_IDLE, type PageGenState } from '@/components/MeetingPagePanel'
 import NotesArea from '@/components/NotesArea'
 import NotesComposer from '@/components/NotesComposer'
+import {
+  translateOnDevice,
+  prepareDeviceTranslation,
+  releaseDeviceTranslation,
+} from '@/lib/deviceTranslation'
+import { mergeNotesAfterLoad } from '@/lib/notes'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
 import MeetingContentStatus from '@/components/MeetingContentStatus'
@@ -35,6 +43,8 @@ import MeetingActions, {
 } from '@/components/MeetingActions'
 import { Meeting, Message, type MeetingBrief } from '@/types/meeting'
 import { useAudioCapture } from '@/hooks/useAudioCapture'
+import { useIOSRecording } from '@/hooks/useIOSRecording'
+import { iosRecordingChannel, iosRecordingCommand } from '@/lib/iosRecording'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { IMPORT_ACCEPT, useFileImport } from '@/hooks/useFileImport'
 import FileImportStatus from '@/components/FileImportStatus'
@@ -43,7 +53,7 @@ import { useSummaryResize } from '@/hooks/useSummaryResize'
 import { useMeetingBrief } from '@/hooks/useMeetingBrief'
 import { useAuth } from '@/context/AuthContext'
 import { useSummaryTemplates } from '@/hooks/useSummaryTemplates'
-import type { WsServerMessage } from '@/lib/websocket'
+import type { MeetingReplyMessage, WsServerMessage } from '@/lib/websocket'
 import { api, toMeeting, parseSummary } from '@/lib/api'
 import { getVisibleUtilityTab } from '@/lib/workspace'
 import { normalizeSummaryStyle, type SummaryCustom, type SummaryStyle } from '@/lib/summaryStyles'
@@ -263,6 +273,9 @@ export default function Home() {
   const summaryRequestRef = useRef<{ meetingId: string; style: SummaryStyle } | null>(null)
   const summaryStreamsRef = useRef(new Set<string>())
   const [isTtsPending, setIsTtsPending] = useState(false)
+  const [noteError, setNoteError] = useState<string | null>(null)
+  const pendingRepliesRef = useRef(new Map<string, { meetingId: string; text: string }>())
+  const savingNotesRef = useRef(new Set<string>())
   const [pendingTranscript, setPendingTranscript] = useState<{
     messageId: string
     text: string
@@ -288,6 +301,8 @@ export default function Home() {
   } | null>(null)
 
   const voicePanelRef = useRef<HTMLElement>(null)
+  const replyComposerRef = useRef<HTMLDivElement>(null)
+  const replyStreamRef = useRef<(message: MeetingReplyMessage) => void>(null)
   const utilityPanelRef = useRef<HTMLElement>(null)
   const notesComposerRef = useRef<HTMLFormElement>(null)
   const pageFooterRef = useRef<HTMLDivElement>(null)
@@ -297,6 +312,9 @@ export default function Home() {
   meetingsRef.current = meetings
   const activeMeetingIdRef = useRef(activeMeetingId)
   activeMeetingIdRef.current = activeMeetingId
+  const nativeCaptureMeetingRef = useRef<string | null>(null)
+  const nativeProtectedMeetings = useRef(new Set<string>())
+  const nativeControlBusy = useRef(false)
 
   const setPageGenFor = useCallback(
     (meetingId: string, next: PageGenState | ((prev: PageGenState) => PageGenState)) => {
@@ -407,8 +425,80 @@ export default function Home() {
   const deletedMeetingIdsRef = useRef(new Set<string>())
 
   const activeMeeting = meetings.find((m) => m.id === activeMeetingId)
+  // An STT bubble already contains committed speech. Speculative partials live in pendingTranscript.
+  const replyUtterance = useMemo(() => {
+    const messages = activeMeeting?.messages ?? []
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i]
+      if (message.speaker !== 'me' && message.original.trim())
+        return message.original.trim().slice(-1600)
+    }
+    return ''
+  }, [activeMeeting?.messages])
   const activeMeetingLoadState = meetingLoadStates[activeMeetingId]
   const activeMeetingInfoLoadState = meetingInfoLoadStates[activeMeetingId]
+  const pendingDeviceSubtitle =
+    settings.deviceTranslation &&
+    activeMeeting?.messages.find(
+      (message) =>
+        message.translationEngine === 'device' &&
+        !message.translation &&
+        !message.deviceTranslationFailed &&
+        !message.pendingSttMessageId &&
+        message.detectedLanguage &&
+        message.targetLanguage
+    )
+  useEffect(() => {
+    if (!settings.deviceTranslation || authLoading || (HAS_COGNITO && !user)) return
+    let mounted = true
+    void prepareDeviceTranslation().catch(() => {
+      if (mounted)
+        setRecordingNotice('기기 번역 언어팩을 열지 못했습니다. 설정에서 다시 준비해 주세요.')
+    })
+    return () => {
+      mounted = false
+      releaseDeviceTranslation()
+    }
+  }, [settings.deviceTranslation, authLoading, user])
+  useEffect(() => {
+    const message = pendingDeviceSubtitle
+    if (!message || !message.detectedLanguage || !message.targetLanguage) return
+    let active = true
+    const update = (patch: Partial<Message>) => {
+      setMeetings((previous) =>
+        previous.map((meeting) =>
+          meeting.id === activeMeetingId
+            ? {
+                ...meeting,
+                messages: meeting.messages.map((item) =>
+                  item.id === message.id ? { ...item, ...patch } : item
+                ),
+              }
+            : meeting
+        )
+      )
+    }
+    void translateOnDevice(message.original, message.detectedLanguage, message.targetLanguage)
+      .then((text) => {
+        if (!active) return
+        update({ translation: text })
+        if (HAS_API)
+          void api.meetings
+            .saveDeviceTranslation(activeMeetingId, message.id, message.timestamp, text)
+            .catch(() =>
+              setRecordingNotice('기기 번역은 표시됐지만 회의 기록에 저장하지 못했습니다.')
+            )
+      })
+      .catch(() => {
+        if (!active) return
+        update({ deviceTranslationFailed: true })
+        setRecordingNotice('기기 번역에 실패했습니다. 대화의 번역 버튼으로 다시 시도해 주세요.')
+      })
+    return () => {
+      active = false
+    }
+  }, [pendingDeviceSubtitle, activeMeetingId])
+
   const handleBriefUpdate = useCallback((meetingId: string, brief: MeetingBrief) => {
     setMeetings((prev) =>
       prev.map((meeting) =>
@@ -494,20 +584,24 @@ export default function Home() {
       setMeetings((prev) =>
         prev.map((current) => {
           if (current.id !== id) return current
+          const preservedMessages = mergeNotesAfterLoad(meeting.messages, current.messages)
           // A brief may finish while this older meeting snapshot is in flight.
           if (
             current.briefUpdatedAt &&
             (!meeting.briefUpdatedAt || current.briefUpdatedAt > meeting.briefUpdatedAt)
           ) {
-            return toMeeting({
-              ...full,
-              brief: current.brief,
-              briefUpdatedAt: current.briefUpdatedAt,
-              briefMessageCount: current.briefMessageCount,
-              briefLastMessageId: current.briefLastMessageId,
-            })
+            return {
+              ...toMeeting({
+                ...full,
+                brief: current.brief,
+                briefUpdatedAt: current.briefUpdatedAt,
+                briefMessageCount: current.briefMessageCount,
+                briefLastMessageId: current.briefLastMessageId,
+              }),
+              messages: preservedMessages,
+            }
           }
-          return meeting
+          return { ...meeting, messages: preservedMessages }
         })
       )
       setMeetingLoadStates((prev) => {
@@ -531,7 +625,14 @@ export default function Home() {
     didInitRef.current = true
 
     async function init() {
-      const linked = new URLSearchParams(window.location.search).get('meeting')
+      let linked = new URLSearchParams(window.location.search).get('meeting')
+      // WebKit can recreate the page while the native microphone keeps its original meeting.
+      if (iosRecordingChannel()) {
+        const restored = await iosRecordingCommand('status').catch(() => null)
+        nativeProtectedMeetings.current = new Set(restored?.protectedMeetingIds)
+        linked = restored?.meetingId || linked
+        if (restored?.meetingId) setActiveMeetingId(restored.meetingId)
+      }
       if (linked) window.history.replaceState(null, '', window.location.pathname)
 
       // 목록과 새 회의 생성은 서로 기다리지 않는다. 도착한 결과부터 화면에 반영한다.
@@ -599,6 +700,7 @@ export default function Home() {
           m.id !== linked &&
           m.id !== activeMeetingIdRef.current &&
           !openedMeetingIdsRef.current.has(m.id) &&
+          !nativeProtectedMeetings.current.has(m.id) &&
           isPrunable(m)
       )
       const staleIds = new Set(stale.map((m) => m.id))
@@ -616,6 +718,10 @@ export default function Home() {
   // ─── Task #10: Create new meeting ──────────────────────────────────────────
 
   const handleNewMeeting = useCallback(async () => {
+    if (nativeControlBusy.current || nativeCaptureMeetingRef.current) {
+      setRecordingNotice('현재 녹음을 일시정지한 뒤 새 회의를 열어 주세요.')
+      return
+    }
     if (isCreatingMeeting) return
     setIsCreatingMeeting(true)
 
@@ -685,6 +791,14 @@ export default function Home() {
 
   const handleDeleteMeeting = useCallback(
     async (id: string) => {
+      if (
+        nativeCaptureMeetingRef.current === id ||
+        nativeProtectedMeetings.current.has(id) ||
+        nativeControlBusy.current
+      ) {
+        setRecordingNotice('녹음을 마친 뒤 회의를 삭제해 주세요.')
+        return
+      }
       if (HAS_API) {
         try {
           await api.meetings.delete(id)
@@ -714,6 +828,10 @@ export default function Home() {
   const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
+      if (msg.type === 'meeting_reply') {
+        replyStreamRef.current?.(msg)
+        return
+      }
       if (importEventRef.current(msg)) return
       if (msg.type === 'messages_cleared') {
         if (msg.error || !msg.meetingId) {
@@ -1025,6 +1143,8 @@ export default function Home() {
                 ? Date.now() - new Date(lastMsg.timestamp).getTime()
                 : Infinity
               const canMerge =
+                !msg.translationEngine &&
+                !lastMsg?.translationEngine &&
                 lastMsg &&
                 (lastMsg.streamPhase === undefined || lastMsg.streamPhase === 'done') &&
                 lastMsg.pendingSttMessageId === undefined &&
@@ -1057,6 +1177,7 @@ export default function Home() {
                 speaker: streamSpeaker,
                 original: msg.originalText ?? '',
                 translation: carryoverTranslation,
+                translationEngine: msg.translationEngine,
                 detectedLanguage: msg.detectedLanguage,
                 targetLanguage: msg.targetLanguage,
                 streamPhase: 'stt',
@@ -1228,10 +1349,16 @@ export default function Home() {
           )
         }
       } else if (msg.type === 'tts_stream') {
+        const request = pendingRepliesRef.current.get(msg.messageId)
+        const targetId =
+          request?.meetingId ??
+          meetingsRef.current.find((meeting) =>
+            meeting.messages.some((message) => message.id === msg.messageId)
+          )?.id
         if (msg.phase === 'translating') {
           setMeetings((prev) =>
             prev.map((m) =>
-              m.id === activeMeetingId
+              m.id === targetId
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
@@ -1250,7 +1377,7 @@ export default function Home() {
         } else if (msg.phase === 'done') {
           setMeetings((prev) =>
             prev.map((m) =>
-              m.id === activeMeetingId
+              m.id === targetId
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
@@ -1266,16 +1393,15 @@ export default function Home() {
                 : m
             )
           )
-          setTimeout(() => {
-            const updated = meetingsRef.current.find((mt) => mt.id === activeMeetingId)
-            const meMsg = updated?.messages.find((mt) => mt.id === msg.messageId)
-            if (meMsg?.translation) {
-              const ctx = (updated?.messages ?? [])
-                .filter((mt) => mt.original)
-                .map((mt) => ({ speaker: mt.speaker, original: mt.original }))
-              sendQaRequestRef.current(msg.messageId, meMsg.translation, ctx)
-            }
-          }, 0)
+          if (request) {
+            pendingRepliesRef.current.delete(msg.messageId)
+            const meeting = meetingsRef.current.find((item) => item.id === request.meetingId)
+            const context = (meeting?.messages ?? [])
+              .filter((item) => item.original)
+              .map((item) => ({ speaker: item.speaker, original: item.original }))
+            const sent = sendQaRequestRef.current(msg.messageId, request.text, context)
+            if (!sent) setNoteError('연결이 끊겨 답변을 요청하지 못했습니다. 다시 보내 주세요.')
+          }
           setIsTtsPending(false)
           if (msg.audioData && settings.ttsAutoPlay) {
             playBase64Audio(msg.audioData, (audio) => {
@@ -1287,6 +1413,23 @@ export default function Home() {
               .catch(() => {})
           }
         } else if (msg.phase === 'error') {
+          pendingRepliesRef.current.delete(msg.messageId)
+          setNoteError('메모 처리에 실패했습니다. 다시 보내 주세요.')
+          setMeetings((prev) =>
+            prev.map((meeting) => ({
+              ...meeting,
+              messages: meeting.messages.map((item) =>
+                item.id === msg.messageId
+                  ? {
+                      ...item,
+                      streamPhase: 'done' as const,
+                      qaStreamPhase: 'error' as const,
+                      qaResponse: '처리에 실패했습니다. 메모를 다시 보내 주세요.',
+                    }
+                  : item
+              ),
+            }))
+          )
           setIsTtsPending(false)
         }
       } else if (msg.type === 'summary_stream') {
@@ -1413,7 +1556,7 @@ export default function Home() {
         if (msg.phase === 'delta') {
           setMeetings((prev) =>
             prev.map((m) =>
-              m.id === activeMeetingId
+              m.messages.some((item) => item.id === qaMsgId)
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
@@ -1432,7 +1575,7 @@ export default function Home() {
         } else if (msg.phase === 'done') {
           setMeetings((prev) =>
             prev.map((m) =>
-              m.id === activeMeetingId
+              m.messages.some((item) => item.id === qaMsgId)
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
@@ -1451,7 +1594,7 @@ export default function Home() {
         } else if (msg.phase === 'error') {
           setMeetings((prev) =>
             prev.map((m) =>
-              m.id === activeMeetingId
+              m.messages.some((item) => item.id === qaMsgId)
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
@@ -1498,6 +1641,7 @@ export default function Home() {
     requestSttStatus,
     sendSummarize,
     sendTranslate,
+    sendReplyRequest,
     sendTtsRequest,
     sendQaRequest,
     sendGeneratePage,
@@ -1582,10 +1726,50 @@ export default function Home() {
     (item) => item.meetingId === activeMeetingId
   )
 
+  const prepareReply = useCallback(
+    (id: string, utterance: string, intent: string) =>
+      sendReplyRequest(id, utterance, intent, settings.translationModel),
+    [sendReplyRequest, settings.translationModel]
+  )
+
   // sendTranslateRef 업데이트 (handleWsMessage 선언 이후에 useWebSocket이 오므로 ref로 전달)
   useEffect(() => {
-    sendTranslateRef.current = sendTranslate
-  }, [sendTranslate])
+    if (!settings.deviceTranslation) {
+      sendTranslateRef.current = sendTranslate
+      return
+    }
+    sendTranslateRef.current = (id, text, speaker, from, to) => {
+      if ((from !== 'en' && from !== 'ko') || (to !== 'en' && to !== 'ko')) return
+      const utterance = pendingDirectionRef.current
+      void translateOnDevice(text, from, to)
+        .then((translated) => {
+          const current = pendingDirectionRef.current
+          if (
+            activeMeetingIdRef.current !== activeMeetingId ||
+            !current ||
+            current.source !== from ||
+            current.target !== to ||
+            current.streamId !== utterance?.streamId ||
+            current.utteranceId !== utterance?.utteranceId ||
+            !pendingTranscriptRef.current?.text.includes(text)
+          )
+            return
+          handleWsMessage({
+            type: 'subtitle_stream',
+            phase: 'done',
+            messageId: id,
+            speaker,
+            detectedLanguage: from,
+            targetLanguage: to,
+            translatedText: translated,
+            timestamp: new Date().toISOString(),
+          })
+        })
+        .catch(() => {
+          /* Confirmed subtitles have a visible retry path. */
+        })
+    }
+  }, [sendTranslate, settings.deviceTranslation, handleWsMessage, activeMeetingId])
 
   useEffect(() => {
     sendQaRequestRef.current = sendQaRequest
@@ -1607,9 +1791,10 @@ export default function Home() {
   )
 
   const {
-    isRecording,
+    isRecording: webRecording,
     audioLevel,
     error: audioError,
+    interruption: captureInterruption,
     start: startAudio,
     stop: stopAudio,
     flush: flushAudio,
@@ -1622,6 +1807,54 @@ export default function Home() {
     ),
     audioSource: settings.audioSource,
   })
+
+  const {
+    available: nativeApp,
+    state: nativeState,
+    error: nativeError,
+    command: nativeCommand,
+  } = useIOSRecording(activeMeetingId, !!user, handleWsMessage, loadMeetingMessages)
+  const ownsNativeSession = !!activeMeetingId && nativeState.meetingId === activeMeetingId
+  const nativeRecording =
+    ownsNativeSession && ['recording', 'interrupted'].includes(nativeState.phase)
+  const nativeBusy = ['starting', 'uploading'].includes(nativeState.phase)
+  const nativePending = ownsNativeSession && nativeState.phase === 'pending'
+  nativeCaptureMeetingRef.current = nativeRecording || nativeBusy ? nativeState.meetingId : null
+  if (nativeState.protectedMeetingIds)
+    nativeProtectedMeetings.current = new Set(nativeState.protectedMeetingIds)
+  const isRecording = webRecording || nativeRecording
+  const nativeSettings = useMemo(
+    () => ({
+      sttProvider: settings.sttProvider,
+      sttStreaming: sttStreamingRequested,
+      sourceLang: speechSourceLang,
+      translationTarget: settings.translationTarget,
+      modelId: settings.translationModel,
+      translationTiming: settings.translationTiming,
+      deviceTranslation: settings.deviceTranslation,
+      speaker: 'speaker1',
+      chunkMs: Math.max(
+        1000,
+        sttChunkDuration(settings.sttProvider, settings.sttChunkSeconds, selectedSttStatus)
+      ),
+    }),
+    [
+      settings.sttProvider,
+      settings.sttChunkSeconds,
+      sttStreamingRequested,
+      speechSourceLang,
+      settings.translationTarget,
+      settings.translationModel,
+      settings.translationTiming,
+      settings.deviceTranslation,
+      selectedSttStatus,
+    ]
+  )
+  const nativeSettingsJSON = JSON.stringify(nativeSettings)
+  useEffect(() => {
+    if (nativeRecording)
+      void nativeCommand('settings', { settings: JSON.parse(nativeSettingsJSON) })
+  }, [nativeRecording, nativeSettingsJSON, nativeCommand])
 
   isRecordingRef.current = isRecording
 
@@ -1673,7 +1906,7 @@ export default function Home() {
   useEffect(() => {
     const prev = prevWsStatusRef.current
     prevWsStatusRef.current = wsStatus
-    if (wsStatus === 'connected' && prev !== 'connected' && isRecording) {
+    if (wsStatus === 'connected' && prev !== 'connected' && webRecording) {
       console.warn('[WS] Reconnected during recording — resending startRecording')
       // 백엔드가 선택한 엔진을 다시 시도한다 — 안 되면 다시 stt_fallback 이 온다
       setSttFallback(null)
@@ -1685,11 +1918,12 @@ export default function Home() {
         modelId: settings.translationModel,
         speaker: 'speaker1',
         translationTiming: settings.translationTiming,
+        deviceTranslation: settings.deviceTranslation,
       })
     }
   }, [
     wsStatus,
-    isRecording,
+    webRecording,
     startRecording,
     settings.sttProvider,
     sttStreamingRequested,
@@ -1697,27 +1931,32 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
+    settings.deviceTranslation,
   ])
 
   // 언어 또는 엔진을 변경하면 기존 발화를 마무리하고 새 설정으로 인식한다.
   const prevSourceLangRef = useRef(speechSourceLang)
   const prevTranslationTargetRef = useRef(settings.translationTarget)
+  const prevDeviceTranslation = useRef(settings.deviceTranslation)
   const prevSttProviderRef = useRef(settings.sttProvider)
   useEffect(() => {
     const prev = prevSourceLangRef.current
     const prevTarget = prevTranslationTargetRef.current
+    const sameEngine = prevDeviceTranslation.current === settings.deviceTranslation
+    prevDeviceTranslation.current = settings.deviceTranslation
     const prevProvider = prevSttProviderRef.current
     prevSourceLangRef.current = speechSourceLang
     prevTranslationTargetRef.current = settings.translationTarget
     prevSttProviderRef.current = settings.sttProvider
     if (
+      sameEngine &&
       prev === speechSourceLang &&
       prevTarget === settings.translationTarget &&
       prevProvider === settings.sttProvider
     ) {
       return
     }
-    if (!isRecording || wsStatus !== 'connected') return
+    if (!webRecording || wsStatus !== 'connected') return
 
     console.warn(
       '[WS] speech settings changed during recording (%s/%s → %s/%s)',
@@ -1750,10 +1989,11 @@ export default function Home() {
       modelId: settings.translationModel,
       speaker: 'speaker1',
       translationTiming: settings.translationTiming,
+      deviceTranslation: settings.deviceTranslation,
     })
   }, [
     speechSourceLang,
-    isRecording,
+    webRecording,
     wsStatus,
     startRecording,
     flushAudio,
@@ -1762,11 +2002,12 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
+    settings.deviceTranslation,
   ])
 
   // STT 헬스 워치독: Transcribe 녹음 중 25초 무응답 시 startRecording 재전송 (백엔드 세션 자동 재시작 유도)
   useEffect(() => {
-    if (!isRecording || settings.sttProvider !== 'transcribe' || wsStatus !== 'connected') return
+    if (!webRecording || settings.sttProvider !== 'transcribe' || wsStatus !== 'connected') return
     lastSttActivityTimeRef.current = Date.now()
     const id = setInterval(() => {
       if (Date.now() - lastSttActivityTimeRef.current > 25_000) {
@@ -1779,13 +2020,14 @@ export default function Home() {
           modelId: settings.translationModel,
           speaker: 'speaker1',
           translationTiming: settings.translationTiming,
+          deviceTranslation: settings.deviceTranslation,
         })
         lastSttActivityTimeRef.current = Date.now()
       }
     }, 10_000)
     return () => clearInterval(id)
   }, [
-    isRecording,
+    webRecording,
     settings.sttProvider,
     sttStreamingRequested,
     wsStatus,
@@ -1793,6 +2035,7 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
+    settings.deviceTranslation,
     startRecording,
   ])
 
@@ -1825,7 +2068,7 @@ export default function Home() {
   useEffect(() => {
     // 폴백 중에는 선택한 엔진 상태와 무관하게 녹음이 돈다 — 엔진이 죽었다고 녹음을 끊지 않는다.
     if (
-      isRecording &&
+      webRecording &&
       !sttFallback &&
       shouldStopSttRecording(settings.sttProvider, selectedSttStatus)
     ) {
@@ -1833,7 +2076,7 @@ export default function Home() {
       stopRecording()
     }
   }, [
-    isRecording,
+    webRecording,
     sttFallback,
     settings.sttProvider,
     selectedSttStatus,
@@ -1851,7 +2094,7 @@ export default function Home() {
   const handleSttSelect = useCallback(
     (provider: SttProvider) => {
       if (isRecording && provider === settings.sttProvider) return
-      if (isRecording) {
+      if (webRecording) {
         resetLocalRecording()
         stopRecording()
       }
@@ -1860,6 +2103,7 @@ export default function Home() {
     },
     [
       isRecording,
+      webRecording,
       settings.sttProvider,
       resetLocalRecording,
       stopRecording,
@@ -1871,6 +2115,21 @@ export default function Home() {
 
   const handleToggleRecording = useCallback(async () => {
     if (HAS_API && !activeMeetingId && !isRecording) return
+    if (iosRecordingChannel()) {
+      if (nativeControlBusy.current || nativeBusy) return
+      nativeControlBusy.current = true
+      try {
+        const action = nativeRecording ? 'stop' : nativePending ? 'retry' : 'start'
+        if (await nativeCommand(action, { settings: nativeSettings })) {
+          setPausedMeetings((prev) => ({ ...prev, [activeMeetingId]: action !== 'start' }))
+          if (action === 'stop' && settings.autoSummarizeMessageCount > 0)
+            handleSummarizeRef.current()
+        }
+      } finally {
+        nativeControlBusy.current = false
+      }
+      return
+    }
     if (recordingAction === 'prepare') {
       prepareSelectedStt()
       return
@@ -1895,10 +2154,16 @@ export default function Home() {
         modelId: settings.translationModel,
         speaker: 'speaker1',
         translationTiming: settings.translationTiming,
+        deviceTranslation: settings.deviceTranslation,
       })
     }
   }, [
     activeMeetingId,
+    nativeBusy,
+    nativeRecording,
+    nativePending,
+    nativeSettings,
+    nativeCommand,
     isRecording,
     startAudio,
     resetLocalRecording,
@@ -1910,6 +2175,7 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
+    settings.deviceTranslation,
     settings.autoSummarizeMessageCount,
     recordingAction,
     prepareSelectedStt,
@@ -2076,7 +2342,7 @@ export default function Home() {
   // ─── 미팅 종료 · 녹음 파일 ─────────────────────────────────────────────────
 
   // 서버가 마지막 발언 저장 후 페이지를 자동 생성하고, 오디오·요약·메일을 마무리한다.
-  const handleEndMeeting = useCallback(() => {
+  const handleEndMeeting = useCallback(async () => {
     if (
       !activeMeetingId ||
       activeMeetingLoadState ||
@@ -2084,6 +2350,19 @@ export default function Home() {
     )
       return
     if (isRecording && !window.confirm('녹음을 멈추고 회의를 종료할까요?')) return
+    if (nativeApp && (nativeControlBusy.current || nativeBusy)) return
+    if (nativeApp && (nativeRecording || nativePending)) {
+      nativeControlBusy.current = true
+      try {
+        if (
+          !(await nativeCommand(nativeRecording ? 'stop' : 'retry', { settings: nativeSettings }))
+        )
+          return
+        setPausedMeetings((previous) => ({ ...previous, [activeMeetingId]: true }))
+      } finally {
+        nativeControlBusy.current = false
+      }
+    }
     const currentMeeting = meetingsRef.current.find((m) => m.id === activeMeetingId)
     const currentMessages = currentMeeting?.messages ?? []
     const summaryStyle = normalizeSummaryStyle(currentMeeting?.summaryStyle)
@@ -2097,8 +2376,15 @@ export default function Home() {
         detectedLanguage: m.detectedLanguage,
       }))
     // endMeeting closes server-side audio intake, so enqueue the buffered tail first.
-    if (isRecording) flushAudio()
-    if (!sendEndMeeting(activeMeetingId, settings.emailOnEnd, wsMessages, summaryStyle)) {
+    if (webRecording) flushAudio()
+    if (
+      !sendEndMeeting(
+        activeMeetingId,
+        settings.emailOnEnd,
+        nativeApp ? undefined : wsMessages,
+        summaryStyle
+      )
+    ) {
       setMeetingEnd({
         meetingId: activeMeetingId,
         phase: 'error',
@@ -2106,7 +2392,7 @@ export default function Home() {
       })
       return
     }
-    if (isRecording) resetLocalRecording()
+    if (webRecording) resetLocalRecording()
     setPausedMeetings((previous) => ({ ...previous, [activeMeetingId]: false }))
     const meetingId = activeMeetingId
     summaryRequestRef.current = { meetingId, style: summaryStyle }
@@ -2136,6 +2422,13 @@ export default function Home() {
     activeMeetingId,
     activeMeetingLoadState,
     isRecording,
+    webRecording,
+    nativeApp,
+    nativeBusy,
+    nativeRecording,
+    nativePending,
+    nativeCommand,
+    nativeSettings,
     flushAudio,
     sendEndMeeting,
     settings.emailOnEnd,
@@ -2308,7 +2601,7 @@ export default function Home() {
 
   const handleTranslateMessage = useCallback(
     (id: string, text: string, speaker: string, detectedLanguage?: 'ko' | 'en') => {
-      if (!text || wsStatus !== 'connected') return
+      if (!text || (!settings.deviceTranslation && wsStatus !== 'connected')) return
       // 'me' speaker: 항상 KO → EN (내가 입력한 한국어를 영어 음성으로 내보내는 경로)
       // 그 외: AUTO 면 저장된 감지 언어의 반대편으로, 수동이면 설정된 방향으로.
       const isMe = speaker === 'me'
@@ -2319,6 +2612,50 @@ export default function Home() {
       )
       const sourceLang = isMe ? 'ko' : (detectedLanguage ?? dir.source)
       const targetLang = isMe ? 'en' : dir.target
+      if (settings.deviceTranslation) {
+        const message = meetingsRef.current
+          .find((m) => m.id === activeMeetingId)
+          ?.messages.find((m) => m.id === id)
+        if (!message) return
+        void translateOnDevice(text, sourceLang, targetLang)
+          .then((translated) => {
+            setMeetings((previous) =>
+              previous.map((meeting) =>
+                meeting.id === activeMeetingId
+                  ? {
+                      ...meeting,
+                      messages: meeting.messages.map((item) =>
+                        item.id === id
+                          ? {
+                              ...item,
+                              ...(isMe
+                                ? { original: translated }
+                                : { translation: translated, targetLanguage: targetLang }),
+                              deviceTranslationFailed: false,
+                              streamPhase: 'done' as const,
+                            }
+                          : item
+                      ),
+                    }
+                  : meeting
+              )
+            )
+            if (
+              message.translationEngine === 'device' &&
+              message.targetLanguage === targetLang &&
+              !message.translation &&
+              HAS_API
+            )
+              return api.meetings.saveDeviceTranslation(
+                activeMeetingId,
+                id,
+                message.timestamp,
+                translated
+              )
+          })
+          .catch(() => setRecordingNotice('기기 번역을 완료하지 못했습니다. 다시 시도해 주세요.'))
+        return
+      }
       // __manual__ 프리픽스: translating phase에서 complete 모드여도 항상 스트리밍
       sendTranslate(
         `__manual__${id}`,
@@ -2352,6 +2689,7 @@ export default function Home() {
       )
     },
     [
+      settings.deviceTranslation,
       wsStatus,
       sendTranslate,
       activeMeetingId,
@@ -2404,111 +2742,128 @@ export default function Home() {
     [settings.pollyEngine, settings.pollyVoiceId, settings.translationModel]
   )
 
-  const handleSend = useCallback(async () => {
-    if (!ttsInput.trim() || isTtsPending || (HAS_API && !activeMeetingId)) return
+  const savePlainNote = useCallback(async (meetingId: string, message: Message) => {
+    if (savingNotesRef.current.has(message.id)) return
+    savingNotesRef.current.add(message.id)
+    const updateState = (noteSaveState: Message['noteSaveState']) =>
+      setMeetings((prev) =>
+        prev.map((meeting) =>
+          meeting.id === meetingId
+            ? {
+                ...meeting,
+                messages: meeting.messages.map((item) =>
+                  item.id === message.id ? { ...item, noteSaveState } : item
+                ),
+              }
+            : meeting
+        )
+      )
+    updateState('saving')
+    try {
+      if (HAS_API)
+        await api.meetings.saveNote(meetingId, {
+          id: message.id,
+          text: message.original,
+          timestamp: message.timestamp,
+        })
+      updateState(undefined)
+    } catch {
+      updateState('error')
+    } finally {
+      savingNotesRef.current.delete(message.id)
+    }
+  }, [])
+
+  const handleSend = useCallback(() => {
+    if (!ttsInput.trim() || isTtsPending || !activeMeetingId) return
+    setNoteError(null)
+    // Reply mode must not silently fall back to translation without an answer.
+    if (settings.receiveReplies && HAS_API && wsStatus !== 'connected') {
+      setNoteError('답변 서버에 연결 중입니다. 잠시 후 다시 보내거나 답변받기를 꺼 주세요.')
+      return
+    }
     const text = ttsInput.trim()
+    const message: Message = {
+      id: crypto.randomUUID(),
+      speaker: 'me',
+      timestamp: new Date().toISOString(),
+      original: settings.receiveReplies ? '' : text,
+      translation: settings.receiveReplies ? text : '',
+      streamPhase: settings.receiveReplies ? 'stt' : 'done',
+      noteOnly: !settings.receiveReplies,
+    }
     setTtsInput('')
     setRightPanel('notes')
     setSummaryOpen(true)
     setActiveTab('notes')
     setHasNewNotes(false)
-
-    if (!HAS_API) return
-
-    // Stop any per-message playback before sending
-    if (msgAudioRef.current) {
-      msgAudioRef.current.pause()
-      msgAudioRef.current = null
-    }
-    setPlayingMessageId(null)
-    setIsMessageLoading(false)
-
-    setIsTtsPending(true)
-
-    // Optimistic: add 'me' bubble — original = EN translation (top), translation = KO input (bottom)
-    const tempId = `tts-${Date.now()}`
-    const optimistic: Message = {
-      id: tempId,
-      speaker: 'me',
-      original: '',
-      translation: text,
-      timestamp: new Date().toISOString(),
-      streamPhase: 'stt',
-    }
     setMeetings((prev) =>
-      prev.map((m) =>
-        m.id === activeMeetingId ? { ...m, messages: [...m.messages, optimistic] } : m
+      prev.map((meeting) =>
+        meeting.id === activeMeetingId
+          ? { ...meeting, messages: [...meeting.messages, message] }
+          : meeting
       )
     )
 
-    // WebSocket streaming path (preferred)
-    if (wsStatus === 'connected') {
-      sendTtsRequest(
-        tempId,
-        text,
-        settings.translationModel,
-        settings.pollyEngine,
-        settings.pollyVoiceId
+    if (!settings.receiveReplies) {
+      void savePlainNote(activeMeetingId, message)
+      return
+    }
+    if (!HAS_API) {
+      setMeetings((prev) =>
+        prev.map((meeting) => ({
+          ...meeting,
+          messages: meeting.messages.map((item) =>
+            item.id === message.id
+              ? {
+                  ...item,
+                  streamPhase: 'done' as const,
+                  qaStreamPhase: 'error' as const,
+                  qaResponse: '답변받기는 서버 연결 후 사용할 수 있습니다.',
+                }
+              : item
+          ),
+        }))
       )
       return
     }
-
-    // Fallback: REST API when WebSocket is not connected
-    try {
-      const { audioData, translatedText } = await api.tts.synthesize(
-        text,
-        settings.pollyEngine,
-        settings.pollyVoiceId,
-        true,
-        settings.translationModel
-      )
-      setMeetings((prev) =>
-        prev.map((m) =>
-          m.id === activeMeetingId
-            ? {
-                ...m,
-                messages: m.messages.map((msg) =>
-                  msg.id === tempId
-                    ? { ...msg, original: translatedText, streamPhase: 'done' as const }
-                    : msg
-                ),
-              }
-            : m
-        )
-      )
-      if (settings.ttsAutoPlay) {
-        await playBase64Audio(audioData, (audio) => {
-          ttsAudioRef.current = audio
-        })
-        ttsAudioRef.current = null
-      }
-    } catch {
-      setMeetings((prev) =>
-        prev.map((m) =>
-          m.id === activeMeetingId
-            ? { ...m, messages: m.messages.filter((msg) => msg.id !== tempId) }
-            : m
-        )
-      )
-    } finally {
-      setIsTtsPending(false)
-    }
+    msgAudioRef.current?.pause()
+    msgAudioRef.current = null
+    setPlayingMessageId(null)
+    setIsMessageLoading(false)
+    setIsTtsPending(true)
+    pendingRepliesRef.current.set(message.id, { meetingId: activeMeetingId, text })
+    sendTtsRequest(
+      message.id,
+      text,
+      settings.translationModel,
+      settings.pollyEngine,
+      settings.pollyVoiceId
+    )
   }, [
     ttsInput,
     isTtsPending,
     activeMeetingId,
-    wsStatus,
-    sendTtsRequest,
-    settings.ttsAutoPlay,
+    settings.receiveReplies,
+    settings.translationModel,
     settings.pollyEngine,
     settings.pollyVoiceId,
-    settings.translationModel,
+    wsStatus,
+    savePlainNote,
+    sendTtsRequest,
   ])
 
   // ─── Meeting selection ────────────────────────────────────────────────────────
 
   const handleSelectMeeting = useCallback(
     (id: string) => {
+      if (
+        nativeControlBusy.current ||
+        (nativeCaptureMeetingRef.current && nativeCaptureMeetingRef.current !== id)
+      ) {
+        setRecordingNotice('현재 녹음을 마친 뒤 다른 회의로 이동해 주세요.')
+        return
+      }
       setActiveMeetingId(id)
       setSidebarOpen(false)
       if (HAS_API) loadMeetingMessages(id)
@@ -2529,6 +2884,16 @@ export default function Home() {
     desktop.addEventListener('change', closeDrawer)
     return () => desktop.removeEventListener('change', closeDrawer)
   }, [])
+
+  useEffect(() => {
+    if (!settings.showConversation) {
+      if (activeTab === 'voice') {
+        setActiveTab('notes')
+        setRightPanel('notes')
+      }
+      setSummaryOpen(true)
+    }
+  }, [settings.showConversation, activeTab])
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
@@ -2608,15 +2973,22 @@ export default function Home() {
     visibleUtilityTab === 'notes' ? activeMeetingLoadState : activeMeetingInfoLoadState
   const activeMeetingEnd = meetingEnd?.meetingId === activeMeetingId ? meetingEnd : null
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
-  const floatingAnchorRef = desktopLayout || activeTab === 'voice' ? voicePanelRef : utilityPanelRef
+  const floatingAnchorRef =
+    settings.showConversation && (desktopLayout || activeTab === 'voice')
+      ? voicePanelRef
+      : utilityPanelRef
   const floatingAvoidRef =
-    desktopLayout || activeMeetingLoadState
-      ? undefined
-      : activeTab === 'notes'
-        ? notesComposerRef
-        : activeTab === 'page' && activeMeeting?.page && pageGen.status === 'idle'
-          ? pageFooterRef
-          : undefined
+    floatingAnchorRef === voicePanelRef
+      ? activeMeetingId
+        ? replyComposerRef
+        : undefined
+      : activeMeetingLoadState
+        ? undefined
+        : activeTab === 'notes'
+          ? notesComposerRef
+          : activeTab === 'page' && activeMeeting?.page && pageGen.status === 'idle'
+            ? pageFooterRef
+            : undefined
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas font-sans">
@@ -2632,7 +3004,18 @@ export default function Home() {
           setSettingsOpen((value) => !value)
         }}
         settingsOpen={settingsOpen}
-        onLogout={HAS_COGNITO ? logout : undefined}
+        onLogout={
+          HAS_COGNITO
+            ? async () => {
+                if (iosRecordingChannel()) {
+                  if (nativeRecording && !window.confirm('기기에 녹음을 저장하고 로그아웃할까요?'))
+                    return
+                  if (!(await nativeCommand('logout'))) return
+                }
+                logout()
+              }
+            : undefined
+        }
         sttProvider={settings.sttProvider}
         sttStreaming={selectedSttStreaming}
         sourceLang={settings.sourceLang}
@@ -2744,6 +3127,7 @@ export default function Home() {
 
           <MobileTabBar
             activeTab={activeTab}
+            showConversation={settings.showConversation}
             onTabChange={changeTab}
             hasNewVoice={hasNewVoice}
             hasNewNotes={hasNewNotes}
@@ -2751,78 +3135,98 @@ export default function Home() {
           />
 
           <div className="flex min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:gap-3 lg:px-5 lg:pb-5">
-            <section
-              ref={voicePanelRef}
-              id="meeting-voice-panel"
-              role="tabpanel"
-              aria-label="대화"
-              aria-busy={activeMeetingLoadState === 'loading'}
-              className={`ui-surface min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0 ${activeTab === 'voice' ? 'flex' : 'hidden lg:flex'}`}
-            >
-              <div className="ui-panel-header">
-                <div className="flex items-center gap-2">
-                  <Icon name="waveform" className="h-4 w-4 text-accent-600 dark:text-accent-400" />
-                  <h2 className="text-xs font-semibold text-ink">대화</h2>
-                  {voiceCount > 0 && (
-                    <span className="text-[0.6875rem] tabular-nums text-muted">{voiceCount}</span>
-                  )}
+            {settings.showConversation && (
+              <section
+                ref={voicePanelRef}
+                id="meeting-voice-panel"
+                role="tabpanel"
+                aria-label="대화"
+                aria-busy={activeMeetingLoadState === 'loading'}
+                className={`ui-surface min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0 ${activeTab === 'voice' ? 'flex' : 'hidden lg:flex'}`}
+              >
+                <div className="ui-panel-header">
+                  <div className="flex items-center gap-2">
+                    <Icon
+                      name="waveform"
+                      className="h-4 w-4 text-accent-600 dark:text-accent-400"
+                    />
+                    <h2 className="text-xs font-semibold text-ink">대화</h2>
+                    {voiceCount > 0 && (
+                      <span className="text-[0.6875rem] tabular-nums text-muted">{voiceCount}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <ConversationCopyButton
+                      key={activeMeetingId}
+                      messages={activeMeeting?.messages ?? []}
+                      meetingTitle={activeMeeting?.title}
+                      disabled={!!activeMeetingLoadState}
+                    />
+                    <VoiceFontSizeControl
+                      fontSize={settings.voiceFontSize}
+                      onChange={(voiceFontSize) => updateSettings({ voiceFontSize })}
+                    />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <ConversationCopyButton
+                {activeMeetingLoadState ? (
+                  <MeetingContentStatus
+                    status={activeMeetingLoadState}
+                    onRetry={() => loadMeetingMessages(activeMeetingId)}
+                  />
+                ) : (
+                  <VoiceArea
                     key={activeMeetingId}
+                    isVisible={desktopLayout || activeTab === 'voice'}
                     messages={activeMeeting?.messages ?? []}
-                    meetingTitle={activeMeeting?.title}
-                    disabled={!!activeMeetingLoadState}
-                  />
-                  <VoiceFontSizeControl
+                    isRecording={isRecording}
+                    isProcessing={isTtsPending}
+                    playingMessageId={playingMessageId}
+                    isMessageLoading={isMessageLoading}
+                    onPlayMessage={handlePlayMessage}
+                    onStopMessage={handleStopAllAudio}
+                    onTranslateMessage={handleTranslateMessage}
+                    pendingTranscript={pendingTranscript}
                     fontSize={settings.voiceFontSize}
-                    onChange={(voiceFontSize) => updateSettings({ voiceFontSize })}
                   />
-                </div>
-              </div>
-              {activeMeetingLoadState ? (
-                <MeetingContentStatus
-                  status={activeMeetingLoadState}
-                  onRetry={() => loadMeetingMessages(activeMeetingId)}
-                />
-              ) : (
-                <VoiceArea
-                  key={activeMeetingId}
-                  isVisible={desktopLayout || activeTab === 'voice'}
-                  messages={activeMeeting?.messages ?? []}
-                  isRecording={isRecording}
-                  isProcessing={isTtsPending}
-                  playingMessageId={playingMessageId}
-                  isMessageLoading={isMessageLoading}
-                  onPlayMessage={handlePlayMessage}
-                  onStopMessage={handleStopAllAudio}
-                  onTranslateMessage={handleTranslateMessage}
-                  pendingTranscript={pendingTranscript}
-                  fontSize={settings.voiceFontSize}
-                />
-              )}
-            </section>
+                )}
+                {activeMeetingId && (
+                  <div ref={replyComposerRef} className="max-h-[50%] shrink-0 overflow-auto">
+                    <MeetingReplyComposer
+                      key={activeMeetingId}
+                      visible={desktopLayout || activeTab === 'voice'}
+                      utterance={replyUtterance}
+                      deviceTranslation={settings.deviceTranslation}
+                      connected={wsStatus === 'connected'}
+                      onRequest={prepareReply}
+                      streamHandlerRef={replyStreamRef}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
 
-            {summaryOpen && (
+            {(summaryOpen || !settings.showConversation) && (
               <aside
                 ref={utilityPanelRef}
                 aria-label="회의 도구"
-                className={`relative min-h-0 min-w-0 w-full shrink-0 flex-col lg:w-[var(--utility-width)] lg:max-w-[70%] ${activeTab === 'voice' ? 'hidden lg:flex' : 'flex'}`}
+                className={`relative min-h-0 min-w-0 w-full shrink-0 flex-col ${settings.showConversation ? 'lg:w-[var(--utility-width)] lg:max-w-[70%]' : 'flex-1'} ${settings.showConversation && activeTab === 'voice' ? 'hidden lg:flex' : 'flex'}`}
                 data-summary-width={summaryWidth}
                 style={{ '--utility-width': `${summaryWidth}px` } as CSSProperties}
               >
-                <div
-                  role="separator"
-                  aria-label="회의 도구 너비 조절"
-                  aria-orientation="vertical"
-                  aria-valuemin={summaryMinWidth}
-                  aria-valuemax={summaryMaxWidth}
-                  aria-valuenow={summaryWidth}
-                  tabIndex={0}
-                  onPointerDown={handleSummaryResize}
-                  onKeyDown={handleResizeKeyDown}
-                  className="absolute -left-2 top-3 bottom-3 z-10 hidden w-1.5 cursor-col-resize touch-none rounded-full transition-colors hover:bg-accent-300 focus-visible:bg-accent-300 lg:block"
-                />
+                {settings.showConversation && (
+                  <div
+                    role="separator"
+                    aria-label="회의 도구 너비 조절"
+                    aria-orientation="vertical"
+                    aria-valuemin={summaryMinWidth}
+                    aria-valuemax={summaryMaxWidth}
+                    aria-valuenow={summaryWidth}
+                    tabIndex={0}
+                    onPointerDown={handleSummaryResize}
+                    onKeyDown={handleResizeKeyDown}
+                    className="absolute -left-2 top-3 bottom-3 z-10 hidden w-1.5 cursor-col-resize touch-none rounded-full transition-colors hover:bg-accent-300 focus-visible:bg-accent-300 lg:block"
+                  />
+                )}
                 <div className="ui-surface flex min-h-0 flex-1 flex-col overflow-hidden max-lg:rounded-none max-lg:border-x-0 max-lg:border-b-0">
                   <div className="hidden min-h-12 shrink-0 items-center gap-1 border-b border-subtle px-2 py-1.5 lg:flex">
                     <Tabs
@@ -2841,15 +3245,17 @@ export default function Home() {
                         },
                       ]}
                     />
-                    <button
-                      type="button"
-                      onClick={closeUtility}
-                      className="ui-icon-button h-8 w-8 min-h-8"
-                      aria-label="회의 도구 접기"
-                      title="회의 도구 접기"
-                    >
-                      <Icon name="panelRight" className="h-3.5 w-3.5" />
-                    </button>
+                    {settings.showConversation && (
+                      <button
+                        type="button"
+                        onClick={closeUtility}
+                        className="ui-icon-button h-8 w-8 min-h-8"
+                        aria-label="회의 도구 접기"
+                        title="회의 도구 접기"
+                      >
+                        <Icon name="panelRight" className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                   <div
                     id="meeting-utility-panel"
@@ -2867,6 +3273,7 @@ export default function Home() {
                     ) : visibleUtilityTab === 'notes' ? (
                       <>
                         <NotesArea
+                          onRetryNote={(message) => void savePlainNote(activeMeetingId, message)}
                           key={activeMeetingId}
                           isVisible={desktopLayout || activeTab === 'notes'}
                           messages={activeMeeting?.messages ?? []}
@@ -2878,6 +3285,11 @@ export default function Home() {
                         />
                         <NotesComposer
                           formRef={notesComposerRef}
+                          receiveReplies={settings.receiveReplies}
+                          onReceiveRepliesChange={(receiveReplies) =>
+                            updateSettings({ receiveReplies })
+                          }
+                          error={noteError}
                           value={ttsInput}
                           onChange={setTtsInput}
                           onSend={handleSend}
@@ -2948,21 +3360,32 @@ export default function Home() {
             isRecording={isRecording}
             isRecordingPaused={!!activeMeetingId && !!pausedMeetings[activeMeetingId]}
             onToggleRecording={handleToggleRecording}
-            recordingDisabled={(HAS_API && !activeMeetingId) || recordingAction === 'wait'}
+            recordingDisabled={
+              (HAS_API && !activeMeetingId) ||
+              nativeBusy ||
+              (!nativeApp && recordingAction === 'wait')
+            }
             recordingLabel={
-              recordingAction === 'prepare'
-                ? '엔진 준비'
-                : recordingAction === 'wait'
-                  ? !selectedSttStatus || selectedSttStatus.status === 'checking'
-                    ? '엔진 상태 확인 중'
-                    : '엔진 준비 중'
-                  : undefined
+              nativeApp
+                ? nativeBusy
+                  ? '처리 중…'
+                  : nativePending
+                    ? '녹음 전송 재시도'
+                    : undefined
+                : recordingAction === 'prepare'
+                  ? '엔진 준비'
+                  : recordingAction === 'wait'
+                    ? !selectedSttStatus || selectedSttStatus.status === 'checking'
+                      ? '엔진 상태 확인 중'
+                      : '엔진 준비 중'
+                    : undefined
             }
             audioLevel={audioLevel}
-            audioSource={settings.audioSource}
+            audioSource={nativeApp ? 'mic' : settings.audioSource}
             onEndMeeting={HAS_API && activeMeetingId ? handleEndMeeting : undefined}
             isEndingMeeting={isEnding(activeMeetingEnd)}
             endMeetingDisabled={
+              nativeBusy ||
               wsStatus !== 'connected' ||
               !!activeMeetingLoadState ||
               summaryStyleSaving[activeMeetingId]
@@ -2986,6 +3409,25 @@ export default function Home() {
             status={
               <>
                 <FileImportStatus items={activeImports} onDismiss={fileImport.dismissImport} />
+                {nativeApp && (nativeError || nativeState.message) && (
+                  <div
+                    role="status"
+                    className="ui-surface pointer-events-auto max-w-[min(24rem,calc(100vw-4rem))] px-3 py-2 text-xs shadow-lg"
+                  >
+                    {nativeError || nativeState.message}
+                  </div>
+                )}
+                {captureInterruption && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="ui-surface pointer-events-auto max-w-[min(24rem,calc(100vw-4rem))] px-3 py-2 text-xs shadow-lg"
+                  >
+                    {captureInterruption === 'ended'
+                      ? '마이크 연결이 종료되어 녹음이 중단됐습니다. 일시정지 후 녹음을 다시 시작해 주세요.'
+                      : '녹음이 중단됐습니다. 화면으로 돌아와도 계속 표시되면 일시정지 후 다시 시작해 주세요.'}
+                  </div>
+                )}
                 {recordingNotice && (
                   <div
                     role="status"

@@ -1,0 +1,40 @@
+{
+  "ko-en": {
+    "folder": "models/ko-en/cjk_retrain_base-memory_QgYNtG3BTzKBFSV1wl06Pg/exported",
+    "files": {
+      "lexicalShortlist": {
+        "file": "lex.50.50.koen.s2t.bin.gz",
+        "integrity": "sha256-ktWV2efKszTPRWDE9m0EObxLmutkSFL06ygMyvmu1Yc="
+      },
+      "model": {
+        "file": "model.koen.intgemm.alphas.bin.gz",
+        "integrity": "sha256-H6mvdsapVPzhQkPWmMAu3qOLdLHz0UnKak1/j4i6G5I="
+      },
+      "vocab": {
+        "file": "vocab.koen.spm.gz",
+        "integrity": "sha256-Oxf7p/WL3oL069fqD1H6lvwiyMXCCk6QXgSY9toMpGw="
+      }
+    }
+  },
+  "en-ko": {
+    "folder": "models/en-ko/cjk_retrain_base-memory_GP50C3MpQ9apCWZOW-f3PA/exported",
+    "files": {
+      "lexicalShortlist": {
+        "file": "lex.50.50.enko.s2t.bin.gz",
+        "integrity": "sha256-BizrGxFz+BxezkD7Ra/7W3y9jqryleV0RkfQ6UsEvu8="
+      },
+      "model": {
+        "file": "model.enko.intgemm.alphas.bin.gz",
+        "integrity": "sha256-keu5We3BG2/2PSi14jcQYEdnPlvi3+yZFpNS/Zjw8b4="
+      },
+      "srcVocab": {
+        "file": "srcvocab.enko.spm.gz",
+        "integrity": "sha256-IiflhB5DdqPeRwEKIvd3YtklnHRZlZdE8lBXIbkxNKM="
+      },
+      "trgVocab": {
+        "file": "trgvocab.enko.spm.gz",
+        "integrity": "sha256-Z2+CHE4Lqy9rWvDjj//bfAU610/6Wj6CLlX9I3CvQAg="
+      }
+    }
+  }
+}

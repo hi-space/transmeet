@@ -14,6 +14,7 @@ export interface StoredMessage {
   detectedLanguage: string
   timestamp: string
   targetLanguage?: 'ko' | 'en'
+  noteOnly?: boolean
 }
 
 const BATCH_SIZE = 25

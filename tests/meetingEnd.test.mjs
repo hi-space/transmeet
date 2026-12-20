@@ -40,6 +40,8 @@ function setup({ connected = true, confirmed = true, recording = true, summarySt
     activeMeetingLoadState: undefined,
     summaryStyleSavingRef: { current: new Map() },
     isRecording: recording,
+    webRecording: recording,
+    nativeApp: false,
     window: {
       confirm: () => {
         confirmations++
@@ -86,9 +88,9 @@ function setup({ connected = true, confirmed = true, recording = true, summarySt
   }
 }
 
-test('ending a recording sends its final audio before the server closes audio intake', () => {
+test('ending a recording sends its final audio before the server closes audio intake', async () => {
   const session = setup()
-  session.endMeeting()
+  await session.endMeeting()
 
   assert.deepEqual(session.sent, [
     { action: 'sendAudio', audioData: 'final-buffered-wav' },
@@ -98,9 +100,9 @@ test('ending a recording sends its final audio before the server closes audio in
   assert.deepEqual(session.endStates, [{ meetingId: 'meeting-1', phase: 'audio' }])
 })
 
-test('a failed meeting-end send keeps local capture running and reports the connection error', () => {
+test('a failed meeting-end send keeps local capture running and reports the connection error', async () => {
   const session = setup({ connected: false })
-  session.endMeeting()
+  await session.endMeeting()
 
   assert.equal(session.isCapturing(), true)
   assert.deepEqual(session.sent, [])
@@ -109,9 +111,9 @@ test('a failed meeting-end send keeps local capture running and reports the conn
   assert.ok(session.endStates[0].error)
 })
 
-test('cancelling meeting end leaves the recording and buffered audio untouched', () => {
+test('cancelling meeting end leaves the recording and buffered audio untouched', async () => {
   const session = setup({ confirmed: false })
-  session.endMeeting()
+  await session.endMeeting()
 
   assert.equal(session.isCapturing(), true)
   assert.equal(session.flushes(), 0)
@@ -119,9 +121,9 @@ test('cancelling meeting end leaves the recording and buffered audio untouched',
   assert.deepEqual(session.endStates, [])
 })
 
-test('an already stopped recording can end without another audio flush or confirmation', () => {
+test('an already stopped recording can end without another audio flush or confirmation', async () => {
   const session = setup({ recording: false })
-  session.endMeeting()
+  await session.endMeeting()
 
   assert.equal(session.confirmations(), 0)
   assert.equal(session.flushes(), 0)
@@ -130,8 +132,8 @@ test('an already stopped recording can end without another audio flush or confir
   ])
 })
 
-test('meeting end uses the meeting selection for its summary and email', () => {
+test('meeting end uses the meeting selection for its summary and email', async () => {
   const session = setup({ recording: false, summaryStyle: 'report' })
-  session.endMeeting()
+  await session.endMeeting()
   assert.equal(session.sent[0].summaryStyle, 'report')
 })

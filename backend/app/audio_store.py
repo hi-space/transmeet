@@ -7,6 +7,7 @@ WS 로 들어오는 16 kHz mono s16le PCM 을 연결별로 모아 S3 에 구간(
 키에 시각과 연결 ID 를 넣어 여러 연결·태스크가 같은 미팅에 올려도 겹치지 않는다.
 """
 import asyncio
+import hashlib
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
@@ -40,6 +41,35 @@ def part_key(meeting_id: str, conn_id: str, now: datetime) -> str:
     return f"{_prefix(meeting_id)}parts/{stamp}-{conn_id[:8]}.pcm"
 
 
+async def _create_once(s3, key: str, **fields) -> bool:
+    try:
+        await s3.put_object(Bucket=config.AUDIO_BUCKET, Key=key, IfNoneMatch="*", **fields)
+        return True
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") not in ("412", "PreconditionFailed"):
+            raise
+        return False
+
+
+async def upload_native_part(meeting_id: str, chunk_id: str, captured_at: datetime, pcm: bytes) -> bool:
+    """Return True only for the writer that added the PCM. A retry may finish either step."""
+    if not config.AUDIO_BUCKET:
+        raise RuntimeError("녹음 저장소가 설정되지 않았습니다.")
+    stamp = captured_at.strftime("%Y%m%dT%H%M%S%fZ")
+    prefix = _prefix(meeting_id)
+    # Bind a UUID to one timestamp and payload, including across concurrent connections.
+    # The separate index stays outside parts/ so MP3 encoding sees only raw PCM.
+    index = f"{prefix}native-chunks/{chunk_id}"
+    metadata = {"captured": stamp, "sha256": hashlib.sha256(pcm).hexdigest()}
+    async with s3_client() as s3:
+        if not await _create_once(s3, index, Body=b"", Metadata=metadata):
+            existing = await s3.head_object(Bucket=config.AUDIO_BUCKET, Key=index)
+            if existing.get("Metadata") != metadata:
+                raise ValueError("같은 녹음 조각 ID의 시각 또는 내용이 다릅니다.")
+        key = f"{prefix}parts/{stamp}-{chunk_id}.pcm"
+        return await _create_once(s3, key, Body=pcm, ContentType="audio/L16")
+
+
 async def upload_part(
     meeting_id: str, conn_id: str, pcm: bytes, started_at: Optional[datetime] = None
 ) -> Optional[str]:
@@ -61,14 +91,13 @@ async def _list_parts(s3, meeting_id: str) -> List[dict]:
     return sorted(parts, key=lambda o: o["Key"])
 
 
-async def _mp3_modified(s3, meeting_id: str) -> Optional[datetime]:
+async def _mp3_head(s3, meeting_id: str) -> Optional[dict]:
     try:
-        head = await s3.head_object(Bucket=config.AUDIO_BUCKET, Key=mp3_key(meeting_id))
+        return await s3.head_object(Bucket=config.AUDIO_BUCKET, Key=mp3_key(meeting_id))
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
             return None
         raise
-    return head["LastModified"]
 
 
 async def _encode_parts(s3, keys: List[str]) -> bytes:
@@ -109,7 +138,7 @@ async def _encode_parts(s3, keys: List[str]) -> bytes:
 async def ensure_merged(meeting_id: str) -> Optional[str]:
     """최신 MP3 의 키를 돌려준다. 구간이 없으면 None.
 
-    MP3 가 가장 늦은 구간보다 나중에 만들어졌으면 다시 변환하지 않는다.
+    MP3 에 이미 들어 있는 구간과 내용이 모두 같으면 다시 변환하지 않는다.
     """
     if not config.AUDIO_BUCKET:
         return None
@@ -128,20 +157,35 @@ async def ensure_merged(meeting_id: str) -> Optional[str]:
 
 
 async def _merge_locked(meeting_id: str) -> Optional[str]:
+    key = mp3_key(meeting_id)
     async with s3_client() as s3:
-        parts = await _list_parts(s3, meeting_id)
-        if not parts:
-            return None
-        newest_part = max(p["LastModified"] for p in parts)
-        mp3_at = await _mp3_modified(s3, meeting_id)
-        if mp3_at is not None and mp3_at >= newest_part:
-            return mp3_key(meeting_id)
-        data = await _encode_parts(s3, [p["Key"] for p in parts])
-        await s3.put_object(
-            Bucket=config.AUDIO_BUCKET, Key=mp3_key(meeting_id), Body=data, ContentType="audio/mpeg"
-        )
-        logger.info("[audio] merged meeting_id=%s parts=%d mp3_bytes=%d", meeting_id, len(parts), len(data))
-        return mp3_key(meeting_id)
+        while True:
+            head = await _mp3_head(s3, meeting_id)
+            parts = await _list_parts(s3, meeting_id)
+            if not parts:
+                return None
+            # S3 timestamps have second resolution, and a part may arrive while encoding.
+            digest = hashlib.sha256()
+            for part in parts:
+                digest.update(f"{part['Key']}\0{part['ETag']}\n".encode())
+            fingerprint = digest.hexdigest()
+            if head and head.get("Metadata", {}).get("parts-sha256") == fingerprint:
+                return key
+            data = await _encode_parts(s3, [p["Key"] for p in parts])
+            condition = {"IfMatch": head["ETag"]} if head else {"IfNoneMatch": "*"}
+            try:
+                await s3.put_object(
+                    Bucket=config.AUDIO_BUCKET, Key=key, Body=data, ContentType="audio/mpeg",
+                    Metadata={"parts-sha256": fingerprint}, **condition,
+                )
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in (
+                    "409", "ConditionalRequestConflict", "412", "PreconditionFailed",
+                ):
+                    continue  # Another task published while ffmpeg was running. Check its snapshot.
+                raise
+            logger.info("[audio] merged meeting_id=%s parts=%d mp3_bytes=%d", meeting_id, len(parts), len(data))
+            return key
 
 
 async def presign(key: str, expires: int, filename: str) -> str:

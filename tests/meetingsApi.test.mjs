@@ -21,6 +21,7 @@ class QueryCommand extends Command {}
 class UpdateCommand extends Command {}
 class BatchGetCommand extends Command {}
 class BatchWriteCommand extends Command {}
+class TransactWriteCommand extends Command {}
 
 process.env.MEETINGS_TABLE = 'transmeet-meetings'
 process.env.MESSAGES_TABLE = 'transmeet-messages'
@@ -30,7 +31,7 @@ const stored = [
   { meetingId: 'm1', sk: '2026-10-28T00:00:01Z#b', id: 'b', speaker: 's2', originalText: '네', translatedText: 'yes', detectedLanguage: 'ko', timestamp: '2026-10-28T00:00:01Z' },
 ]
 
-function setup({ meetingItem, failBatch = false, updateError, queryGate } = {}) {
+function setup({ meetingItem, failBatch = false, updateError, queryGate, transactionError, existingNote } = {}) {
   const sent = []
   const ddb = {
     async send(command) {
@@ -38,7 +39,7 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate } = {}) 
       if (command instanceof GetCommand) {
         const table = command.input.TableName
         if (table === 'transmeet-meetings') return { Item: meetingItem }
-        return {}
+        return { Item: existingNote }
       }
       if (command instanceof QueryCommand) {
         assert.equal(command.input.TableName, 'transmeet-messages')
@@ -50,6 +51,7 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate } = {}) 
         return {}
       }
       if (command instanceof UpdateCommand && updateError) throw updateError
+      if (command instanceof TransactWriteCommand && transactionError) throw transactionError
       return {}
     },
   }
@@ -57,7 +59,7 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate } = {}) 
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
     '@aws-sdk/lib-dynamodb': {
       DynamoDBDocumentClient: { from: () => ddb },
-      GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchGetCommand, BatchWriteCommand,
+      GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchGetCommand, BatchWriteCommand, TransactWriteCommand,
     },
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, InvokeModelCommand: Command },
     '@aws-sdk/client-s3': {
@@ -91,6 +93,46 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate } = {}) 
 }
 
 const ownedMeeting = () => ({ meetingId: 'm1', userId: 'user-1', title: 't', messages: [{ id: 'legacy' }] })
+
+const noteInput = { id: 'b9c49c39-9251-49ca-b740-9da532bd88e9', text: '  답변 없이 기록  ', timestamp: '2026-11-21T10:00:00.000Z' }
+
+test('plain note is persisted atomically without translation or AI calls', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const res = await call('POST', '/meetings/{id}/messages', { body: JSON.stringify(noteInput) })
+  assert.equal(res.statusCode, 201)
+  const note = JSON.parse(res.body)
+  assert.equal(note.noteOnly, true)
+  assert.equal(note.originalText, '답변 없이 기록')
+  assert.equal(note.translatedText, '')
+  assert.equal(note.speaker, 'me')
+  const transaction = sent.find(c => c instanceof TransactWriteCommand).input
+  assert.equal(transaction.TransactItems[0].Put.Item.id, noteInput.id)
+  assert.match(transaction.TransactItems[0].Put.ConditionExpression, /attribute_not_exists/)
+  assert.match(transaction.TransactItems[1].Update.ConditionExpression, /userId/)
+  assert.deepEqual(sent.map(c => c.constructor.name), ['GetCommand', 'TransactWriteCommand'])
+})
+
+test('plain notes reject invalid input and unowned meetings before writing', async () => {
+  for (const input of [{ ...noteInput, text: ' ' }, { ...noteInput, id: '../bad' },
+    { ...noteInput, timestamp: 'invalid' }, { ...noteInput, text: 'x'.repeat(10001) }]) {
+    const { call, sent } = setup({ meetingItem: ownedMeeting() })
+    assert.equal((await call('POST', '/meetings/{id}/messages', { body: JSON.stringify(input) })).statusCode, 400)
+    assert.ok(!sent.some(c => c instanceof TransactWriteCommand))
+  }
+  const { call, sent } = setup({ meetingItem: { ...ownedMeeting(), userId: 'someone-else' } })
+  assert.equal((await call('POST', '/meetings/{id}/messages', { body: JSON.stringify(noteInput) })).statusCode, 404)
+  assert.ok(!sent.some(c => c instanceof TransactWriteCommand))
+})
+
+test('plain note retries return the saved note without incrementing its count again', async () => {
+  const transactionError = Object.assign(new Error('duplicate'), { name: 'TransactionCanceledException' })
+  const existingNote = { id: noteInput.id, timestamp: noteInput.timestamp, originalText: noteInput.text.trim(), noteOnly: true, speaker: 'me', translatedText: '' }
+  const { call, sent } = setup({ meetingItem: ownedMeeting(), transactionError, existingNote })
+  const res = await call('POST', '/meetings/{id}/messages', { body: JSON.stringify(noteInput) })
+  assert.equal(res.statusCode, 200)
+  assert.equal(JSON.parse(res.body).id, noteInput.id)
+  assert.equal(sent.filter(c => c instanceof TransactWriteCommand).length, 1)
+})
 
 test('GET /meetings/{id} attaches messages from the messages table', async () => {
   const { call } = setup({ meetingItem: ownedMeeting() })
@@ -228,4 +270,19 @@ test("GET /meetings/{id}/messages hides another user's conversation as 404", asy
   const res = await call('GET', '/meetings/{id}/messages')
   assert.equal(res.statusCode, 404)
   assert.ok(!sent.some((c) => c instanceof QueryCommand))
+})
+
+test('device translation fills only an owned, pending device subtitle and preserves its identity', async () => {
+  const route = '/meetings/{id}/messages'
+  const input = {id: 'stt-1', timestamp: '2026-12-20T01:00:00.123456+00:00', text: '금요일에 가능해요.'}
+  const {call, sent} = setup({meetingItem: ownedMeeting()})
+  assert.equal((await call('PUT', route, { body: JSON.stringify(input) })).statusCode, 200)
+  const update = sent.find(c => c instanceof UpdateCommand).input
+  assert.equal(update.Key.sk, input.timestamp + '#' + input.id)
+  assert.match(update.ConditionExpression, /translationEngine = :device/)
+  assert.match(update.ConditionExpression, /translatedText = :empty OR translatedText = :text/)
+  assert.equal(update.ExpressionAttributeValues[':text'], input.text)
+  const other = setup({meetingItem: {...ownedMeeting(),userId:'another-user'}})
+  assert.equal((await other.call('PUT', route, {body: JSON.stringify(input)})).statusCode, 404)
+  assert.ok(!other.sent.some(c => c instanceof UpdateCommand))
 })

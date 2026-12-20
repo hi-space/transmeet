@@ -23,6 +23,7 @@ export interface SubtitleStreamServerMessage {
   translatedText?: string
   detectedLanguage?: 'ko' | 'en'
   targetLanguage?: 'ko' | 'en'
+  translationEngine?: 'device'
   sttProvider?: SttProvider
   streamId?: string
   utteranceId?: number
@@ -58,6 +59,20 @@ export interface QaStreamServerMessage {
   answer?: string
   error?: string
 }
+
+export interface ReplyChoice {
+  ko: string
+  en: string
+}
+
+export type MeetingReplyMessage = {
+  type: 'meeting_reply'
+  messageId: string
+} & (
+  | { phase: 'partial'; text: string }
+  | { phase: 'done'; choices?: ReplyChoice[]; text?: string }
+  | { phase: 'error' }
+)
 
 export interface PageStreamServerMessage {
   type: 'page_stream'
@@ -174,6 +189,7 @@ export type WsServerMessage =
   | TtsStreamServerMessage
   | SummaryStreamServerMessage
   | QaStreamServerMessage
+  | MeetingReplyMessage
   | PageStreamServerMessage
   | MeetingEndServerMessage
   | AudioReadyServerMessage

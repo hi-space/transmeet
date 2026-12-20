@@ -11,6 +11,11 @@ import type { SummaryTemplateInput } from '@/lib/api'
 import type { SummaryTemplate } from '@/lib/summaryStyles'
 import { TRANSLATION_MODELS } from '@/lib/translationModels'
 import {
+  prepareDeviceTranslation,
+  releaseDeviceTranslation,
+  supportsDeviceTranslation,
+} from '@/lib/deviceTranslation'
+import {
   STT_CHUNK_SECONDS,
   STT_PROVIDERS,
   isManagedStt,
@@ -121,11 +126,15 @@ export default function SettingsPanel({
   )
   const scrollRef = useRef<HTMLDivElement>(null)
   const [canUseSystemAudio, setCanUseSystemAudio] = useState(true)
+  const [supportsDevice, setSupportsDevice] = useState(false)
+  const [preparingDevice, setPreparingDevice] = useState(false)
+  const [deviceError, setDeviceError] = useState('')
   const streamingStt = isStreamingStt(settings.sttProvider, sttStatus)
   const modelStreaming = settings.sttProvider !== 'transcribe' && streamingStt
 
   useEffect(() => {
     setCanUseSystemAudio(supportsSystemAudio())
+    setSupportsDevice(supportsDeviceTranslation())
   }, [])
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
@@ -219,6 +228,17 @@ export default function SettingsPanel({
           />
         ) : (
           <div className="space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="ui-setting-label">대화 표시</span>
+                <p className="mt-1 text-xs text-muted">꺼도 녹음과 대화 저장은 계속됩니다.</p>
+              </div>
+              <Switch
+                label="대화 표시"
+                checked={settings.showConversation}
+                onChange={(showConversation) => onUpdate({ showConversation })}
+              />
+            </div>
             <Choices
               label="오디오 입력"
               value={settings.audioSource}
@@ -237,6 +257,51 @@ export default function SettingsPanel({
               }
             />
             <div className="border-t border-subtle pt-5">
+              <div className="mb-4 space-y-2">
+                <p className="ui-setting-label">한↔영 기기 번역</p>
+                <p className="ui-setting-hint">
+                  자막과 문장 번역을 기기에서 처리합니다. 처음에는 약 80MB를 다운로드합니다. 음성
+                  인식과 AI 답변 추천은 서버를 사용합니다.
+                </p>
+                <button
+                  type="button"
+                  className="ui-button ui-button-secondary"
+                  aria-pressed={settings.deviceTranslation}
+                  disabled={preparingDevice || (!settings.deviceTranslation && !supportsDevice)}
+                  onClick={async () => {
+                    setDeviceError('')
+                    if (settings.deviceTranslation) {
+                      onUpdate({ deviceTranslation: false })
+                      releaseDeviceTranslation()
+                      return
+                    }
+                    setPreparingDevice(true)
+                    try {
+                      await prepareDeviceTranslation()
+                      onUpdate({ deviceTranslation: true })
+                    } catch {
+                      setDeviceError(
+                        '언어팩을 준비하지 못했습니다. 연결과 기기 저장 공간을 확인하고 다시 시도해 주세요.'
+                      )
+                    } finally {
+                      setPreparingDevice(false)
+                    }
+                  }}
+                >
+                  {preparingDevice
+                    ? '언어팩 준비 중…'
+                    : settings.deviceTranslation
+                      ? '기기 번역 끄기'
+                      : supportsDevice
+                        ? '언어팩 준비하고 사용'
+                        : '이 환경에서 사용 불가'}
+                </button>
+                {deviceError && (
+                  <p role="alert" className="ui-setting-hint">
+                    {deviceError}
+                  </p>
+                )}
+              </div>
               <Choices
                 label="번역 모델"
                 value={settings.translationModel}

@@ -23,6 +23,7 @@ export interface Settings extends SpeechLanguages {
   pollyEngine: 'generative' | 'neural' | 'standard'
   pollyVoiceId: string
   translationModel: TranslationModelId
+  deviceTranslation: boolean
   translationTiming: 'sentence' | 'realtime' | 'manual'
   partialTranslationMode: 'realtime' | 'sentence'
   partialThrottleMs: 500 | 1000 | 1500 | 2000 | 3000
@@ -34,6 +35,8 @@ export interface Settings extends SpeechLanguages {
   voiceFontSize: 'compact' | 'md' | 'lg' | 'xl'
   /** "미팅 종료" 때 요약과 녹음 다운로드 링크를 로그인 이메일로 보낸다 (SES 수신 주소 인증 필요) */
   emailOnEnd: boolean
+  receiveReplies: boolean
+  showConversation: boolean
 }
 
 // engine → voice 지원 여부 검증용 (SettingsPanel과 동일 데이터)
@@ -57,6 +60,7 @@ const DEFAULT: Settings = {
   pollyEngine: 'generative',
   pollyVoiceId: 'Ruth',
   translationModel: DEFAULT_TRANSLATION_MODEL_ID,
+  deviceTranslation: false,
   translationTiming: 'realtime',
   partialTranslationMode: 'sentence',
   partialThrottleMs: 1500,
@@ -65,6 +69,8 @@ const DEFAULT: Settings = {
   autoSummarizeMessageCount: 10,
   voiceFontSize: 'compact',
   emailOnEnd: false,
+  receiveReplies: true,
+  showConversation: true,
 }
 
 const STORAGE_KEY = 'transmeet-settings'
@@ -86,8 +92,13 @@ export function useSettings() {
         }
         // 이전 모델 선택도 현재 제공하는 글로벌 추론 프로필로 정리한다.
         loaded.translationModel = normalizeTranslationModel(loaded.translationModel)
+        loaded.deviceTranslation = loaded.deviceTranslation === true
         loaded.sttProvider = normalizeSttProvider(loaded.sttProvider)
         loaded.sttChunkSeconds = normalizeSttChunkSeconds(loaded.sttChunkSeconds)
+        loaded.receiveReplies =
+          typeof loaded.receiveReplies === 'boolean' ? loaded.receiveReplies : true
+        loaded.showConversation =
+          typeof loaded.showConversation === 'boolean' ? loaded.showConversation : true
         // engine이 sourceLang을 지원하지 않으면 기본값으로 자동 수정
         const ttsLang = loaded.sourceLang === 'auto' ? 'en' : loaded.sourceLang
         const supportedEngines = LANG_VOICE_ENGINES[ttsLang]

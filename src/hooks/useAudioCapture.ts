@@ -2,6 +2,11 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { isIOS, supportsSystemAudio } from '@/lib/platform'
+import {
+  configureCaptureSession,
+  monitorCapture,
+  type CaptureInterruption,
+} from '@/lib/audioLifecycle'
 
 // Provider policy selects the transport interval; batch engines need more context.
 const CHUNK_DURATION_MS = 700
@@ -79,12 +84,14 @@ export function useAudioCapture({
   const [isRecording, setIsRecording] = useState(false)
   const [audioLevel, setAudioLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [interruption, setInterruption] = useState<CaptureInterruption>(null)
 
   const audioContextRef = useRef<AudioContext | null>(null)
   const analyserRef = useRef<AnalyserNode | null>(null)
   const processorRef = useRef<ScriptProcessorNode | null>(null)
   const muteRef = useRef<GainNode | null>(null)
   const resumeHandlerRef = useRef<(() => void) | null>(null) // iOS 중단 복구 리스너 해제
+  const restoreSessionRef = useRef<(() => void) | null>(null)
   const streamRef = useRef<MediaStream | null>(null) // mic stream
   const sysStreamRef = useRef<MediaStream | null>(null) // system audio stream
   const samplesRef = useRef<Float32Array[]>([])
@@ -139,11 +146,17 @@ export function useAudioCapture({
 
   const start = useCallback(async () => {
     setError(null)
+    setInterruption(null)
     try {
       let micStream: MediaStream | null = null
       let sysStream: MediaStream | null = null
 
       const ios = isIOS()
+      restoreSessionRef.current = configureCaptureSession(
+        navigator as Navigator & {
+          audioSession?: { type: string }
+        }
+      )
 
       // ── iOS: 시스템 오디오 미지원 → 마이크로 폴백 ─────────────────────────
       // getDisplayMedia가 없어 TypeError로 죽는 대신 마이크만이라도 녹음시킨다.
@@ -216,10 +229,10 @@ export function useAudioCapture({
       // ── AudioContext 노드 구성 ────────────────────────────────────────────
 
       const processor = ctx.createScriptProcessor(SCRIPT_PROCESSOR_BUFFER_SIZE, 1, 1)
-      processorRef.current = processor
-      processor.onaudioprocess = (e) => {
-        samplesRef.current.push(new Float32Array(e.inputBuffer.getChannelData(0)))
+      processor.onaudioprocess = (event) => {
+        samplesRef.current.push(new Float32Array(event.inputBuffer.getChannelData(0)))
       }
+      processorRef.current = processor
       // ScriptProcessor는 destination까지 연결돼 있어야 onaudioprocess가 발생하지만,
       // 직접 연결하면 캡처한 오디오가 스피커로 나가 iOS에서 하울링이 생긴다.
       // gain 0 노드를 경유해 그래프는 유지하면서 출력만 죽인다.
@@ -257,25 +270,11 @@ export function useAudioCapture({
       levelAnimRef.current = requestAnimationFrame(updateLevel)
       setIsRecording(true)
 
-      // ── iOS 오디오 세션 중단 복구 ─────────────────────────────────────────
-      // 전화 수신 / 다른 앱 오디오 / 화면 잠금 시 iOS는 AudioContext를
-      // interrupted·suspended 상태로 내려버리고 자동으로 되돌리지 않는다.
-      // 앱이 포그라운드로 돌아올 때 resume해서 녹음이 조용히 죽는 걸 막는다.
-      if (ios) {
-        const onStateChange = () => {
-          const c = audioContextRef.current
-          if (!c) return
-          if (c.state !== 'running' && document.visibilityState === 'visible') {
-            c.resume().catch(() => {})
-          }
-        }
-        ctx.addEventListener('statechange', onStateChange)
-        document.addEventListener('visibilitychange', onStateChange)
-        resumeHandlerRef.current = () => {
-          ctx?.removeEventListener('statechange', onStateChange)
-          document.removeEventListener('visibilitychange', onStateChange)
-        }
-      }
+      resumeHandlerRef.current = monitorCapture(
+        ctx,
+        [micStream, sysStream].filter((stream): stream is MediaStream => stream !== null),
+        setInterruption
+      )
       return true
     } catch (err) {
       // getDisplayMedia 취소(NotAllowedError)와 명시적 에러 메시지 구분
@@ -308,6 +307,9 @@ export function useAudioCapture({
       streamRef.current = null
       sysStreamRef.current?.getTracks().forEach((t) => t.stop())
       sysStreamRef.current = null
+      restoreSessionRef.current?.()
+      restoreSessionRef.current = null
+      samplesRef.current = []
       return false
     }
   }, [audioSource, chunkDurationMs, flushChunk, updateLevel])
@@ -342,10 +344,13 @@ export function useAudioCapture({
     streamRef.current = null
     sysStreamRef.current?.getTracks().forEach((t) => t.stop())
     sysStreamRef.current = null
+    restoreSessionRef.current?.()
+    restoreSessionRef.current = null
 
     samplesRef.current = []
     setAudioLevel(0)
     setIsRecording(false)
+    setInterruption(null)
   }, [flushChunk])
 
   // Cleanup on unmount
@@ -363,8 +368,17 @@ export function useAudioCapture({
       audioContextRef.current?.close()
       streamRef.current?.getTracks().forEach((t) => t.stop())
       sysStreamRef.current?.getTracks().forEach((t) => t.stop())
+      restoreSessionRef.current?.()
     }
   }, [])
 
-  return { isRecording, audioLevel, error, start, stop, flush: flushChunk }
+  return {
+    isRecording,
+    audioLevel: interruption ? 0 : audioLevel,
+    error,
+    interruption,
+    start,
+    stop,
+    flush: flushChunk,
+  }
 }

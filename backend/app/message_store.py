@@ -14,7 +14,7 @@ from .config import config
 
 # 필수 6개 필드 외에 선택 필드가 있으면 함께 저장·반환한다.
 # targetLanguage('ko'|'en'), importId(파일로 가져온 발화 — 화면이 이웃 발화와 합치지 않는다)
-OPTIONAL_FIELDS = ("targetLanguage", "importId")
+OPTIONAL_FIELDS = ("targetLanguage", "importId", "translationEngine")
 MESSAGE_FIELDS = ("id", "speaker", "originalText", "translatedText", "detectedLanguage", "timestamp")
 
 # 같은 회의 항목에 트랜잭션이 겹치면(TransactionConflict) botocore 는 재시도하지 않는다.

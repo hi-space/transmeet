@@ -263,6 +263,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       modelId?: string
       speaker?: string
       translationTiming?: string
+      deviceTranslation?: boolean
     }): void => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return
@@ -462,6 +463,16 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     [] // stable — all deps via refs
   )
 
+  const sendReplyRequest = useCallback(
+    (messageId: string, utterance: string, intent: string, modelId: string) => {
+      const ws = wsRef.current
+      if (ws?.readyState !== WebSocket.OPEN) return false
+      ws.send(JSON.stringify({ action: 'prepareReply', messageId, utterance, intent, modelId }))
+      return true
+    },
+    []
+  )
+
   const sendQaRequest = useCallback(
     (
       messageId: string,
@@ -507,6 +518,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     requestSttStatus,
     sendSummarize,
     sendTranslate,
+    sendReplyRequest,
     sendTtsRequest,
     sendQaRequest,
     sendGeneratePage,

@@ -1,10 +1,13 @@
 """audio_store: 연결별로 올린 PCM 구간을 시각순으로 이어 MP3 하나로 만든다."""
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 
+import asyncio
 import subprocess
 
 import pytest
+from botocore.exceptions import ClientError
 
 from app import audio_store
 from app.config import config
@@ -27,6 +30,7 @@ class FakeBody:
 class FakeS3:
     def __init__(self):
         self.objects = {}  # key -> (bytes, LastModified)
+        self.metadata = {}
         self.clock = datetime(2026, 10, 28, tzinfo=timezone.utc)
 
     def _tick(self):
@@ -34,16 +38,23 @@ class FakeS3:
         return self.clock
 
     async def put_object(self, Bucket, Key, Body, **kw):
+        if kw.get("IfNoneMatch") == "*" and Key in self.objects:
+            raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
+        if "IfMatch" in kw and (Key not in self.objects or kw["IfMatch"] != self.etag(Key)):
+            raise ClientError({"Error": {"Code": "PreconditionFailed"}}, "PutObject")
         self.objects[Key] = (bytes(Body), self._tick())
+        self.metadata[Key] = kw.get("Metadata", {})
 
     async def get_object(self, Bucket, Key):
         return {"Body": FakeBody(self.objects[Key][0])}
 
+    def etag(self, key):
+        return f'"{sha256(self.objects[key][0]).hexdigest()}"'
+
     async def head_object(self, Bucket, Key):
         if Key not in self.objects:
-            from botocore.exceptions import ClientError
             raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
-        return {"LastModified": self.objects[Key][1]}
+        return {"LastModified": self.objects[Key][1], "Metadata": self.metadata[Key], "ETag": self.etag(Key)}
 
     def get_paginator(self, name):
         s3 = self
@@ -52,7 +63,7 @@ class FakeS3:
             def paginate(self, Bucket, Prefix):
                 async def gen():
                     items = [
-                        {"Key": k, "LastModified": v[1]}
+                        {"Key": k, "LastModified": v[1], "ETag": s3.etag(k)}
                         for k, v in sorted(s3.objects.items(), key=lambda kv: kv[0][::-1])  # 일부러 섞는다
                         if k.startswith(Prefix)
                     ]
@@ -128,3 +139,36 @@ async def test_merge_reuses_fresh_mp3(s3):
 
 async def test_merge_no_parts_returns_none(s3):
     assert await audio_store.ensure_merged("m1") is None
+
+
+async def test_late_part_in_same_s3_second_replaces_cached_mp3(s3, monkeypatch, tmp_path):
+    monkeypatch.setattr(s3, "_tick", lambda: s3.clock)
+    await audio_store.upload_part("m1", "second", tone(0.5), s3.clock + timedelta(seconds=1))
+    key = await audio_store.ensure_merged("m1")
+    await audio_store.upload_part("m1", "first", tone(0.5), s3.clock)
+    await audio_store.ensure_merged("m1")
+    assert duration(s3.objects[key][0], tmp_path) == pytest.approx(1, abs=0.1)
+
+
+async def test_concurrent_mergers_cannot_overwrite_a_newer_download(s3, monkeypatch):
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def encode(s3, keys):
+        if len(keys) == 2:
+            started.set()
+            await release.wait()
+        return b"".join(s3.objects[k][0] for k in keys)
+
+    monkeypatch.setattr(audio_store, "_encode_parts", encode)
+    await audio_store.upload_part("m1", "a", b"a", s3.clock)
+    key = await audio_store.ensure_merged("m1")
+    await audio_store.upload_part("m1", "b", b"b", s3.clock)
+    old = asyncio.create_task(audio_store._merge_locked("m1"))
+    await asyncio.wait_for(started.wait(), 1)
+    try:
+        await audio_store.upload_part("m1", "c", b"c", s3.clock)
+        await audio_store._merge_locked("m1")
+    finally:
+        release.set()
+    await old
+    assert s3.objects[key][0] == b"abc"

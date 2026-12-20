@@ -58,6 +58,7 @@ sample/**/__pycache__/
 sample/**/.git/
 
 # PWA
+/public/device-mt/
 /public/sw.js
 /public/workbox-*.js
 /public/worker-*.js

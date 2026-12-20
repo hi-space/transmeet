@@ -19,8 +19,10 @@ interface ApiMessage {
   translatedText: string
   detectedLanguage?: 'ko' | 'en'
   targetLanguage?: 'ko' | 'en'
+  translationEngine?: 'device'
   timestamp: string
   importId?: string
+  noteOnly?: boolean
 }
 
 export interface ApiMeeting extends Partial<MeetingBrief> {
@@ -77,6 +79,9 @@ function mergeLoadedMessages(messages: Message[]): Message[] {
     if (
       !msg.imported &&
       !last.imported &&
+      !(msg.translationEngine === 'device' && !msg.translation) &&
+      !(last.translationEngine === 'device' && !last.translation) &&
+      msg.speaker !== 'me' &&
       last.speaker === msg.speaker &&
       last.detectedLanguage === msg.detectedLanguage &&
       last.targetLanguage === msg.targetLanguage &&
@@ -103,8 +108,10 @@ export function toMeeting(m: ApiMeeting): Meeting {
       translation: msg.translatedText,
       detectedLanguage: msg.detectedLanguage,
       targetLanguage: msg.targetLanguage,
+      ...(msg.translationEngine && { translationEngine: msg.translationEngine }),
       timestamp: msg.timestamp,
       ...(msg.importId && { imported: true }),
+      noteOnly: msg.noteOnly === true,
     })
   )
   // Concurrent translations can finish (and be saved) out of conversation order.
@@ -182,6 +189,18 @@ export const api = {
     getInfo: (id: string) => apiFetch<ApiMeeting>(`/meetings/${id}?messages=0`),
     messages: (id: string) =>
       apiFetch<{ messages: ApiMessage[] }>(`/meetings/${id}/messages`).then((r) => r.messages),
+    saveDeviceTranslation: (meetingId: string, id: string, timestamp: string, text: string) =>
+      apiFetch<void>(`/meetings/${meetingId}/messages`, {
+        method: 'PUT',
+        body: JSON.stringify({ id, timestamp, text }),
+        signal: AbortSignal.timeout(15000),
+      }),
+    saveNote: (id: string, note: { id: string; text: string; timestamp: string }) =>
+      apiFetch<ApiMessage>(`/meetings/${id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify(note),
+        signal: AbortSignal.timeout(15_000),
+      }),
     create: (title?: string) =>
       apiFetch<ApiMeeting>('/meetings', {
         method: 'POST',

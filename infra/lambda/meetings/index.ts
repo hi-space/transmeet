@@ -8,6 +8,7 @@ import {
   DeleteCommand,
   QueryCommand,
   UpdateCommand,
+  TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime'
 import { S3Client, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
@@ -227,6 +228,59 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       }
 
       case 'POST': {
+        if (meetingId && resource.endsWith('/messages')) {
+          let input: { id?: unknown; text?: unknown; timestamp?: unknown }
+          try {
+            input = JSON.parse(event.body || '{}')
+          } catch {
+            return respond(400, { error: 'Invalid note' })
+          }
+          if (
+            !input || typeof input.id !== 'string' ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.id) ||
+            typeof input.text !== 'string' || !input.text.trim() || input.text.length > 10000 ||
+            typeof input.timestamp !== 'string' || !Number.isFinite(Date.parse(input.timestamp))
+          ) return respond(400, { error: 'Invalid note' })
+          const timestamp = new Date(input.timestamp).toISOString()
+          const note = {
+            id: input.id, speaker: 'me', originalText: input.text.trim(),
+            translatedText: '', detectedLanguage: '', timestamp, noteOnly: true,
+          }
+          const key = { meetingId, sk: `${timestamp}#${input.id}` }
+          try {
+            await ddb.send(new TransactWriteCommand({
+              TransactItems: [
+                { Put: {
+                  TableName: process.env.MESSAGES_TABLE,
+                  Item: { ...key, ...note },
+                  ConditionExpression: 'attribute_not_exists(sk)',
+                } },
+                { Update: {
+                  TableName: process.env.MEETINGS_TABLE,
+                  Key: { meetingId },
+                  UpdateExpression: 'SET updatedAt = :now ADD messageCount :one',
+                  ConditionExpression: 'attribute_exists(meetingId) AND userId = :userId',
+                  ExpressionAttributeValues: { ':now': new Date().toISOString(), ':one': 1, ':userId': userId },
+                } },
+              ],
+            }))
+          } catch (err) {
+            if (!(err instanceof Error) || err.name !== 'TransactionCanceledException') throw err
+            // Retry a lost HTTP response using the same identity, without counting twice.
+            const { Item: existing } = await ddb.send(new GetCommand({
+              TableName: process.env.MESSAGES_TABLE, Key: key, ConsistentRead: true,
+            }))
+            if (existing?.noteOnly === true && existing.originalText === note.originalText) {
+              return respond(200, note)
+            }
+            if (!(await ownsMeeting(ddb, meetingId, userId))) {
+              return respond(404, { error: 'Meeting not found' })
+            }
+            if (existing) return respond(409, { error: 'Note identity already exists' })
+            throw err
+          }
+          return respond(201, note)
+        }
         if (resource.endsWith('/title')) {
           // POST /meetings/{id}/title — generate title with Bedrock
           if (!meetingId) {
@@ -334,6 +388,28 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       }
 
       case 'PUT': {
+        if (meetingId && resource.endsWith('/messages')) {
+          let input
+          try { input = JSON.parse(event.body || '{}') } catch { return respond(400, { error: 'Invalid translation' }) }
+          if (!input || typeof input.id !== 'string' || input.id.length > 128 ||
+              typeof input.timestamp !== 'string' || !Number.isFinite(Date.parse(input.timestamp)) ||
+              typeof input.text !== 'string' || !input.text.trim() || input.text.length > 20000) {
+            return respond(400, { error: 'Invalid translation' })
+          }
+          try {
+            await ddb.send(new UpdateCommand({
+              TableName: process.env.MESSAGES_TABLE,
+              Key: { meetingId, sk: `${input.timestamp}#${input.id}` },
+              UpdateExpression: 'SET translatedText = :text',
+              ConditionExpression: 'translationEngine = :device AND (translatedText = :empty OR translatedText = :text)',
+              ExpressionAttributeValues: { ':device': 'device', ':empty': '', ':text': input.text.trim() },
+            }))
+          } catch (error) {
+            if (isConditionFailed(error)) return respond(409, { error: 'Translation no longer pending' })
+            throw error
+          }
+          return respond(200, {})
+        }
         if (resource.endsWith('/summary-style')) {
           if (!meetingId) return respond(400, { error: 'Missing meeting id' })
           let body: { summaryStyle?: unknown; templateId?: unknown } | null

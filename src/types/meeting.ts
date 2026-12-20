@@ -9,6 +9,8 @@ export interface Message {
   translation: string
   detectedLanguage?: 'ko' | 'en'
   targetLanguage?: 'ko' | 'en'
+  translationEngine?: 'device'
+  deviceTranslationFailed?: boolean
   streamPhase?: 'stt' | 'translating' | 'done'
   /** Client-only completion ID; undefined means this bubble has no pending STT translation. */
   pendingSttMessageId?: string
@@ -17,6 +19,8 @@ export interface Message {
   qaStreamPhase?: 'streaming' | 'done' | 'error'
   /** 파일 가져오기로 등록된 발화 — 이웃 발화와 한 말풍선으로 합치지 않는다 */
   imported?: boolean
+  noteOnly?: boolean
+  noteSaveState?: 'saving' | 'error'
 }
 
 export interface MeetingBrief {

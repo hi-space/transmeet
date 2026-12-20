@@ -21,6 +21,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
     "@ducanh2912/next-pwa": "^10.2.9",
     "amazon-cognito-identity-js": "^6.3.16",
     "next": "^14.2.35",

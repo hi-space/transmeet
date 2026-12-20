@@ -31,7 +31,7 @@ Translation direction:
 
 Inbound message format:
 {
-  action: "sendAudio" | "startRecording" | "stopRecording" | "ping",
+  action: "sendAudio" | "sendNativeAudio" | "startRecording" | "stopRecording" | "ping",
   audioData?: "<base64 WAV>",
   meetingId?: "<uuid>",
   speaker?: "remote" | "local",
@@ -75,6 +75,7 @@ from . import audio_store, importer, mailer, message_store
 from .auth import AuthError, owns_meeting, verify_id_token_async
 from .config import config
 from .language_settings import parse_language_settings, resolve_translation_target
+from .meeting_replies import prepare_reply
 from .page_agent import (
     PageRequestError,
     check_meeting_id,
@@ -176,6 +177,20 @@ def _translation_request(source_label: str, target_label: str, text: str) -> Dic
     }
 
 
+@dataclass(eq=False)
+class NativeSession:
+    key: tuple[str, str, str]  # Cognito sub, owned meeting, stable device recording ID
+    replaced: asyncio.Future
+    drained: asyncio.Future
+    finishing: bool = False
+
+
+_native_sessions: dict[tuple[str, str, str], set[NativeSession]] = {}
+# The device waits 60 s for a stop response and retries while its spool is retained.
+NATIVE_DRAIN_WAIT_SECS = 40
+NATIVE_FINALIZE_LIMIT_SECS = 180
+
+
 @dataclass
 class ConnectionState:
     ws: WebSocket
@@ -183,6 +198,9 @@ class ConnectionState:
     user_id: str = ""
     meeting_id: Optional[str] = None
     owned_meetings: set = field(default_factory=set)
+    native_recording: bool = False
+    native_has_audio: bool = False
+    native_session: Optional[NativeSession] = None
     stt_provider: str = "whisper"
     stt_ready: bool = False
     stt_streaming: bool = False
@@ -190,6 +208,7 @@ class ConnectionState:
     source_lang: str = "auto"
     # None is reserved for legacy callers; new sessions resolve a separate target.
     translation_target: Optional[str] = None
+    device_translation: bool = False
     model_id: str = field(default_factory=lambda: config.BEDROCK_MODEL_ID)
     speaker: str = "speaker1"
     # Transcribe: final 결과로 확인된 마지막 화자 (partial에서 provisional로 사용)
@@ -225,6 +244,7 @@ class ConnectionState:
     translation_timing: str = "sentence"
     # 미팅 페이지 생성 태스크 — 연결당 동시에 하나만
     page_task: Optional[asyncio.Task] = None
+    reply_task: Optional[asyncio.Task] = None
     # ID 토큰의 email 클레임(검증된 주소만). 미팅 종료 메일 수신자.
     user_email: str = ""
     # 아직 S3 에 올리지 않은 녹음 PCM 과 그 PCM 이 속한 미팅. 미팅을 바꾸면 이전 미팅 몫을 먼저 올린다.
@@ -265,22 +285,29 @@ def _is_condition_failed(err: Exception) -> bool:
     return isinstance(err, ClientError) and err.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException"
 
 
-async def _mark_has_audio(meeting_id: str) -> None:
+async def _mark_has_audio(meeting_id: str, *, owner: str = "") -> None:
     """녹음이 있는 미팅은 발언이 0개여도 '빈 미팅 정리'에서 지우지 않는다 (meetings Lambda 목록이 hasAudio 를 돌려준다)."""
-    if meeting_id in _audio_marked:
+    if not owner and meeting_id in _audio_marked:
         return
+    values = {":t": {"BOOL": True}}
+    condition = MEETING_EXISTS
+    if owner:
+        values[":owner"] = {"S": owner}
+        condition += " AND userId = :owner"
     async with dynamodb_client() as ddb:
         try:
             await ddb.update_item(
                 TableName=config.MEETINGS_TABLE,
                 Key={"meetingId": {"S": meeting_id}},
                 UpdateExpression="SET hasAudio = :t",
-                ConditionExpression=MEETING_EXISTS,
-                ExpressionAttributeValues={":t": {"BOOL": True}},
+                ConditionExpression=condition,
+                ExpressionAttributeValues=values,
             )
         except ClientError as e:
             if not _is_condition_failed(e):
                 raise
+            if owner:
+                raise ValueError("녹음을 저장할 미팅을 확인할 수 없습니다.") from e
             # 지워진 회의 — 구간마다 다시 쓰지 않도록 기록만 해 둔다
             logger.warning("[audio] Skipped hasAudio — meeting does not exist: meeting_id=%s", meeting_id)
     _audio_marked.add(meeting_id)
@@ -421,7 +448,10 @@ def _iso_now() -> str:
 
 def combine_wav_chunks(chunks: List[bytes]) -> bytes:
     """Combine multiple WAV chunks (44-byte header + PCM) into a single WAV."""
-    pcm = b"".join(c[44:] for c in chunks)
+    return _pcm_wav(b"".join(c[44:] for c in chunks))
+
+
+def _pcm_wav(pcm: bytes) -> bytes:
     num_channels = 1
     sample_rate = 16000
     bits_per_sample = 16
@@ -486,6 +516,8 @@ async def _process_segment(
     source_lang_label = "Korean" if detected_language == "ko" else "English"
     target_lang_label = "Korean" if translation_target == "ko" else "English"
 
+    device_fields = {"translationEngine": "device"} if state.device_translation and translation_target != detected_language else {}
+
     # ── 1: Push STT result immediately ─────────────────────────────────────────
     try:
         await _safe_send(ws, {
@@ -493,6 +525,7 @@ async def _process_segment(
             "messageId": message_id,
             "phase": "stt",
             **stream_metadata,
+            **device_fields,
             "speaker": speaker,
             "originalText": original_text,
             "detectedLanguage": detected_language,
@@ -505,7 +538,7 @@ async def _process_segment(
     # ── 2: Stream translation via Bedrock ──────────────────────────────────────
     translated_text = original_text if translation_target == detected_language else ""
     try:
-        if translate and translation_target != detected_language:
+        if translate and not state.device_translation and translation_target != detected_language:
             async with bedrock_client() as br:
                 stream_resp = await br.converse_stream(
                     modelId=bedrock_model_id,
@@ -536,6 +569,28 @@ async def _process_segment(
         logger.exception("[process_segment] Bedrock translation failed for message_id=%s", message_id)
         # 번역 실패해도 done phase는 보내야 프론트엔드 말풍선이 stuck 안 됨
 
+    async def persist():
+        if not meeting_id:
+            return
+        await _persist_message(
+            meeting_id,
+            {
+                "id": message_id,
+                **device_fields,
+                "speaker": speaker,
+                "originalText": original_text,
+                "translatedText": translated_text,
+                "detectedLanguage": detected_language,
+                "targetLanguage": translation_target,
+                "timestamp": timestamp,
+            },
+            log_tag="process_segment",
+        )
+
+    # The client may save its translation immediately on receiving done.
+    if device_fields:
+        await persist()
+
     # ── 3: Push final subtitle ─────────────────────────────────────────────────
     try:
         await _safe_send(ws, {
@@ -543,6 +598,7 @@ async def _process_segment(
             "messageId": message_id,
             "phase": "done",
             **stream_metadata,
+            **device_fields,
             "speaker": speaker,
             "originalText": original_text,
             "translatedText": translated_text,
@@ -553,21 +609,8 @@ async def _process_segment(
     except Exception:
         logger.warning("[process_segment] WS send (done) failed for message_id=%s", message_id)
 
-    # ── 4: Persist to DynamoDB ─────────────────────────────────────────────────
-    if meeting_id:
-        await _persist_message(
-            meeting_id,
-            {
-                "id": message_id,
-                "speaker": speaker,
-                "originalText": original_text,
-                "translatedText": translated_text,
-                "detectedLanguage": detected_language,
-                "targetLanguage": translation_target,
-                "timestamp": timestamp,
-            },
-            log_tag="process_segment",
-        )
+    if not device_fields:
+        await persist()
 
 
 def _apply_segment_filters(
@@ -1121,7 +1164,10 @@ def _streaming_pcm(audio_data: str) -> bytes:
     """Decode the browser WAV, including a short tail and nonstandard RIFF headers."""
     if len(audio_data) > (MAX_INPUT_BYTES + 4096) * 4 // 3 + 4:
         raise ValueError("오디오 메시지가 너무 큽니다.")
-    audio_bytes = base64.b64decode(audio_data, validate=True)
+    return _wav_pcm(base64.b64decode(audio_data, validate=True))
+
+
+def _wav_pcm(audio_bytes: bytes) -> bytes:
     try:
         with wave.open(io.BytesIO(audio_bytes), "rb") as audio:
             if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate(), audio.getcomptype()) != (
@@ -1142,6 +1188,90 @@ def _streaming_pcm(audio_data: str) -> bytes:
 
 
 _nemotron_pcm = _streaming_pcm
+
+
+_CHUNK_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+_CAPTURED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
+
+
+def _native_chunk(data: dict) -> tuple[str, datetime, bytes]:
+    metadata = data.get("nativeChunk")
+    if not isinstance(metadata, dict):
+        raise ValueError("녹음 조각 정보가 없습니다.")
+    chunk_id = metadata.get("id")
+    if not isinstance(chunk_id, str) or not _CHUNK_UUID.fullmatch(chunk_id):
+        raise ValueError("녹음 조각 ID가 올바르지 않습니다.")
+    stamp = metadata.get("capturedAt")
+    if not isinstance(stamp, str) or not _CAPTURED_AT.fullmatch(stamp):
+        raise ValueError("녹음 조각의 시각은 밀리초 단위 UTC여야 합니다.")
+    captured_at = datetime.fromisoformat(stamp)
+    encoded = data.get("audioData")
+    if not isinstance(encoded, str) or len(encoded) > (MAX_INPUT_BYTES + 4096) * 4 // 3 + 4:
+        raise ValueError("녹음 조각 크기가 올바르지 않습니다.")
+    wav = base64.b64decode(encoded, validate=True)
+    if len(wav) < 12 or wav[:4] != b"RIFF" or int.from_bytes(wav[4:8], "little") != len(wav) - 8:
+        raise ValueError("녹음 조각의 WAV 길이가 올바르지 않습니다.")
+    # wave rounds wBitsPerSample up to whole bytes. Check exact PCM16 and the
+    # declared RIFF chunk boundaries before allowing the bytes into the archive.
+    offset = 12
+    data_chunks = 0
+    while offset < len(wav):
+        if offset + 8 > len(wav):
+            raise ValueError("녹음 조각의 WAV 헤더가 잘렸습니다.")
+        tag, size = struct.unpack_from("<4sI", wav, offset)
+        body = offset + 8
+        if body + size > len(wav):
+            raise ValueError("녹음 조각의 WAV 데이터가 잘렸습니다.")
+        if tag == b"fmt ":
+            if size < 16 or struct.unpack_from("<HIIHH", wav, body + 2) != (1, 16000, 32000, 2, 16):
+                raise ValueError("녹음 조각은 16 kHz mono PCM16 WAV여야 합니다.")
+        if tag == b"data":
+            data_chunks += 1
+        offset = body + size + size % 2
+    if data_chunks != 1:
+        raise ValueError("녹음 조각의 WAV 데이터가 올바르지 않습니다.")
+    pcm = _wav_pcm(wav)
+    if not pcm:
+        raise ValueError("녹음 조각이 비어 있습니다.")
+    return chunk_id, captured_at, pcm
+
+
+async def _native_error(ws: WebSocket, message: str, *, retryable: bool = False, chunk_id: str = "") -> None:
+    event = {"type": "native_audio_error", "message": message, "retryable": retryable}
+    if chunk_id:
+        event["id"] = chunk_id
+    await _safe_send(ws, event)
+
+
+async def _receive_native_audio(state: ConnectionState, data: dict, connection_id: str) -> None:
+    ws = state.ws
+    if not state.native_recording or not state.meeting_id or data.get("meetingId") != state.meeting_id:
+        await _native_error(ws, "녹음 조각이 현재 녹음 중인 미팅에 속하지 않습니다.")
+        return
+    chunk_id = ""
+    created = False
+    try:
+        chunk_id, captured_at, pcm = _native_chunk(data)
+        created = await audio_store.upload_native_part(state.meeting_id, chunk_id.lower(), captured_at, pcm)
+        # Retry the independent meeting update even when a prior PUT or ACK lost its response.
+        if not state.native_has_audio:
+            await _mark_has_audio(state.meeting_id, owner=state.user_id)
+            state.native_has_audio = True
+    except ValueError as exc:
+        await _native_error(ws, str(exc), chunk_id=chunk_id)
+        return
+    except Exception:
+        logger.exception("[audio] native upload failed meeting_id=%s id=%s", state.meeting_id, chunk_id)
+        reply = _native_error(ws, "녹음 조각을 저장하지 못했습니다.", retryable=True, chunk_id=chunk_id)
+    else:
+        reply = _safe_send(ws, {"type": "native_audio_ack", "id": chunk_id})
+    try:
+        await reply
+    finally:
+        # A lost ACK will be replayed on another connection. This writer alone feeds STT.
+        if created and state.stt_ready:
+            capacity.touch(state.stt_provider)
+            await _feed_stt(state, connection_id, pcm)
 
 
 # ─── SageMaker providers: buffer/flush pipeline ─────────────────────────────
@@ -1223,6 +1353,64 @@ async def _schedule_flush(
             state.audio_tasks.discard(task)
 
     state.flush_task = asyncio.create_task(_do_flush())
+
+
+async def _feed_stt(
+    state: ConnectionState, connection_id: str, pcm: bytes, wav: Optional[bytes] = None,
+) -> None:
+    """Feed a newly accepted chunk to the current engine after archival handling."""
+    ws = state.ws
+    stream = state.speech_stream
+    if stream is not None:
+        if state.stream_reconnect_task is not None and not state.stream_reconnect_task.done():
+            return
+        try:
+            # Silence drives model endpointing; even a tiny stop tail is valid.
+            await stream.send_audio(pcm)
+        except Exception as exc:
+            if stream is state.speech_stream:
+                await _restart_sagemaker_streaming(
+                    state, ws, connection_id, stream, stream.recording_snapshot,
+                    f"실시간 오디오 전송에 실패했습니다: {exc}",
+                )
+                if not state.stt_ready:
+                    await _stop_recording(state, ws, connection_id)
+        return
+
+    if state.stt_provider == "transcribe":
+        if len(pcm) < 3200 and not state.native_recording:
+            return  # older browser chunks below ~100 ms were skipped
+        if state.transcribe_task and state.transcribe_task.done():
+            if (state.transcribe_fail_count >= TRANSCRIBE_MAX_START_FAILURES
+                    or asyncio.get_running_loop().time() < state.transcribe_retry_at):
+                return
+            logger.warning("[ws] restarting Transcribe: connection_id=%s failures=%d",
+                           connection_id, state.transcribe_fail_count)
+            state.audio_queue = asyncio.Queue()
+            state.seg_buffer.clear()
+            state.seg_last_speaker = None
+            if state.seg_flush_task and not state.seg_flush_task.done():
+                state.seg_flush_task.cancel()
+                state.seg_flush_task = None
+            state.transcribe_task = asyncio.create_task(_run_transcribe_streaming(state, ws, connection_id))
+        if state.native_recording:
+            # A retained native part can span multiple one-second Transcribe AudioEvents.
+            event_bytes = audio_store.SAMPLE_RATE * 2
+            for offset in range(0, len(pcm), event_bytes):
+                await state.audio_queue.put(pcm[offset:offset + event_bytes])
+        else:
+            await state.audio_queue.put(pcm)
+        return
+
+    if wav is None:
+        wav = _pcm_wav(pcm)
+    if compute_peak_rms(wav) >= SILENCE_RMS_THRESHOLD:
+        state.audio_buffer.append(wav)
+        if sum(len(c) for c in state.audio_buffer) > MAX_BUFFER_BYTES:
+            await _flush_audio_buffer(state, ws, connection_id)
+            return
+    if state.audio_buffer:
+        await _schedule_flush(state, ws, connection_id)
 
 
 # ─── TTS request streaming ───────────────────────────────────────────────────
@@ -1990,7 +2178,9 @@ async def _authenticate(ws: WebSocket) -> tuple[str, str]:
     return await verify_id_token_async(first.get("token") or "")
 
 
-async def _claim_meeting(state: ConnectionState, meeting_id: Optional[str]) -> Optional[str]:
+async def _claim_meeting(
+    state: ConnectionState, meeting_id: Optional[str], *, raise_on_error: bool = False,
+) -> Optional[str]:
     """연결 사용자가 소유한 미팅이면 그 ID 를, 아니면 None 을 돌려준다. 확인된 ID 는 연결 동안 캐시한다."""
     if not meeting_id:
         return None
@@ -2000,6 +2190,8 @@ async def _claim_meeting(state: ConnectionState, meeting_id: Optional[str]) -> O
         owned = await owns_meeting(state.user_id, meeting_id)
     except Exception:
         logger.exception("[ws] ownership check failed meeting_id=%s", meeting_id)
+        if raise_on_error:
+            raise
         return None
     if not owned:
         logger.warning("[ws] meeting not owned by caller: meeting_id=%s user_id=%s", meeting_id, state.user_id)
@@ -2043,6 +2235,89 @@ async def _stop_recording(state: ConnectionState, ws: WebSocket, connection_id: 
     _start_flush(state, connection_id)
 
 
+def _open_native_session(state: ConnectionState, recording_id: str) -> None:
+    if state.native_session and not state.native_session.drained.done():
+        return  # Settings update on the same socket.
+    loop = asyncio.get_running_loop()
+    key = (state.user_id, state.meeting_id, recording_id.lower())
+    peers = _native_sessions.setdefault(key, set())
+    for prior in peers:
+        if not prior.replaced.done():
+            prior.replaced.set_result(None)
+    session = NativeSession(key, loop.create_future(), loop.create_future())
+    peers.add(session)
+    state.native_session = session
+
+
+async def _receive_action(state: ConnectionState):
+    session = state.native_session
+    if session is None or session.drained.done():
+        return await state.ws.receive_json()
+    # A half-open previous socket might otherwise keep its STT stream open until
+    # the transport's ping timeout. Finish its in-flight chunk before retiring it.
+    incoming = asyncio.create_task(state.ws.receive_json())
+    try:
+        await asyncio.wait((incoming, session.replaced), return_when=asyncio.FIRST_COMPLETED)
+        if session.replaced.done():
+            try:
+                await asyncio.wait_for(state.ws.close(code=1000), timeout=1)
+            except Exception:
+                pass  # The peer may already have gone away.
+            raise WebSocketDisconnect()
+        return incoming.result()
+    finally:
+        if not incoming.done():
+            incoming.cancel()
+        await asyncio.gather(incoming, return_exceptions=True)
+
+
+def _begin_native_drain(state: ConnectionState, connection_id: str) -> None:
+    session = state.native_session
+    if session is None or session.finishing:
+        return
+    session.finishing = True
+    state.native_recording = False
+
+    async def finish():
+        success = False
+        try:
+            async with asyncio.timeout(NATIVE_FINALIZE_LIMIT_SECS):
+                await _stop_recording(state, state.ws, connection_id)
+                if state.segment_tasks:
+                    await asyncio.gather(*list(state.segment_tasks), return_exceptions=True)
+            success = True
+        except Exception:
+            logger.exception("[audio] native STT drain failed connection_id=%s", connection_id)
+        finally:
+            _release_recording(state, connection_id)
+            session.drained.set_result(success)
+            peers = _native_sessions[session.key]
+            peers.discard(session)
+            if not peers:
+                del _native_sessions[session.key]
+
+    # Keep cleanup alive if the ASGI connection is cancelled while the provider is saving a final.
+    task = asyncio.create_task(finish())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
+
+async def _wait_native_drains(sessions) -> bool:
+    futures = [session.drained for session in sessions]
+    if not futures:
+        return True
+    done, pending = await asyncio.wait(futures, timeout=NATIVE_DRAIN_WAIT_SECS)
+    return not pending and all(future.result() for future in done)
+
+
+def _release_recording(state: ConnectionState, connection_id: str) -> None:
+    capacity.release(state.stt_provider, connection_id)
+    for task in (state.transcribe_task, state.flush_task, state.seg_flush_task):
+        if task is not None and not task.done():
+            task.cancel()
+    _start_flush(state, connection_id)
+
+
 @router.websocket("/ws")
 async def ws_endpoint(
     ws: WebSocket,
@@ -2066,7 +2341,7 @@ async def ws_endpoint(
 
     try:
         while True:
-            data = await ws.receive_json()
+            data = await _receive_action(state)
             action = data.get("action")
             if action == "ping":
                 await _safe_send(ws, {"type": "pong", "timestamp": _iso_now()})
@@ -2095,9 +2370,36 @@ async def ws_endpoint(
                 await _safe_send(ws, {"type": "stt_status", **status})
 
             elif action == "startRecording":
+                native = "nativeProtocol" in data
+                recording_id = data.get("nativeRecordingId", connection_id)
+                session = state.native_session
+                if session and not session.drained.done():
+                    if session.finishing or not native or session.key[-1] != str(recording_id).lower():
+                        await _native_error(ws, "기존 네이티브 녹음이 마무리 중입니다.", retryable=True)
+                        continue
+                if native:
+                    if type(data["nativeProtocol"]) is not int or data["nativeProtocol"] != 1:
+                        await _native_error(ws, "지원하지 않는 네이티브 녹음 프로토콜입니다.")
+                        continue
+                    if not meetingId or data.get("meetingId") != meetingId:
+                        await _native_error(ws, "녹음을 시작할 미팅 ID가 일치하지 않습니다.")
+                        continue
+                    if not isinstance(recording_id, str) or not _CHUNK_UUID.fullmatch(recording_id):
+                        await _native_error(ws, "네이티브 녹음 ID가 올바르지 않습니다.")
+                        continue
+                    try:
+                        owned = await _claim_meeting(state, meetingId, raise_on_error=True)
+                    except Exception:
+                        await _native_error(ws, "미팅 소유권을 조회하지 못했습니다.", retryable=True)
+                        continue
+                    if not owned:
+                        await _native_error(ws, "녹음을 시작할 미팅의 소유권을 확인할 수 없습니다.")
+                        continue
                 # Drain the old engine before changing its provider/language.
                 await _stop_recording(state, ws, connection_id)
+                state.native_recording = False
                 provider = data.get("sttProvider", "whisper")
+                fallback_reason = None
                 try:
                     # Older Whisper clients send multi-second WAV batches and
                     # translate partials speculatively. They must opt into the
@@ -2105,22 +2407,31 @@ async def ws_endpoint(
                     streaming = is_streaming_provider(provider) and (
                         provider != "whisper" or data.get("sttStreaming") is True
                     )
-                    validate_provider(provider, streaming=streaming)
+                    try:
+                        validate_provider(provider, streaming=streaming)
+                    except ValueError as exc:
+                        if not native or provider not in ("whisper", "qwen3-asr", "nemotron"):
+                            raise
+                        fallback_reason = str(exc)
                     source_lang, translation_target = parse_language_settings(
                         provider, data, streaming=streaming,
                     )
                 except (TypeError, ValueError) as exc:
-                    await _safe_send(ws, {
-                        "type": "error",
-                        "message": str(exc),
-                        "timestamp": _iso_now(),
-                    })
+                    if native:
+                        await _native_error(ws, str(exc))
+                    else:
+                        await _safe_send(ws, {"type": "error", "message": str(exc), "timestamp": _iso_now()})
                     continue
-                fallback_reason = None
-                if active_inference_component_for(provider) or streaming:
-                    status = await capacity.start_session(provider, connection_id)
+                if fallback_reason is None and (active_inference_component_for(provider) or streaming):
+                    try:
+                        status = await capacity.start_session(provider, connection_id)
+                    except Exception:
+                        if not native:
+                            raise
+                        logger.exception("[ws] native engine readiness failed provider=%s", provider)
+                        status = {"status": "unavailable"}
                     if status["status"] != "ready":
-                        if not streaming:
+                        if not streaming and not native:
                             await _safe_send(ws, {"type": "stt_status", **status, "recordingBlocked": True})
                             continue
                         # 화면은 엔진이 준비됐을 때만 녹음을 시작한다 — 여기 오는 건 녹음 도중 WS 가
@@ -2143,12 +2454,19 @@ async def ws_endpoint(
 
                 state.stt_provider = provider
                 state.stt_ready = True
+                state.native_recording = native
+                if native:
+                    state.meeting_id = owned
+                    _open_native_session(state, recording_id)
+                else:
+                    state.native_session = None
                 state.stt_streaming = streaming
                 state.target_lang = translation_target if translation_target != "auto" else "ko"
                 state.source_lang = source_lang
                 state.translation_target = translation_target
+                state.device_translation = data.get("deviceTranslation") is True
                 state.model_id = data.get("modelId") or config.BEDROCK_MODEL_ID
-                if data.get("meetingId"):
+                if not native and data.get("meetingId"):
                     # 남의 미팅이면 None — 발언은 저장되지 않는다
                     state.meeting_id = await _claim_meeting(state, data.get("meetingId"))
                 state.speaker = data.get("speaker", "speaker1")
@@ -2174,16 +2492,41 @@ async def ws_endpoint(
                     )
                 elif state.stt_streaming:
                     _start_sagemaker_streaming(state, ws, connection_id)
+                if native:
+                    await _safe_send(ws, {"type": "native_audio_ready"})
 
             elif action == "stopRecording":
-                await _stop_recording(state, ws, connection_id)
+                native_drain = data.get("nativeDrain") is True
+                if native_drain and (state.native_session is None or data.get("meetingId", meetingId) != meetingId):
+                    await _native_error(ws, "종료할 네이티브 녹음을 확인할 수 없습니다.")
+                    continue
+                if state.native_session is None:
+                    await _stop_recording(state, ws, connection_id)
+                else:
+                    peers = {state.native_session, *_native_sessions.get(state.native_session.key, ())}
+                    _begin_native_drain(state, connection_id)
+                    if native_drain:
+                        if await _wait_native_drains(peers):
+                            await _safe_send(ws, {"type": "native_audio_stopped"})
+                        else:
+                            await _native_error(ws, "이전 녹음의 마지막 발언을 저장 중입니다.", retryable=True)
 
             elif action == "endMeeting":
                 mid = await _claim_meeting(state, data.get("meetingId") or state.meeting_id)
                 if not mid:
                     await _safe_send(ws, {"type": "meeting_end", "phase": "error", "error": "미팅이 선택되지 않았습니다"})
                 else:
-                    await _stop_recording(state, ws, connection_id)
+                    if state.native_session:
+                        _begin_native_drain(state, connection_id)
+                    else:
+                        await _stop_recording(state, ws, connection_id)
+                    finishing = [s for (owner, meeting, _), sessions in _native_sessions.items()
+                                 if (owner, meeting) == (state.user_id, mid)
+                                 for s in sessions if s.finishing or s.replaced.done()]
+                    if not await _wait_native_drains(finishing):
+                        await _safe_send(ws, {"type": "meeting_end", "phase": "error",
+                                              "error": "이전 녹음의 마지막 발언을 저장 중입니다. 잠시 후 다시 시도해 주세요."})
+                        continue
                     asyncio.create_task(_end_meeting(
                         _meeting_broadcaster(mid), state, mid,
                         email_on_end=bool(data.get("emailOnEnd")),
@@ -2304,6 +2647,18 @@ async def ws_endpoint(
                         )
                     )
 
+            elif action == "prepareReply":
+                request_id = data.get("messageId")
+                if isinstance(request_id, str) and 0 < len(request_id) <= 100:
+                    if state.reply_task is not None:
+                        state.reply_task.cancel()
+                        await asyncio.gather(state.reply_task, return_exceptions=True)
+                    state.reply_task = asyncio.create_task(prepare_reply(
+                        lambda message: _safe_send(ws, message), request_id,
+                        data.get("utterance", ""), data.get("intent", ""),
+                        data.get("modelId") or state.model_id,
+                    ))
+
             elif action == "qaRequest":
                 msg_id = data.get("messageId") or generate_message_id()
                 question = (data.get("question") or "").strip()
@@ -2314,100 +2669,47 @@ async def ws_endpoint(
                         _stream_qa_answer(ws, msg_id, question, model_id, inline_messages=inline_messages)
                     )
 
+            elif action == "sendNativeAudio":
+                await _receive_native_audio(state, data, connection_id)
+
             elif action == "sendAudio":
-                if not state.stt_ready:
+                if not state.stt_ready or state.native_recording:
                     continue
                 capacity.touch(state.stt_provider)
-                audio_data: Optional[str] = data.get("audioData")
-                if audio_data:
-                    if state.speech_stream is not None:
-                        stream = state.speech_stream
-                        try:
-                            pcm = _streaming_pcm(audio_data)
-                        except ValueError as exc:
-                            # 브라우저 조각 하나가 깨진 것 — 녹음은 계속한다.
-                            logger.warning("[ws] dropped malformed audio chunk: %s", exc)
-                            continue
-                        _buffer_audio(state, connection_id, pcm)
-                        if state.stream_reconnect_task is not None and not state.stream_reconnect_task.done():
-                            continue  # 재연결 대기 중 — 녹음 파일에만 남긴다.
-                        try:
-                            # Silence drives model endpointing; even a tiny stop tail is valid.
-                            await stream.send_audio(pcm)
-                        except Exception as exc:
-                            # 스트림 오류 이벤트가 먼저 와서 이미 새 연결로 바꿨다면 이 조각만 잃는다.
-                            # 아니면(백프레셔 등) 여기서 바꾼다. 예산을 다 쓰면 녹음을 막는다.
-                            if stream is state.speech_stream:
-                                await _restart_sagemaker_streaming(
-                                    state, ws, connection_id, stream, stream.recording_snapshot,
-                                    f"실시간 오디오 전송에 실패했습니다: {exc}",
-                                )
-                                if not state.stt_ready:
-                                    await _stop_recording(state, ws, connection_id)
+                audio_data = data.get("audioData")
+                if not audio_data:
+                    continue
+                wav = None
+                if state.speech_stream is not None:
+                    try:
+                        pcm = _streaming_pcm(audio_data)
+                    except ValueError as exc:
+                        logger.warning("[ws] dropped malformed audio chunk: %s", exc)
                         continue
-                    audio_bytes = base64.b64decode(audio_data)
-                    # 브라우저가 보내는 조각은 44바이트 헤더가 붙은 16 kHz mono 16-bit WAV 다
-                    _buffer_audio(state, connection_id, audio_bytes[44:])
-
-                    if state.stt_provider == "transcribe":
-                        # Streaming: feed PCM directly into Transcribe session
-                        pcm = audio_bytes[44:]          # strip 44-byte WAV header
-                        if len(pcm) >= 3200:            # skip chunks < ~100ms
-                            # transcribe_task가 예기치 않게 종료됐으면 자동 재시작.
-                            # 단, 세션 시작 자체가 계속 실패하는 상황에서는 재시작을
-                            # 멈춘다 — 그대로 두면 초당 1회 폭주하며 태스크를 태운다.
-                            if state.transcribe_task and state.transcribe_task.done():
-                                now = asyncio.get_running_loop().time()
-                                if state.transcribe_fail_count >= TRANSCRIBE_MAX_START_FAILURES:
-                                    # 포기 — 사용자에겐 이미 error 를 보냈다. 오디오는 버린다.
-                                    continue
-                                if now < state.transcribe_retry_at:
-                                    continue  # 쿨다운 중 — 오디오를 버린다
-                                logger.warning(
-                                    "[ws] transcribe_task died unexpectedly, restarting: "
-                                    "connection_id=%s (failures=%d)",
-                                    connection_id, state.transcribe_fail_count,
-                                )
-                                state.audio_queue = asyncio.Queue()
-                                state.seg_buffer.clear()
-                                state.seg_last_speaker = None
-                                if state.seg_flush_task and not state.seg_flush_task.done():
-                                    state.seg_flush_task.cancel()
-                                    state.seg_flush_task = None
-                                state.transcribe_task = asyncio.create_task(
-                                    _run_transcribe_streaming(state, ws, connection_id)
-                                )
-                            await state.audio_queue.put(pcm)
-                    else:
-                        # SageMaker: silence-gated buffer/flush
-                        energy = compute_peak_rms(audio_bytes)
-                        if energy >= SILENCE_RMS_THRESHOLD:
-                            state.audio_buffer.append(audio_bytes)
-                            total_size = sum(len(c) for c in state.audio_buffer)
-                            if total_size > MAX_BUFFER_BYTES:
-                                await _flush_audio_buffer(state, ws, connection_id)
-                            else:
-                                await _schedule_flush(state, ws, connection_id)
-                        elif state.audio_buffer:
-                            await _schedule_flush(state, ws, connection_id)
-                        # else: silent + empty buffer → ignore
+                else:
+                    wav = base64.b64decode(audio_data)
+                    pcm = wav[44:]
+                _buffer_audio(state, connection_id, pcm)
+                await _feed_stt(state, connection_id, pcm, wav)
 
     except WebSocketDisconnect:
         logger.info("[ws] Disconnected: connection_id=%s", connection_id)
     finally:
-        if state.speech_stream is not None:
-            await _stop_recording(state, ws, connection_id)
-        if state.stt_streaming and state.segment_tasks:
-            # 밀린 번역을 끝까지 기다리면 용량 반납이 늦어진다. 남은 것은 취소하지 않고 마저 저장되게 둔다.
-            await asyncio.wait(list(state.segment_tasks), timeout=30)
-        capacity.release(state.stt_provider, connection_id)
-        # Clean up both modes
-        if state.transcribe_task and not state.transcribe_task.done():
-            state.transcribe_task.cancel()
-        if state.flush_task and not state.flush_task.done():
-            state.flush_task.cancel()
-        if state.seg_flush_task and not state.seg_flush_task.done():
-            state.seg_flush_task.cancel()
-        _start_flush(state, connection_id)
-        active_connections.pop(connection_id, None)
-        _cleanup_ws_lock(ws)
+        if state.reply_task is not None:
+            state.reply_task.cancel()
+            await asyncio.gather(state.reply_task, return_exceptions=True)
+        if state.native_session is not None:
+            _begin_native_drain(state, connection_id)
+            active_connections.pop(connection_id, None)
+            state.native_session.drained.add_done_callback(lambda _: _cleanup_ws_lock(ws))
+        else:
+            try:
+                if state.speech_stream is not None:
+                    await _stop_recording(state, ws, connection_id)
+                if state.stt_streaming and state.segment_tasks:
+                    # 밀린 번역은 취소하지 않고 마저 저장되게 둔다.
+                    await asyncio.wait(list(state.segment_tasks), timeout=30)
+            finally:
+                _release_recording(state, connection_id)
+                active_connections.pop(connection_id, None)
+                _cleanup_ws_lock(ws)

@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { api } from '@/lib/api'
+import { translateOnDevice } from '@/lib/deviceTranslation'
 import type { Settings } from '@/hooks/useSettings'
 import { useQuickTranslateHistory, type TranslationRecord } from '@/hooks/useQuickTranslateHistory'
 import Dialog from '@/components/ui/Dialog'
@@ -187,6 +188,19 @@ export default function QuickTranslatePopup({
     pendingInputRef.current = text
     pendingLangsRef.current = { source: sourceLang, target: targetLang }
 
+    if (settings.deviceTranslation) {
+      try {
+        const translated = await translateOnDevice(text, sourceLang, targetLang)
+        setResult({ text: translated })
+        addRecord({ sourceText: text, targetText: translated, sourceLang, targetLang })
+      } catch {
+        setError('기기 번역에 실패했습니다. 언어팩을 확인하고 다시 시도해 주세요.')
+      } finally {
+        setIsTranslating(false)
+      }
+      return
+    }
+
     // WS 연결 시 스트리밍 번역
     if (wsConnected && sendTranslate) {
       sendTranslate('__quick__', text, 'me', sourceLang, targetLang, settings.translationModel)
@@ -224,6 +238,7 @@ export default function QuickTranslatePopup({
     sourceLang,
     targetLang,
     settings.translationModel,
+    settings.deviceTranslation,
     addRecord,
     wsConnected,
     sendTranslate,
@@ -294,7 +309,7 @@ export default function QuickTranslatePopup({
     setIsPlaying(false)
   }
   const busy = isTranslating || isLoadingTts
-  const resultText = isTranslating || isLoadingTts ? stream?.text : result?.text
+  const resultText = result?.text ?? (busy ? stream?.text : undefined)
 
   return (
     <Dialog labelledBy="quick-translate-title" onClose={onClose} initialFocusRef={inputRef}>
@@ -393,8 +408,26 @@ export default function QuickTranslatePopup({
               <div className="mt-3 flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => (isPlaying ? stopAudio() : handlePlay(result.audioData))}
-                  disabled={!result.audioData}
+                  onClick={async () => {
+                    if (isPlaying) return stopAudio()
+                    if (result.audioData) return handlePlay(result.audioData)
+                    setIsLoadingTts(true)
+                    try {
+                      const voice = TTS_VOICE[targetLang]
+                      const res = await api.tts.synthesize(
+                        result.text,
+                        voice.engine,
+                        voice.voiceId,
+                        false
+                      )
+                      setResult({ ...result, audioData: res.audioData })
+                      if (inputRef.current) void handlePlay(res.audioData)
+                    } catch {
+                      setError('음성을 재생하지 못했습니다.')
+                    } finally {
+                      setIsLoadingTts(false)
+                    }
+                  }}
                   className="ui-button ui-button-tinted gap-1.5"
                 >
                   <Icon name={isPlaying ? 'stop' : 'volume'} className="h-3.5 w-3.5" />
