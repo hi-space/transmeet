@@ -23,6 +23,8 @@ iPhone용 Xcode 프로젝트도 제공합니다. 기존 웹 화면과 계정을 
 
 **설정 → 음성 · 번역 → 한↔영 기기 번역 → 언어팩 준비하고 사용**을 누르면 약 80MB의 양방향 모델과 실행 엔진을 준비합니다. 데스크톱 Chrome, Android 웹/PWA, iPhone 앱의 웹 화면이 같은 WebAssembly 워커를 사용합니다. 언어팩 준비가 끝나면 자막·빠른 번역·답변란의 문장 번역이 기기에서 실행됩니다. 이 모드에서 키워드를 확장하거나 상대 발언에 맞는 후보를 받으려면 답변 입력칸 옆의 **AI** 스위치를 켜세요. 음성 인식과 AI 추천에는 서버 연결이 필요합니다.
 
+**설정 → 음성 · 번역 → 로컬 생성형 번역 시험**에서 LFM2 한↔영 모델(약 731MB)을 별도로 내려받고 직접 문장을 번역해 볼 수 있습니다. 시험 화면에서 내려받은 모델을 삭제할 수 있습니다.
+
 기기 번역은 Mozilla의 한↔영 `base-memory` 모델과 Bergamot을 사용합니다. [모델 출처](https://github.com/mozilla/translations) · [실행 엔진 소스](https://github.com/browsermt/bergamot-translator)
 
 ## Features

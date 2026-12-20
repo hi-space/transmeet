@@ -298,6 +298,16 @@ export default function SettingsPanel({
                         ? '언어팩 준비하고 사용'
                         : '이 환경에서 사용 불가'}
                 </button>
+                <p>
+                  <a
+                    href="/guide/local-translation/index.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm text-accent-700 underline dark:text-accent-300"
+                  >
+                    로컬 생성형 번역 시험
+                  </a>
+                </p>
                 {replySuggestions && (
                   <div className="flex items-center justify-between gap-3">
                     <span className="ui-setting-label">이 회의의 AI 답변 추천</span>

@@ -10,9 +10,19 @@ const workerDir = 'public/device-mt/0.4.9'
 mkdirSync(workerDir, { recursive: true })
 cpSync(join(mt, 'worker'), workerDir, { recursive: true })
 
+// Keep the optional local generative preview out of the meeting PWA's precache.
+const localRuntime = dirname(require.resolve('@wllama/wllama'))
+const compatRuntime = dirname(require.resolve('@wllama/wllama-compat/package.json'))
+const runtimeDir = 'public/noprecache/local-runtime/4.1.0'
+mkdirSync(runtimeDir, { recursive: true })
+cpSync(join(localRuntime, 'index.min.js'), join(runtimeDir, 'index.min.js'))
+cpSync(join(localRuntime, 'wasm/wllama.wasm'), join(runtimeDir, 'wllama.wasm'))
+cpSync(join(compatRuntime, 'wasm/wllama.wasm'), join(runtimeDir, 'compat.wasm'))
+cpSync(join(localRuntime, '../LICENCE'), join(runtimeDir, 'LICENSE.txt'))
+
 const withPWA = withPWAInit({
   dest: 'public',
-  publicExcludes: ['!noprecache/**/*', '!device-mt/**/*'],
+  publicExcludes: ['!noprecache/**/*', '!guide/local-translation/**/*', '!device-mt/**/*'],
   disable: process.env.NODE_ENV === 'development',
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,

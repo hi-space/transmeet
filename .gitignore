@@ -59,6 +59,7 @@ sample/**/.git/
 
 # PWA
 /public/device-mt/
+/public/noprecache/local-runtime/
 /public/sw.js
 /public/workbox-*.js
 /public/worker-*.js
