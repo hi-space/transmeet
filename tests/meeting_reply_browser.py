@@ -98,8 +98,8 @@ async def scenario(browser, device, name):
         await page.get_by_role("button", name="언어팩 준비하고 사용").click()
         await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
-        # From here no call to any external translation service or model host is possible.
-        await ctx.route("https://**/*", lambda r: r.abort())
+        # Block the model host while keeping the app origin available on HTTPS deployments.
+        await ctx.route("https://storage.googleapis.com/**", lambda r: r.abort())
         count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(en).to_have_value(re.compile(r"[Ff]riday"))
@@ -131,7 +131,7 @@ async def scenario(browser, device, name):
         assert not errors, errors
         print(name, "passed", flush=True)
     except Exception:
-        print(name, await page.get_by_role("alert").all_text_contents(), errors, flush=True)
+        print(name, "browser errors:", errors, flush=True)
         raise
     finally:
         await ctx.close()
