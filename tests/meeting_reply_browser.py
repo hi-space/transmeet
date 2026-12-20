@@ -174,12 +174,16 @@ async def scenario(ctx, device, name):
         if device.get("is_mobile"):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
         selector = page.locator("#device-model")
-        assert await selector.locator("option").count() == 2
+        assert await selector.locator("option").count() == 3
+        await expect(selector).to_have_value("kanana")
         await selector.select_option("translategemma")
         await selector.select_option("lfm2")
+        await selector.select_option("kanana")
         assert not downloads
         await prepare_pack.click()
         await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
+        await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible()
+        assert any("kanana-2-o-1.3b" in url for url in downloads)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         await section.get_by_role("button", name="새 답변").click()
         await expect(section.get_by_role("group")).to_have_count(0)

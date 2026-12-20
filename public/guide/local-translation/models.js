@@ -10,7 +10,15 @@ export function isIOS() {
 const compactGemma = isIOS()
 const gemmaQuantization = compactGemma ? 'Q2_K' : 'Q4_K_M'
 
+export const DEFAULT_DEVICE_MODEL = 'kanana'
+
 export const generativeModels = {
+  kanana: {
+    name: '카카오 Kanana-2-o-1.3B',
+    size: '946MB',
+    url: 'https://huggingface.co/Xylolabs/kanana-2-o-1.3b-GGUF/resolve/71557c27059e0db7b428c73e48bef789c83fa71b/kanana-2-o-1.3b-Q4_K_M.gguf',
+    terms: '/guide/local-translation/kanana/LICENSE.txt',
+  },
   lfm2: {
     name: 'LFM2 한↔영',
     size: '731MB',

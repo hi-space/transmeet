@@ -9,7 +9,11 @@ import {
   removeDeviceModel,
   supportsDeviceTranslation,
 } from '@/lib/deviceTranslation'
-import { generativeModels, type GenerativeModel } from '@/lib/localTranslationModels'
+import {
+  DEFAULT_DEVICE_MODEL,
+  generativeModels,
+  type GenerativeModel,
+} from '@/lib/localTranslationModels'
 
 export default function DeviceModelSetting({
   settings,
@@ -18,9 +22,15 @@ export default function DeviceModelSetting({
   settings: Settings
   onUpdate: (patch: Partial<Settings>) => void
 }) {
-  const [choice, setChoice] = useState<GenerativeModel>(
-    settings.deviceModel === 'translategemma' ? 'translategemma' : 'lfm2'
-  )
+  const [selection, setChoice] = useState<GenerativeModel>()
+  // Older versions also saved LFM2 for people who never installed a model.
+  const oldDefault = settings.deviceModel === 'lfm2' && !settings.deviceTranslation
+  const [hasLfm2, setHasLfm2] = useState(false)
+  const choice =
+    selection ??
+    (settings.deviceModel === 'bergamot' || (oldDefault && !hasLfm2)
+      ? DEFAULT_DEVICE_MODEL
+      : settings.deviceModel)
   const [supported, setSupported] = useState(false)
   const [stored, setStored] = useState(false)
   const [actionInProgress, setActionInProgress] = useState<'use' | 'remove' | null>(null)
@@ -40,6 +50,19 @@ export default function DeviceModelSetting({
     setSupported(supportsDeviceTranslation())
     return () => operation.current?.abort()
   }, [])
+
+  useEffect(() => {
+    if (!supported || !oldDefault || selection) return
+    let active = true
+    void isDeviceModelStored('lfm2')
+      .then((installed) => {
+        if (active) setHasLfm2(installed)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [supported, oldDefault, selection])
 
   useEffect(() => {
     let active = true
@@ -62,6 +85,7 @@ export default function DeviceModelSetting({
     if (operation.current) return
     const controller = new AbortController()
     operation.current = controller
+    setChoice(choice)
     setActionInProgress(action)
     try {
       if (action === 'remove') {
@@ -124,6 +148,7 @@ export default function DeviceModelSetting({
       </select>
       <p className="ui-setting-hint">
         자막과 문장을 기기에서 번역합니다. 음성 인식과 AI 답변 추천은 서버를 사용합니다.{' '}
+        {choice === 'kanana' && 'Powered by Kanana · '}
         <a href={model.terms} target="_blank" rel="noopener noreferrer" className="underline">
           모델 이용 조건
         </a>
@@ -175,7 +200,7 @@ export default function DeviceModelSetting({
       <p className="ui-setting-hint" role="status" aria-live="polite">
         {notice ||
           (googleOnIOS
-            ? 'iPhone에서는 LFM2를 사용해 주세요. Google 모델은 데스크톱 Chrome과 Android에서 사용할 수 있습니다.'
+            ? 'iPhone에서는 Kanana 또는 LFM2를 선택해 주세요. Google 모델은 데스크톱 Chrome과 Android에서 사용할 수 있습니다.'
             : '') ||
           (settings.deviceTranslation
             ? currentName + ' 사용 중'

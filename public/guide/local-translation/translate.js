@@ -1,11 +1,11 @@
-import { generativeModels } from './models.js'
+import { DEFAULT_DEVICE_MODEL, generativeModels } from './models.js?v=kanana-1'
 import {
   isStored,
   prepare as openModel,
   release,
   remove as deleteModel,
   translate,
-} from './generative.js'
+} from './generative.js?v=kanana-1'
 
 const get = (id) => document.getElementById(id)
 const model = get('model'),
@@ -20,6 +20,7 @@ const status = get('status'),
 for (const [id, item] of Object.entries(generativeModels)) {
   model.add(new Option(item.name + ' · ' + item.size, id))
 }
+model.value = DEFAULT_DEVICE_MODEL
 let stored = false,
   ready = false,
   busy = true,
@@ -34,6 +35,7 @@ function render() {
   remove.hidden = !stored || busy
   cancel.hidden = !controller
   submit.disabled = !ready || busy || !source.value.trim()
+  get('kanana-credit').hidden = model.value !== 'kanana'
   get('terms').href = generativeModels[model.value].terms
 }
 async function inspect() {

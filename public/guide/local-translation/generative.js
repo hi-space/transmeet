@@ -1,4 +1,4 @@
-import { generativeModels, isIOS } from './models.js'
+import { generativeModels, isIOS } from './models.js?v=kanana-1'
 
 const assets = '/noprecache/local-runtime/4.1.0/'
 let runtimePromise
@@ -174,8 +174,15 @@ export function translate(id, text, from, to, signal) {
           })
         : await runtime.createChatCompletion({
             ...options,
+            ...(id === 'kanana' && { chat_template_kwargs: { enable_thinking: false } }),
             messages: [
-              { role: 'system', content: 'Translate to ' + languages[to] + '.' },
+              {
+                role: 'system',
+                content:
+                  id === 'kanana'
+                    ? `Translate this sales meeting utterance into ${languages[to]}. Preserve meaning, speaker, numbers, and negation. Return only the translation.`
+                    : 'Translate to ' + languages[to] + '.',
+              },
               { role: 'user', content: text },
             ],
           })

@@ -13,7 +13,11 @@ import {
   normalizeTranslationModel,
   type TranslationModelId,
 } from '@/lib/translationModels'
-import { savedDeviceModel, type DeviceModel } from '@/lib/localTranslationModels'
+import {
+  DEFAULT_DEVICE_MODEL,
+  savedDeviceModel,
+  type DeviceModel,
+} from '@/lib/localTranslationModels'
 import { normalizeSpeechLanguages, type SpeechLanguages } from '@/lib/speechLanguages'
 
 export interface Settings extends SpeechLanguages {
@@ -63,7 +67,7 @@ const DEFAULT: Settings = {
   pollyVoiceId: 'Ruth',
   translationModel: DEFAULT_TRANSLATION_MODEL_ID,
   deviceTranslation: false,
-  deviceModel: 'lfm2',
+  deviceModel: DEFAULT_DEVICE_MODEL,
   translationTiming: 'realtime',
   partialTranslationMode: 'sentence',
   partialThrottleMs: 1500,

@@ -91,7 +91,7 @@
       <div class="settings">
         <div class="line">
           <select id="model" aria-label="기기 번역 모델"></select>
-          <button type="button" id="prepare" disabled>모델 받기 · 731MB</button>
+          <button type="button" id="prepare" disabled>모델 받기</button>
           <button type="button" id="cancel" hidden>다운로드 취소</button>
           <button type="button" id="remove" hidden>기기에서 모델 삭제</button>
         </div>
@@ -111,8 +111,11 @@
         <button id="submit" disabled>번역</button>
       </form>
       <textarea readonly id="output" aria-label="번역 결과" rows="3"></textarea>
-      <small><a id="terms" target="_blank" rel="noopener noreferrer">모델 이용 조건</a></small>
+      <small
+        ><span id="kanana-credit" hidden>Powered by Kanana · </span
+        ><a id="terms" target="_blank" rel="noopener noreferrer">모델 이용 조건</a></small
+      >
     </main>
-    <script type="module" src="./translate.js"></script>
+    <script type="module" src="./translate.js?v=kanana-1"></script>
   </body>
 </html>

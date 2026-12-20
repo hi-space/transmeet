@@ -162,7 +162,7 @@ export function supportsDeviceTranslation() {
   )
 }
 
-const modulePath = '/guide/local-translation/generative.js'
+const modulePath = '/guide/local-translation/generative.js?v=kanana-1'
 type GenerativeRuntime = typeof import('../../public/guide/local-translation/generative')
 let generative: Promise<GenerativeRuntime> | undefined
 function getGenerative(): Promise<GenerativeRuntime> {
