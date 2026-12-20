@@ -445,9 +445,9 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       sourceLang?: string,
       targetLang?: string,
       modelId?: string
-    ): void => {
+    ): boolean => {
       const ws = wsRef.current
-      if (!ws || ws.readyState !== WebSocket.OPEN) return
+      if (!ws || ws.readyState !== WebSocket.OPEN) return false
       ws.send(
         JSON.stringify({
           action: 'translateMessage',
@@ -459,6 +459,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
           ...(modelId && { modelId }),
         })
       )
+      return true
     },
     [] // stable — all deps via refs
   )

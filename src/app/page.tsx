@@ -53,7 +53,11 @@ import { useSummaryResize } from '@/hooks/useSummaryResize'
 import { useMeetingBrief } from '@/hooks/useMeetingBrief'
 import { useAuth } from '@/context/AuthContext'
 import { useSummaryTemplates } from '@/hooks/useSummaryTemplates'
-import type { MeetingReplyMessage, WsServerMessage } from '@/lib/websocket'
+import {
+  REPLY_TRANSLATION_PREFIX,
+  type MeetingReplyMessage,
+  type WsServerMessage,
+} from '@/lib/websocket'
 import { api, toMeeting, parseSummary } from '@/lib/api'
 import { getVisibleUtilityTab } from '@/lib/workspace'
 import { normalizeSummaryStyle, type SummaryCustom, type SummaryStyle } from '@/lib/summaryStyles'
@@ -234,7 +238,11 @@ export default function Home() {
   const [mobileBriefOpen, setMobileBriefOpen] = useState(false)
   const [desktopLayout, setDesktopLayout] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(true)
-  const [aiReplyMeetingId, setAiReplyMeetingId] = useState<string | null>(null)
+  const [replyPreference, setReplyPreference] = useState<{
+    meetingId: string
+    deviceTranslation: boolean
+    enabled: boolean
+  } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const openSettings = useCallback((tab: SettingsTab) => {
@@ -426,6 +434,19 @@ export default function Home() {
   const deletedMeetingIdsRef = useRef(new Set<string>())
 
   const activeMeeting = meetings.find((m) => m.id === activeMeetingId)
+  const replySuggestions = {
+    enabled:
+      replyPreference?.meetingId === activeMeetingId &&
+      replyPreference.deviceTranslation === settings.deviceTranslation
+        ? replyPreference.enabled
+        : !settings.deviceTranslation,
+    onChange: (enabled: boolean) =>
+      setReplyPreference({
+        meetingId: activeMeetingId,
+        deviceTranslation: settings.deviceTranslation,
+        enabled,
+      }),
+  }
   // An STT bubble already contains committed speech. Speculative partials live in pendingTranscript.
   const replyUtterance = useMemo(() => {
     const messages = activeMeeting?.messages ?? []
@@ -829,6 +850,22 @@ export default function Home() {
   const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
+      if (msg.type === 'subtitle_stream' && msg.messageId.startsWith(REPLY_TRANSLATION_PREFIX)) {
+        if (msg.phase === 'translating' || msg.phase === 'done') {
+          const text = msg.phase === 'done' ? msg.translatedText : msg.partialTranslation
+          replyStreamRef.current?.(
+            msg.phase === 'done' && !text?.trim()
+              ? { type: 'meeting_reply', messageId: msg.messageId, phase: 'error' }
+              : {
+                  type: 'meeting_reply',
+                  messageId: msg.messageId,
+                  phase: msg.phase === 'done' ? 'done' : 'partial',
+                  text: text ?? '',
+                }
+          )
+        }
+        return
+      }
       if (msg.type === 'meeting_reply') {
         replyStreamRef.current?.(msg)
         return
@@ -1727,6 +1764,11 @@ export default function Home() {
     (item) => item.meetingId === activeMeetingId
   )
 
+  const translateReply = useCallback(
+    (id: string, text: string) =>
+      sendTranslate(id, text, 'me', 'ko', 'en', settings.translationModel),
+    [sendTranslate, settings.translationModel]
+  )
   const prepareReply = useCallback(
     (id: string, utterance: string, intent: string) =>
       sendReplyRequest(id, utterance, intent, settings.translationModel),
@@ -2049,7 +2091,7 @@ export default function Home() {
   useEffect(() => {
     // 미팅을 바꾸면 그 미팅의 생성 상태를 복원한다 (생성 중이던 미팅으로 돌아오면 "생성 중")
     setPageGen(pageGenByMeetingRef.current.get(activeMeetingId) ?? PAGE_GEN_IDLE)
-    setAiReplyMeetingId(null)
+    setReplyPreference(null)
   }, [activeMeetingId])
 
   // 마이크를 끄고 화면의 진행 중 자막 상태를 정리한다 (서버에 보내는 정지 신호는 호출부가 고른다)
@@ -3197,7 +3239,9 @@ export default function Home() {
                       key={activeMeetingId}
                       visible={desktopLayout || activeTab === 'voice'}
                       utterance={replyUtterance}
-                      direct={settings.deviceTranslation && aiReplyMeetingId !== activeMeetingId}
+                      deviceTranslation={settings.deviceTranslation}
+                      onTranslate={translateReply}
+                      suggestions={replySuggestions}
                       connected={wsStatus === 'connected'}
                       onRequest={prepareReply}
                       streamHandlerRef={replyStreamRef}
@@ -3538,12 +3582,7 @@ export default function Home() {
           settings={settings}
           onUpdate={updateSettings}
           replySuggestions={
-            activeMeetingId && settings.showConversation && settings.deviceTranslation
-              ? {
-                  enabled: aiReplyMeetingId === activeMeetingId,
-                  onChange: (enabled) => setAiReplyMeetingId(enabled ? activeMeetingId : null),
-                }
-              : undefined
+            activeMeetingId && settings.showConversation ? replySuggestions : undefined
           }
           sttStatus={selectedSttStatus}
           sttConnected={wsStatus === 'connected'}

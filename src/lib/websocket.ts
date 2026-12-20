@@ -65,6 +65,8 @@ export interface ReplyChoice {
   en: string
 }
 
+export const REPLY_TRANSLATION_PREFIX = '__reply_translation__'
+
 export type MeetingReplyMessage = {
   type: 'meeting_reply'
   messageId: string
