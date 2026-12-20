@@ -59,9 +59,48 @@ export async function browserCache() {
     async read(key) {
       const [file] = await all('sizes', IDBKeyRange.only(key), (c) => c.value)
       if (!file) return null
-      const parts = await all('chunks', range(key, file.version), (c) => new Blob([c.value]))
-      const blob = new Blob(parts)
-      return blob.size === file.bytes ? blob : null
+      const part = async (index) => {
+        const bytes = await new Promise((resolve, reject) => {
+          const request = db
+            .transaction('chunks')
+            .objectStore('chunks')
+            .get([key, file.version, index])
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        if (!bytes) throw new Error('Incomplete model file')
+        return new Uint8Array(bytes)
+      }
+      if (file.bytes <= chunkSize) {
+        return new Blob(file.bytes ? [await part(0)] : [])
+      }
+      // A Blob composed of hundreds of JS-backed parts can exceed Safari's
+      // memory budget during WASM startup. Materialize one disk-backed response.
+      const staging = await caches.open('transmeet-model-read')
+      const url = new URL(
+        './cached-model/' + encodeURIComponent(key) + '/' + crypto.randomUUID(),
+        location.href
+      )
+      let offset = 0
+      const stream = new ReadableStream({
+        async pull(controller) {
+          if (offset >= file.bytes) {
+            controller.close()
+            return
+          }
+          const bytes = await part(Math.floor(offset / chunkSize))
+          offset += bytes.byteLength
+          controller.enqueue(bytes)
+        },
+      })
+      try {
+        await staging.put(url, new Response(stream))
+        const response = await staging.match(url)
+        const blob = await response.blob()
+        return blob.size === file.bytes ? blob : null
+      } finally {
+        await staging.delete(url)
+      }
     },
     async write(key, stream) {
       const reader = stream.getReader()

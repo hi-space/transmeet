@@ -57,6 +57,8 @@ prepare.addEventListener('click', async () => {
     status.textContent = '모델 준비 완료'
   } catch (error) {
     console.warn('Local model setup failed', error)
+    status.title = error.message
+    if (!controller) await runtime.exit().catch(() => {})
     status.textContent = controller?.signal.aborted
       ? '다운로드를 취소했습니다.'
       : '모델을 준비하지 못했습니다. 연결, 기기의 여유 저장 공간과 메모리를 확인해 주세요.'
