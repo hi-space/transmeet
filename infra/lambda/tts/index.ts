@@ -93,7 +93,9 @@ export const handler = async (
         })
       );
 
-      translatedText = bedrockRes.output?.message?.content?.[0]?.text ?? text;
+      translatedText = (bedrockRes.output?.message?.content ?? [])
+        .map((block) => block.text ?? '').join('').trim();
+      if (!translatedText) throw new Error('No translation returned for speech synthesis');
     }
 
     // Korean voice (Seoyeon) only supports neural — override generative/standard
