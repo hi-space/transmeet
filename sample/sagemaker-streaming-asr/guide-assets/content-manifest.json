@@ -1,0 +1,356 @@
+{
+  "documents": {
+    "README.md": "34180ca6634e847448d93dc00018b6af71eaa5c265170b4f0fe67ac5170bc999",
+    "qwen/README.md": "3bc209343f208bcadbba965e1cc77974fdd55c873f28b3d7bf5558f777ccd9a9",
+    "whisper/README.md": "7caa9205789ebdead6c559295e91624f217b77009a11d931ad02fced73744589",
+    "nemotron/README.md": "feccfe25a9186eecc8ae1fdc1ed3cf7bb0f0fd9845ebf1d5f65c06abedafb2ce",
+    "ON_DEMAND.md": "8cc38d0743fa4250ac08aab3a37239bf08e9edf7f7b3835da209ae1fc5c98247",
+    "VERIFICATION.md": "01573c0544ece1437062c2222edd3a238ea62e5914cd7024007046625ca15fa9"
+  },
+  "code_blocks": [
+    {
+      "id": "home-code-1",
+      "source": "README.md",
+      "language": "bash",
+      "sha256": "916b1bcde6dcfd346348a802d65d7d1166afd2d214eba8534e17c77a38b49296"
+    },
+    {
+      "id": "qwen-code-1",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "4b8d5f969471b14c949ffe0e99fd3c3a9d2ac01e5d5b4867dfbe4ff3ad1058f0"
+    },
+    {
+      "id": "qwen-code-2",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "4fb75cd847b0722ef9fe4572e63582a7f13300cfa12ccdd9046890e00c821257"
+    },
+    {
+      "id": "qwen-code-3",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "7bb22ae0b2f61bbf6fad803102735f5c9b70400e831fdf57d11cd484df52e9b7"
+    },
+    {
+      "id": "qwen-code-4",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "5e251e33e1f2fa8203585ec9c9f7ac3ef731d8f4e8d31d8c8866cea0c4cc8b8f"
+    },
+    {
+      "id": "qwen-code-5",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "5a064c0d40a8631765f94946c84b0d10f0dc1ed1cc6a8854ecd06efacfe1e018"
+    },
+    {
+      "id": "qwen-code-6",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "9f04b708c9a086bb2ab692f942935db3ff31ab9a24a5f6597d6753bf54ec63f3"
+    },
+    {
+      "id": "qwen-code-7",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "df40c29c338340b44eddd25302d8937bd26188822a0d8bb123d4f32755ad41ac"
+    },
+    {
+      "id": "qwen-code-8",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "f748df3bf8bac4f9eb0b33fbd0fc80d004acdd67acfffc7bb1566038a1a856ad"
+    },
+    {
+      "id": "qwen-code-9",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "fc21a6f6a3b5f886bfd5315640647e5abcdfbf52ac757dfc3d7e6eec3267cb94"
+    },
+    {
+      "id": "qwen-code-10",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "60d8e0b0de575060f797b5c996328b4190ce6dd5131ac051db8c990ae6d849a5"
+    },
+    {
+      "id": "qwen-code-11",
+      "source": "qwen/README.md",
+      "language": "python",
+      "sha256": "bb1c3c836dc98e0d4425bdfabf26f01bedb0f81ac65dfcee599d6d78d8e9799d"
+    },
+    {
+      "id": "qwen-code-12",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "7c0ead7bb170314fb2fb10ed4736296cc1720051f10e79f857ca51a0c1313c5a"
+    },
+    {
+      "id": "qwen-code-13",
+      "source": "qwen/README.md",
+      "language": "jsonl",
+      "sha256": "025b9cc9108156312239d2e6e8f088c97fc47c65ee5643db4bce203bc5bfe9ff"
+    },
+    {
+      "id": "qwen-code-14",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "73e5c506e21ba7d26bac9a2f941a33c9123a6d4576a03af297fb97bb5cd57d1c"
+    },
+    {
+      "id": "qwen-code-15",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "024894805c43b7bc9a92fbef1c3f91f6cfdbddd30e45c83a69fb72ef99fdccc7"
+    },
+    {
+      "id": "qwen-code-16",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "72b666ad6c70915d302e5cec14758696fdbdce7e88589189ea8bf40f3de383eb"
+    },
+    {
+      "id": "qwen-code-17",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "42985ec5f4efc0a511df041b5b9ba08d0ff7dacaf6685ce06688e311c37ac742"
+    },
+    {
+      "id": "qwen-code-18",
+      "source": "qwen/README.md",
+      "language": "bash",
+      "sha256": "63854f3ea15eb34709257488d6f9c6985ff60dbac200a4b20a2f4fcf68f73ca5"
+    },
+    {
+      "id": "whisper-code-1",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "4b8d5f969471b14c949ffe0e99fd3c3a9d2ac01e5d5b4867dfbe4ff3ad1058f0"
+    },
+    {
+      "id": "whisper-code-2",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "4fb75cd847b0722ef9fe4572e63582a7f13300cfa12ccdd9046890e00c821257"
+    },
+    {
+      "id": "whisper-code-3",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "7bb22ae0b2f61bbf6fad803102735f5c9b70400e831fdf57d11cd484df52e9b7"
+    },
+    {
+      "id": "whisper-code-4",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "9b5257ad343018f8115290af843a1675f0114d1428548cb7812105f53d64638b"
+    },
+    {
+      "id": "whisper-code-5",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "5a064c0d40a8631765f94946c84b0d10f0dc1ed1cc6a8854ecd06efacfe1e018"
+    },
+    {
+      "id": "whisper-code-6",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "9f04b708c9a086bb2ab692f942935db3ff31ab9a24a5f6597d6753bf54ec63f3"
+    },
+    {
+      "id": "whisper-code-7",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "df40c29c338340b44eddd25302d8937bd26188822a0d8bb123d4f32755ad41ac"
+    },
+    {
+      "id": "whisper-code-8",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "f748df3bf8bac4f9eb0b33fbd0fc80d004acdd67acfffc7bb1566038a1a856ad"
+    },
+    {
+      "id": "whisper-code-9",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "fc21a6f6a3b5f886bfd5315640647e5abcdfbf52ac757dfc3d7e6eec3267cb94"
+    },
+    {
+      "id": "whisper-code-10",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "60d8e0b0de575060f797b5c996328b4190ce6dd5131ac051db8c990ae6d849a5"
+    },
+    {
+      "id": "whisper-code-11",
+      "source": "whisper/README.md",
+      "language": "python",
+      "sha256": "bb1c3c836dc98e0d4425bdfabf26f01bedb0f81ac65dfcee599d6d78d8e9799d"
+    },
+    {
+      "id": "whisper-code-12",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "7c0ead7bb170314fb2fb10ed4736296cc1720051f10e79f857ca51a0c1313c5a"
+    },
+    {
+      "id": "whisper-code-13",
+      "source": "whisper/README.md",
+      "language": "jsonl",
+      "sha256": "025b9cc9108156312239d2e6e8f088c97fc47c65ee5643db4bce203bc5bfe9ff"
+    },
+    {
+      "id": "whisper-code-14",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "73e5c506e21ba7d26bac9a2f941a33c9123a6d4576a03af297fb97bb5cd57d1c"
+    },
+    {
+      "id": "whisper-code-15",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "024894805c43b7bc9a92fbef1c3f91f6cfdbddd30e45c83a69fb72ef99fdccc7"
+    },
+    {
+      "id": "whisper-code-16",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "68c99d7ca95c6fe42a85726b16fe0d5c231a48db3d9ca19aaa62ecc873905b9a"
+    },
+    {
+      "id": "whisper-code-17",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "42985ec5f4efc0a511df041b5b9ba08d0ff7dacaf6685ce06688e311c37ac742"
+    },
+    {
+      "id": "whisper-code-18",
+      "source": "whisper/README.md",
+      "language": "bash",
+      "sha256": "63854f3ea15eb34709257488d6f9c6985ff60dbac200a4b20a2f4fcf68f73ca5"
+    },
+    {
+      "id": "nemotron-code-1",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "4b8d5f969471b14c949ffe0e99fd3c3a9d2ac01e5d5b4867dfbe4ff3ad1058f0"
+    },
+    {
+      "id": "nemotron-code-2",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "2ed06d82424498e783ff3b17ac1ca11ee300790bdf16e86971db6284be7faed5"
+    },
+    {
+      "id": "nemotron-code-3",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "7bb22ae0b2f61bbf6fad803102735f5c9b70400e831fdf57d11cd484df52e9b7"
+    },
+    {
+      "id": "nemotron-code-4",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "42cf63bc9ad900d034ab97e04ff299ec6ddd8912ed003e0c4d171105a1116080"
+    },
+    {
+      "id": "nemotron-code-5",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "5a064c0d40a8631765f94946c84b0d10f0dc1ed1cc6a8854ecd06efacfe1e018"
+    },
+    {
+      "id": "nemotron-code-6",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "9f04b708c9a086bb2ab692f942935db3ff31ab9a24a5f6597d6753bf54ec63f3"
+    },
+    {
+      "id": "nemotron-code-7",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "df40c29c338340b44eddd25302d8937bd26188822a0d8bb123d4f32755ad41ac"
+    },
+    {
+      "id": "nemotron-code-8",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "f748df3bf8bac4f9eb0b33fbd0fc80d004acdd67acfffc7bb1566038a1a856ad"
+    },
+    {
+      "id": "nemotron-code-9",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "fc21a6f6a3b5f886bfd5315640647e5abcdfbf52ac757dfc3d7e6eec3267cb94"
+    },
+    {
+      "id": "nemotron-code-10",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "89340358cb0d98de4d8222fe546237930f7d2b91efd183139ae3e8532cf7eb71"
+    },
+    {
+      "id": "nemotron-code-11",
+      "source": "nemotron/README.md",
+      "language": "python",
+      "sha256": "f1dc6c4651462152990511bade3d02cdaefb82eb520edc4bd93c38f6965280ff"
+    },
+    {
+      "id": "nemotron-code-12",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "7c0ead7bb170314fb2fb10ed4736296cc1720051f10e79f857ca51a0c1313c5a"
+    },
+    {
+      "id": "nemotron-code-13",
+      "source": "nemotron/README.md",
+      "language": "jsonl",
+      "sha256": "025b9cc9108156312239d2e6e8f088c97fc47c65ee5643db4bce203bc5bfe9ff"
+    },
+    {
+      "id": "nemotron-code-14",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "73e5c506e21ba7d26bac9a2f941a33c9123a6d4576a03af297fb97bb5cd57d1c"
+    },
+    {
+      "id": "nemotron-code-15",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "024894805c43b7bc9a92fbef1c3f91f6cfdbddd30e45c83a69fb72ef99fdccc7"
+    },
+    {
+      "id": "nemotron-code-16",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "db189b1ed68767e31c0bc33874dd6a5a576ab392ca096a9685c3169b666f5aac"
+    },
+    {
+      "id": "nemotron-code-17",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "42985ec5f4efc0a511df041b5b9ba08d0ff7dacaf6685ce06688e311c37ac742"
+    },
+    {
+      "id": "nemotron-code-18",
+      "source": "nemotron/README.md",
+      "language": "bash",
+      "sha256": "63854f3ea15eb34709257488d6f9c6985ff60dbac200a4b20a2f4fcf68f73ca5"
+    },
+    {
+      "id": "on-demand-code-1",
+      "source": "ON_DEMAND.md",
+      "language": "bash",
+      "sha256": "90a0dd2cc67ec862df3d12e321f40b8effa34e2221c88f6b007e7d4bca8ea242"
+    },
+    {
+      "id": "verification-code-1",
+      "source": "VERIFICATION.md",
+      "language": "bash",
+      "sha256": "5b280272cbeb0f451b734b7b02f877e7934a1c96e0026faf4003c660d978aa92"
+    }
+  ],
+  "diagram_count": 3,
+  "runtime_network_required": false
+}

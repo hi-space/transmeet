@@ -137,3 +137,14 @@ def test_readiness_rejects_rolled_back_configuration_and_zero_instances():
     current["ProductionVariants"][0]["CurrentInstanceCount"] = 0
     with pytest.raises(RuntimeError, match="one"):
         deploy.verify_ready(client, plan)
+
+
+def test_whisper_plan_uses_the_seoul_artifact_with_a_seoul_image():
+    deploy = module()
+    seoul = IMAGE.replace("us-east-1", "ap-northeast-2")
+    plan = deploy.make_plan(seoul, ROLE, region="ap-northeast-2", instance="ml.g5.xlarge")
+    source = plan["model"]["PrimaryContainer"]["ModelDataSource"]["S3DataSource"]["S3Uri"]
+    assert source.startswith("s3://jumpstart-cache-prod-ap-northeast-2/")
+    assert plan["model"]["ModelName"] != deploy.make_plan(IMAGE, ROLE, instance="ml.g5.xlarge")["model"]["ModelName"]
+    with pytest.raises(ValueError):
+        deploy.make_plan(IMAGE, ROLE, region="ap-northeast-2")

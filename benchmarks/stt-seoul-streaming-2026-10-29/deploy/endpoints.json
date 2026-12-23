@@ -1,0 +1,47 @@
+{
+ "ap-northeast-2/transmeet-whisper-streaming": {
+  "status": "InService",
+  "instance": "ml.g5.xlarge",
+  "count": 1,
+  "ami": "al2023-ami-sagemaker-inference-gpu-4-1",
+  "image": "913524902871.dkr.ecr.ap-northeast-2.amazonaws.com/transmeet-whisper-streaming@sha256:365fd9234b8ad353937a45fd3660429cd6b354d8bd56192fb0f35312c31f35a5",
+  "artifact": "s3://jumpstart-cache-prod-ap-northeast-2/huggingface-asr/huggingface-asr-whisper-large-v3-turbo/artifacts/inference-prepack/v1.0.0/",
+  "model": "transmeet-whisper-streaming-98fc63710d7a"
+ },
+ "ap-northeast-2/transmeet-qwen-streaming-g5x": {
+  "status": "InService",
+  "instance": "ml.g5.xlarge",
+  "count": 1,
+  "ami": "al2023-ami-sagemaker-inference-gpu-4-1",
+  "image": "913524902871.dkr.ecr.ap-northeast-2.amazonaws.com/transmeet-qwen-streaming@sha256:31fd09210793be44424f5d45270d99ceb26c2dc4bcd5e8ff962048631def63d3",
+  "artifact": "s3://jumpstart-cache-prod-ap-northeast-2/huggingface-asr/huggingface-asr-qwen3-asr-1-7b/artifacts/inference-prepack/v1.0.0/",
+  "model": "transmeet-qwen-streaming-g5x-515921320338"
+ },
+ "ap-northeast-2/transmeet-qwen-streaming": {
+  "status": "InService",
+  "instance": "ml.g6.xlarge",
+  "count": 1,
+  "ami": "al2023-ami-sagemaker-inference-gpu-4-1",
+  "image": "913524902871.dkr.ecr.ap-northeast-2.amazonaws.com/transmeet-qwen-streaming@sha256:31fd09210793be44424f5d45270d99ceb26c2dc4bcd5e8ff962048631def63d3",
+  "artifact": "s3://jumpstart-cache-prod-ap-northeast-2/huggingface-asr/huggingface-asr-qwen3-asr-1-7b/artifacts/inference-prepack/v1.0.0/",
+  "model": "transmeet-qwen-streaming-c0a866de6144"
+ },
+ "ap-northeast-2/transmeet-nemotron-streaming": {
+  "status": "InService",
+  "instance": "ml.g5.xlarge (InstancePools: g5.xlarge 우선, g5.4xlarge 대체; 현재 g5.xlarge 1대)",
+  "count": 1,
+  "ami": "al2-ami-sagemaker-inference-gpu-3-1",
+  "image": "913524902871.dkr.ecr.ap-northeast-2.amazonaws.com/transmeet-nemotron-streaming@sha256:c20c3f92bf90b7786e4a5122e4404e682c418fca8f2d7442601595a7261e6c23",
+  "artifact": "s3://jumpstart-cache-prod-ap-northeast-2/huggingface-asr/huggingface-asr-nvidia-nemotron-3-5-asr-streaming-0-6b/artifacts/inference-prepack/v1.0.2/",
+  "model": "transmeet-nemotron-streaming-859ae8f54c75"
+ },
+ "us-east-1/whisper-large": {
+  "status": "InService",
+  "instance": "ml.g5.xlarge",
+  "count": 1,
+  "ami": "al2023-ami-sagemaker-inference-gpu-4-1",
+  "image": "913524902871.dkr.ecr.us-east-1.amazonaws.com/transmeet-whisper-streaming@sha256:365fd9234b8ad353937a45fd3660429cd6b354d8bd56192fb0f35312c31f35a5",
+  "artifact": "s3://jumpstart-cache-prod-us-east-1/huggingface-asr/huggingface-asr-whisper-large-v3-turbo/artifacts/inference-prepack/v1.0.0/",
+  "model": "whisper-large-f07ce2984867"
+ }
+}

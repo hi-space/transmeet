@@ -1,0 +1,7 @@
+**
+!inference/
+!inference/__init__.py
+!inference/nemotron_streaming/
+!inference/nemotron_streaming/**
+**/__pycache__/**
+**/*.pyc

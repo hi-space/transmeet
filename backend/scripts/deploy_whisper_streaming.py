@@ -12,10 +12,15 @@ from botocore.exceptions import ClientError
 from botocore.validate import validate_parameters
 
 REGION = "us-east-1"
-ARTIFACT = (
-    "s3://jumpstart-cache-prod-us-east-1/huggingface-asr/"
-    "huggingface-asr-whisper-large-v3-turbo/artifacts/inference-prepack/v1.0.0/"
-)
+# The Seoul JumpStart cache holds the same 105 objects (keys, sizes, ETags) as us-east-1.
+ARTIFACTS = {
+    region: (
+        f"s3://jumpstart-cache-prod-{region}/huggingface-asr/"
+        "huggingface-asr-whisper-large-v3-turbo/artifacts/inference-prepack/v1.0.0/"
+    )
+    for region in ("us-east-1", "ap-northeast-2")
+}
+ARTIFACT = ARTIFACTS[REGION]
 INFERENCE_AMI = "al2023-ami-sagemaker-inference-gpu-4-1"
 MODEL_ENV = {
     "MODEL_DIR": "/opt/ml/model",
@@ -30,8 +35,9 @@ def make_plan(
     image, role, *, region=REGION, endpoint="transmeet-whisper-streaming",
     instance="ml.g5.2xlarge",
 ):
-    if region != REGION:
-        raise ValueError("Only the verified us-east-1 artifact region is supported")
+    if region not in ARTIFACTS:
+        raise ValueError("Only the verified us-east-1 and ap-northeast-2 artifact regions are supported")
+    artifact = ARTIFACTS[region]
     if not re.fullmatch(
         rf"\d{{12}}\.dkr\.ecr\.{re.escape(region)}\.amazonaws\.com/"
         r"[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}", image,
@@ -44,7 +50,7 @@ def make_plan(
     if instance not in ("ml.g5.xlarge", "ml.g5.2xlarge"):
         raise ValueError("Only the verified G5 instance sizes are supported")
     identity = json.dumps(
-        [image, role, region, endpoint, instance, ARTIFACT, INFERENCE_AMI, MODEL_ENV],
+        [image, role, region, endpoint, instance, artifact, INFERENCE_AMI, MODEL_ENV],
         sort_keys=True, separators=(",", ":"),
     )
     digest = hashlib.sha256(identity.encode()).hexdigest()[:12]
@@ -61,7 +67,7 @@ def make_plan(
             "PrimaryContainer": {
                 "Image": image,
                 "ModelDataSource": {"S3DataSource": {
-                    "S3Uri": ARTIFACT, "S3DataType": "S3Prefix", "CompressionType": "None",
+                    "S3Uri": artifact, "S3DataType": "S3Prefix", "CompressionType": "None",
                 }},
                 "Environment": dict(MODEL_ENV),
             },

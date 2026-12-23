@@ -1,0 +1,2841 @@
+{
+ "label": "nemotron-seoul",
+ "provider": "nemotron",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-nemotron-streaming",
+ "model_chunk_ms": 560,
+ "case": "codeswitch-ko",
+ "case_description": "한국어 문장 속 영어 기술 용어 (Amazon Polly 한국어 음성 3종)",
+ "started_at": "2026-10-29T01:04:44.619394+00:00",
+ "results": [
+  {
+   "sample_id": "codeswitch-00",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "이번 스프린트에서는 Kubernetes 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+   "audio_seconds": 7.9,
+   "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예정입니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.328268,
+   "first_partial_seconds": 1.323904,
+   "final_lag_seconds": -0.326579,
+   "end_to_end_seconds": 7.965657,
+   "audio_send_seconds": 7.901028,
+   "total_seconds": 8.293974,
+   "partial_count": 37,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.328268,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.652221,
+     "audio_elapsed_seconds": 1.323904
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.655114,
+     "audio_elapsed_seconds": 1.326796
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.658916,
+     "audio_elapsed_seconds": 1.330598
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.131915,
+     "audio_elapsed_seconds": 1.803597
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.133526,
+     "audio_elapsed_seconds": 1.805208
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.137204,
+     "audio_elapsed_seconds": 1.808887
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.140704,
+     "audio_elapsed_seconds": 1.812386
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.774363,
+     "audio_elapsed_seconds": 2.446045
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.251755,
+     "audio_elapsed_seconds": 2.923438
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.256017,
+     "audio_elapsed_seconds": 2.927699
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.259511,
+     "audio_elapsed_seconds": 2.931193
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.892607,
+     "audio_elapsed_seconds": 3.564289
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.895634,
+     "audio_elapsed_seconds": 3.567316
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.898295,
+     "audio_elapsed_seconds": 3.569977
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.901004,
+     "audio_elapsed_seconds": 3.572686
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.905747,
+     "audio_elapsed_seconds": 3.577429
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.373284,
+     "audio_elapsed_seconds": 4.044966
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.375261,
+     "audio_elapsed_seconds": 4.046943
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.379543,
+     "audio_elapsed_seconds": 4.051225
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.383247,
+     "audio_elapsed_seconds": 4.054929
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.011641,
+     "audio_elapsed_seconds": 4.683323
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.493665,
+     "audio_elapsed_seconds": 5.165347
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.498488,
+     "audio_elapsed_seconds": 5.17017
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.503838,
+     "audio_elapsed_seconds": 5.17552
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.509226,
+     "audio_elapsed_seconds": 5.180908
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.133048,
+     "audio_elapsed_seconds": 5.80473
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.135382,
+     "audio_elapsed_seconds": 5.807064
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.139409,
+     "audio_elapsed_seconds": 5.811091
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.143111,
+     "audio_elapsed_seconds": 5.814793
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.611074,
+     "audio_elapsed_seconds": 6.282757
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.614958,
+     "audio_elapsed_seconds": 6.28664
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.619056,
+     "audio_elapsed_seconds": 6.290738
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.622882,
+     "audio_elapsed_seconds": 6.294564
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예",
+     "language": "ko-KR",
+     "elapsed_seconds": 7.251078,
+     "audio_elapsed_seconds": 6.92276
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예정",
+     "language": "ko-KR",
+     "elapsed_seconds": 7.254882,
+     "audio_elapsed_seconds": 6.926564
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예정입니다",
+     "language": "ko-KR",
+     "elapsed_seconds": 7.257653,
+     "audio_elapsed_seconds": 6.929336
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예정입니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 7.259391,
+     "audio_elapsed_seconds": 6.931073
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네테 클러스터 버전을 올리고 씨 씨 디 파이프라인을 정리할 예정입니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 7.901739,
+     "audio_elapsed_seconds": 7.573421
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 8.235001,
+     "audio_elapsed_seconds": 7.906683
+    }
+   ],
+   "errors": 14,
+   "reference_chars": 47,
+   "cer": 0.2978723404255319,
+   "first_caption_seconds": 1.323904,
+   "caption_update_count": 37,
+   "caption_update_times_seconds": [
+    1.323904,
+    1.326796,
+    1.330598,
+    1.803597,
+    1.805208,
+    1.808887,
+    1.812386,
+    2.446045,
+    2.923438,
+    2.927699,
+    2.931193,
+    3.564289,
+    3.567316,
+    3.569977,
+    3.572686,
+    3.577429,
+    4.044966,
+    4.046943,
+    4.051225,
+    4.054929,
+    4.683323,
+    5.165347,
+    5.17017,
+    5.17552,
+    5.180908,
+    5.80473,
+    5.807064,
+    5.811091,
+    5.814793,
+    6.282757,
+    6.28664,
+    6.290738,
+    6.294564,
+    6.92276,
+    6.926564,
+    6.929336,
+    6.931073
+   ],
+   "caption_update_intervals_seconds": [
+    0.002892,
+    0.003802,
+    0.472999,
+    0.001611,
+    0.003679,
+    0.003499,
+    0.633659,
+    0.477393,
+    0.004261,
+    0.003494,
+    0.633096,
+    0.003027,
+    0.002661,
+    0.002709,
+    0.004743,
+    0.467537,
+    0.001977,
+    0.004282,
+    0.003704,
+    0.628394,
+    0.482024,
+    0.004823,
+    0.00535,
+    0.005388,
+    0.623822,
+    0.002334,
+    0.004027,
+    0.003702,
+    0.467964,
+    0.003883,
+    0.004098,
+    0.003826,
+    0.628196,
+    0.003804,
+    0.002772,
+    0.001737
+   ],
+   "caption_update_interval_median_seconds": 0.003955,
+   "caption_update_interval_p90_seconds": 0.626009,
+   "ended_seconds": 7.906683,
+   "missing_final_caption": false,
+   "sha256": "8fddac32b3cad6729a5dbc8f3a241df47fea1d30a9138fa1416985826a612b82",
+   "english_terms": [
+    "Kubernetes",
+    "CI/CD"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-01",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "Lambda 함수의 cold start 때문에 API 응답 시간이 2초 넘게 걸렸어요.",
+   "audio_seconds": 6.3125,
+   "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸렸어요.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.320919,
+   "first_partial_seconds": 1.324966,
+   "final_lag_seconds": -0.182022,
+   "end_to_end_seconds": 6.376945,
+   "audio_send_seconds": 6.313793,
+   "total_seconds": 6.697912,
+   "partial_count": 26,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.320919,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.645933,
+     "audio_elapsed_seconds": 1.324966
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.649974,
+     "audio_elapsed_seconds": 1.329007
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.124007,
+     "audio_elapsed_seconds": 1.80304
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.126264,
+     "audio_elapsed_seconds": 1.805297
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.130609,
+     "audio_elapsed_seconds": 1.809642
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.135375,
+     "audio_elapsed_seconds": 1.814408
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.763176,
+     "audio_elapsed_seconds": 2.442209
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.766317,
+     "audio_elapsed_seconds": 2.44535
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.768744,
+     "audio_elapsed_seconds": 2.447777
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.772164,
+     "audio_elapsed_seconds": 2.451196
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.244487,
+     "audio_elapsed_seconds": 2.92352
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.884916,
+     "audio_elapsed_seconds": 3.563949
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.886956,
+     "audio_elapsed_seconds": 3.565989
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.893048,
+     "audio_elapsed_seconds": 3.572081
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.362979,
+     "audio_elapsed_seconds": 4.042012
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.366234,
+     "audio_elapsed_seconds": 4.045267
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.369962,
+     "audio_elapsed_seconds": 4.048995
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.372822,
+     "audio_elapsed_seconds": 4.051854
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.006002,
+     "audio_elapsed_seconds": 4.685035
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.008055,
+     "audio_elapsed_seconds": 4.687087
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.014309,
+     "audio_elapsed_seconds": 4.693342
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.485504,
+     "audio_elapsed_seconds": 5.164537
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.489051,
+     "audio_elapsed_seconds": 5.168084
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸렸",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.493033,
+     "audio_elapsed_seconds": 5.172066
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸렸어요",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.12215,
+     "audio_elapsed_seconds": 5.801183
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸렸어요.",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.124762,
+     "audio_elapsed_seconds": 5.803794
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "램더 함수의 콜드스타트 때문에 앞이 응답시간이 이초 넘게 걸렸어요.",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.451445,
+     "audio_elapsed_seconds": 6.130478
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.639542,
+     "audio_elapsed_seconds": 6.318575
+    }
+   ],
+   "errors": 19,
+   "reference_chars": 37,
+   "cer": 0.5135135135135135,
+   "first_caption_seconds": 1.324966,
+   "caption_update_count": 26,
+   "caption_update_times_seconds": [
+    1.324966,
+    1.329007,
+    1.80304,
+    1.805297,
+    1.809642,
+    1.814408,
+    2.442209,
+    2.44535,
+    2.447777,
+    2.451196,
+    2.92352,
+    3.563949,
+    3.565989,
+    3.572081,
+    4.042012,
+    4.045267,
+    4.048995,
+    4.051854,
+    4.685035,
+    4.687087,
+    4.693342,
+    5.164537,
+    5.168084,
+    5.172066,
+    5.801183,
+    5.803794
+   ],
+   "caption_update_intervals_seconds": [
+    0.004041,
+    0.474033,
+    0.002257,
+    0.004345,
+    0.004766,
+    0.627801,
+    0.003141,
+    0.002427,
+    0.003419,
+    0.472324,
+    0.640429,
+    0.00204,
+    0.006092,
+    0.469931,
+    0.003255,
+    0.003728,
+    0.002859,
+    0.633181,
+    0.002052,
+    0.006255,
+    0.471195,
+    0.003547,
+    0.003982,
+    0.629117,
+    0.002611
+   ],
+   "caption_update_interval_median_seconds": 0.004041,
+   "caption_update_interval_p90_seconds": 0.6285906,
+   "ended_seconds": 6.318575,
+   "missing_final_caption": false,
+   "sha256": "6848acbbf6e9e5bf0f70536278fc149036504638d6fd863348617e538f1f4a15",
+   "english_terms": [
+    "Lambda",
+    "cold start",
+    "API"
+   ],
+   "voice": "Jihye/neural"
+  },
+  {
+   "sample_id": "codeswitch-02",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "다음 주 화요일까지 PRD 초안을 Notion에 올려 주시면 리뷰하겠습니다.",
+   "audio_seconds": 5.682625,
+   "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰하겠습니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.347529,
+   "first_partial_seconds": 1.323948,
+   "final_lag_seconds": -0.192208,
+   "end_to_end_seconds": 5.746601,
+   "audio_send_seconds": 5.682782,
+   "total_seconds": 6.094176,
+   "partial_count": 26,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.347529,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.671523,
+     "audio_elapsed_seconds": 1.323948
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.67453,
+     "audio_elapsed_seconds": 1.326954
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.677722,
+     "audio_elapsed_seconds": 1.330146
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.152066,
+     "audio_elapsed_seconds": 1.80449
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.154024,
+     "audio_elapsed_seconds": 1.806449
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.157528,
+     "audio_elapsed_seconds": 1.809952
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.160112,
+     "audio_elapsed_seconds": 1.812537
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.164872,
+     "audio_elapsed_seconds": 1.817297
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.791427,
+     "audio_elapsed_seconds": 2.443852
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.794646,
+     "audio_elapsed_seconds": 2.44707
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.798581,
+     "audio_elapsed_seconds": 2.451005
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.802387,
+     "audio_elapsed_seconds": 2.454812
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.27135,
+     "audio_elapsed_seconds": 2.923774
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.276112,
+     "audio_elapsed_seconds": 2.928536
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.279705,
+     "audio_elapsed_seconds": 2.932129
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.912209,
+     "audio_elapsed_seconds": 3.564633
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.915719,
+     "audio_elapsed_seconds": 3.568143
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.919279,
+     "audio_elapsed_seconds": 3.571703
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.92195,
+     "audio_elapsed_seconds": 3.574374
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.392301,
+     "audio_elapsed_seconds": 4.044725
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.394532,
+     "audio_elapsed_seconds": 4.046957
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.401009,
+     "audio_elapsed_seconds": 4.053433
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.029814,
+     "audio_elapsed_seconds": 4.682238
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰하",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.03433,
+     "audio_elapsed_seconds": 4.686755
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰하겠습니다",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.038216,
+     "audio_elapsed_seconds": 4.690641
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰하겠습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.510549,
+     "audio_elapsed_seconds": 5.162973
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음주 화요일까지 피아디 초안에 노션에 올려주시면 리뷰하겠습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.837993,
+     "audio_elapsed_seconds": 5.490417
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.035534,
+     "audio_elapsed_seconds": 5.687958
+    }
+   ],
+   "errors": 10,
+   "reference_chars": 33,
+   "cer": 0.30303030303030304,
+   "first_caption_seconds": 1.323948,
+   "caption_update_count": 26,
+   "caption_update_times_seconds": [
+    1.323948,
+    1.326954,
+    1.330146,
+    1.80449,
+    1.806449,
+    1.809952,
+    1.812537,
+    1.817297,
+    2.443852,
+    2.44707,
+    2.451005,
+    2.454812,
+    2.923774,
+    2.928536,
+    2.932129,
+    3.564633,
+    3.568143,
+    3.571703,
+    3.574374,
+    4.044725,
+    4.046957,
+    4.053433,
+    4.682238,
+    4.686755,
+    4.690641,
+    5.162973
+   ],
+   "caption_update_intervals_seconds": [
+    0.003006,
+    0.003192,
+    0.474344,
+    0.001959,
+    0.003503,
+    0.002585,
+    0.00476,
+    0.626555,
+    0.003218,
+    0.003935,
+    0.003807,
+    0.468962,
+    0.004762,
+    0.003593,
+    0.632504,
+    0.00351,
+    0.00356,
+    0.002671,
+    0.470351,
+    0.002232,
+    0.006476,
+    0.628805,
+    0.004517,
+    0.003886,
+    0.472332
+   ],
+   "caption_update_interval_median_seconds": 0.003886,
+   "caption_update_interval_p90_seconds": 0.5656706000000002,
+   "ended_seconds": 5.687958,
+   "missing_final_caption": false,
+   "sha256": "68106160a8e8ec86e72757b8e6b7d31d6b85823f2d9f11946a9dba28a12fa520",
+   "english_terms": [
+    "PRD",
+    "Notion"
+   ],
+   "voice": "Hyunduk/generative"
+  },
+  {
+   "sample_id": "codeswitch-03",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "DynamoDB 테이블에 GSI를 추가해서 쿼리 비용을 줄였습니다.",
+   "audio_seconds": 5.575,
+   "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.322517,
+   "first_partial_seconds": 1.32668,
+   "final_lag_seconds": -0.243378,
+   "end_to_end_seconds": 5.641917,
+   "audio_send_seconds": 5.576008,
+   "total_seconds": 5.964485,
+   "partial_count": 23,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.322517,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.649248,
+     "audio_elapsed_seconds": 1.32668
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.652174,
+     "audio_elapsed_seconds": 1.329606
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.654421,
+     "audio_elapsed_seconds": 1.331853
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.65803,
+     "audio_elapsed_seconds": 1.335462
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.127487,
+     "audio_elapsed_seconds": 1.804919
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.130584,
+     "audio_elapsed_seconds": 1.808016
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.133938,
+     "audio_elapsed_seconds": 1.81137
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.765399,
+     "audio_elapsed_seconds": 2.442831
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.768682,
+     "audio_elapsed_seconds": 2.446114
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.772257,
+     "audio_elapsed_seconds": 2.449689
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.776743,
+     "audio_elapsed_seconds": 2.454176
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.249434,
+     "audio_elapsed_seconds": 2.926866
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.252758,
+     "audio_elapsed_seconds": 2.93019
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.256361,
+     "audio_elapsed_seconds": 2.933793
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.892282,
+     "audio_elapsed_seconds": 3.569714
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.895432,
+     "audio_elapsed_seconds": 3.572864
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.367426,
+     "audio_elapsed_seconds": 4.044858
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.370353,
+     "audio_elapsed_seconds": 4.047785
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.374117,
+     "audio_elapsed_seconds": 4.05155
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.007541,
+     "audio_elapsed_seconds": 4.684973
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.018191,
+     "audio_elapsed_seconds": 4.695623
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.018243,
+     "audio_elapsed_seconds": 4.695675
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.018295,
+     "audio_elapsed_seconds": 4.695727
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.65419,
+     "audio_elapsed_seconds": 5.331622
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 5.904127,
+     "audio_elapsed_seconds": 5.581559
+    }
+   ],
+   "errors": 11,
+   "reference_chars": 30,
+   "cer": 0.36666666666666664,
+   "first_caption_seconds": 1.32668,
+   "caption_update_count": 23,
+   "caption_update_times_seconds": [
+    1.32668,
+    1.329606,
+    1.331853,
+    1.335462,
+    1.804919,
+    1.808016,
+    1.81137,
+    2.442831,
+    2.446114,
+    2.449689,
+    2.454176,
+    2.926866,
+    2.93019,
+    2.933793,
+    3.569714,
+    3.572864,
+    4.044858,
+    4.047785,
+    4.05155,
+    4.684973,
+    4.695623,
+    4.695675,
+    4.695727
+   ],
+   "caption_update_intervals_seconds": [
+    0.002926,
+    0.002247,
+    0.003609,
+    0.469457,
+    0.003097,
+    0.003354,
+    0.631461,
+    0.003283,
+    0.003575,
+    0.004487,
+    0.47269,
+    0.003324,
+    0.003603,
+    0.635921,
+    0.00315,
+    0.471994,
+    0.002927,
+    0.003765,
+    0.633423,
+    0.01065,
+    5.2e-05,
+    5.2e-05
+   ],
+   "caption_update_interval_median_seconds": 0.003589,
+   "caption_update_interval_p90_seconds": 0.6155839000000004,
+   "ended_seconds": 5.581559,
+   "missing_final_caption": false,
+   "sha256": "8637b78d9e77cf11a0e49b9e7b9fd414e43995f5c76ef164735f9b5820127c7a",
+   "english_terms": [
+    "DynamoDB",
+    "GSI"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-04",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "이 기능은 A/B 테스트 결과를 보고 rollout 여부를 결정하죠.",
+   "audio_seconds": 5.9375,
+   "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정하죠.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.311281,
+   "first_partial_seconds": 1.324218,
+   "final_lag_seconds": -0.125785,
+   "end_to_end_seconds": 6.042493,
+   "audio_send_seconds": 5.938071,
+   "total_seconds": 6.353811,
+   "partial_count": 28,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.311281,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.635535,
+     "audio_elapsed_seconds": 1.324218
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.640997,
+     "audio_elapsed_seconds": 1.32968
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.644183,
+     "audio_elapsed_seconds": 1.332866
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.114585,
+     "audio_elapsed_seconds": 1.803268
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.116886,
+     "audio_elapsed_seconds": 1.805569
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.120391,
+     "audio_elapsed_seconds": 1.809074
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.123849,
+     "audio_elapsed_seconds": 1.812531
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.7555,
+     "audio_elapsed_seconds": 2.444183
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.75867,
+     "audio_elapsed_seconds": 2.447353
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.762454,
+     "audio_elapsed_seconds": 2.451136
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.765909,
+     "audio_elapsed_seconds": 2.454592
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.231415,
+     "audio_elapsed_seconds": 2.920098
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.235925,
+     "audio_elapsed_seconds": 2.924608
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.239352,
+     "audio_elapsed_seconds": 2.928035
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.242197,
+     "audio_elapsed_seconds": 2.93088
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.873663,
+     "audio_elapsed_seconds": 3.562346
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.875908,
+     "audio_elapsed_seconds": 3.564591
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.357186,
+     "audio_elapsed_seconds": 4.045869
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.360589,
+     "audio_elapsed_seconds": 4.049272
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.364409,
+     "audio_elapsed_seconds": 4.053092
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.994557,
+     "audio_elapsed_seconds": 4.68324
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.998001,
+     "audio_elapsed_seconds": 4.686684
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.000697,
+     "audio_elapsed_seconds": 4.68938
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.004617,
+     "audio_elapsed_seconds": 4.6933
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.008409,
+     "audio_elapsed_seconds": 4.697091
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정하",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.475138,
+     "audio_elapsed_seconds": 5.163821
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정하죠",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.478984,
+     "audio_elapsed_seconds": 5.167667
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정하죠.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.480419,
+     "audio_elapsed_seconds": 5.169102
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 에이 테스트 결과를 보고 롤러운 여부를 결정하죠.",
+     "language": "ko-KR",
+     "elapsed_seconds": 6.123032,
+     "audio_elapsed_seconds": 5.811715
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.294419,
+     "audio_elapsed_seconds": 5.983102
+    }
+   ],
+   "errors": 12,
+   "reference_chars": 28,
+   "cer": 0.42857142857142855,
+   "first_caption_seconds": 1.324218,
+   "caption_update_count": 28,
+   "caption_update_times_seconds": [
+    1.324218,
+    1.32968,
+    1.332866,
+    1.803268,
+    1.805569,
+    1.809074,
+    1.812531,
+    2.444183,
+    2.447353,
+    2.451136,
+    2.454592,
+    2.920098,
+    2.924608,
+    2.928035,
+    2.93088,
+    3.562346,
+    3.564591,
+    4.045869,
+    4.049272,
+    4.053092,
+    4.68324,
+    4.686684,
+    4.68938,
+    4.6933,
+    4.697091,
+    5.163821,
+    5.167667,
+    5.169102
+   ],
+   "caption_update_intervals_seconds": [
+    0.005462,
+    0.003186,
+    0.470402,
+    0.002301,
+    0.003505,
+    0.003457,
+    0.631652,
+    0.00317,
+    0.003783,
+    0.003456,
+    0.465506,
+    0.00451,
+    0.003427,
+    0.002845,
+    0.631466,
+    0.002245,
+    0.481278,
+    0.003403,
+    0.00382,
+    0.630148,
+    0.003444,
+    0.002696,
+    0.00392,
+    0.003791,
+    0.46673,
+    0.003846,
+    0.001435
+   ],
+   "caption_update_interval_median_seconds": 0.003783,
+   "caption_update_interval_p90_seconds": 0.5408260000000004,
+   "ended_seconds": 5.983102,
+   "missing_final_caption": false,
+   "sha256": "aa4e070e3fe41a80da86c829878ff535424c318d02f8fea4ecdfd0a48bd5fd7a",
+   "english_terms": [
+    "A/B",
+    "rollout"
+   ],
+   "voice": "Jihye/neural"
+  },
+  {
+   "sample_id": "codeswitch-05",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "고객사 미팅에서 SLA는 99.9퍼센트로 합의했습니다.",
+   "audio_seconds": 5.457875,
+   "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합의했습니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.317859,
+   "first_partial_seconds": 1.323804,
+   "final_lag_seconds": -0.127833,
+   "end_to_end_seconds": 5.570046,
+   "audio_send_seconds": 5.459356,
+   "total_seconds": 5.887964,
+   "partial_count": 22,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.317859,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.641721,
+     "audio_elapsed_seconds": 1.323804
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.644927,
+     "audio_elapsed_seconds": 1.327009
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.648167,
+     "audio_elapsed_seconds": 1.330249
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.120404,
+     "audio_elapsed_seconds": 1.802486
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.122588,
+     "audio_elapsed_seconds": 1.80467
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.125911,
+     "audio_elapsed_seconds": 1.807994
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.761749,
+     "audio_elapsed_seconds": 2.443831
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.764932,
+     "audio_elapsed_seconds": 2.447015
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.768433,
+     "audio_elapsed_seconds": 2.450515
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.241528,
+     "audio_elapsed_seconds": 2.92361
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.244742,
+     "audio_elapsed_seconds": 2.926824
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.247408,
+     "audio_elapsed_seconds": 2.92949
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.881468,
+     "audio_elapsed_seconds": 3.563551
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.884787,
+     "audio_elapsed_seconds": 3.56687
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.888726,
+     "audio_elapsed_seconds": 3.570808
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.89234,
+     "audio_elapsed_seconds": 3.574423
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.362385,
+     "audio_elapsed_seconds": 4.044468
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.365914,
+     "audio_elapsed_seconds": 4.047997
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.369964,
+     "audio_elapsed_seconds": 4.052047
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합의",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.999814,
+     "audio_elapsed_seconds": 4.681896
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합의했습니다",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.003285,
+     "audio_elapsed_seconds": 4.685367
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합의했습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.007226,
+     "audio_elapsed_seconds": 4.689308
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구 퍼센트로 합의했습니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.64796,
+     "audio_elapsed_seconds": 5.330042
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 5.825706,
+     "audio_elapsed_seconds": 5.507788
+    }
+   ],
+   "errors": 8,
+   "reference_chars": 24,
+   "cer": 0.3333333333333333,
+   "first_caption_seconds": 1.323804,
+   "caption_update_count": 22,
+   "caption_update_times_seconds": [
+    1.323804,
+    1.327009,
+    1.330249,
+    1.802486,
+    1.80467,
+    1.807994,
+    2.443831,
+    2.447015,
+    2.450515,
+    2.92361,
+    2.926824,
+    2.92949,
+    3.563551,
+    3.56687,
+    3.570808,
+    3.574423,
+    4.044468,
+    4.047997,
+    4.052047,
+    4.681896,
+    4.685367,
+    4.689308
+   ],
+   "caption_update_intervals_seconds": [
+    0.003205,
+    0.00324,
+    0.472237,
+    0.002184,
+    0.003324,
+    0.635837,
+    0.003184,
+    0.0035,
+    0.473095,
+    0.003214,
+    0.002666,
+    0.634061,
+    0.003319,
+    0.003938,
+    0.003615,
+    0.470045,
+    0.003529,
+    0.00405,
+    0.629849,
+    0.003471,
+    0.003941
+   ],
+   "caption_update_interval_median_seconds": 0.003529,
+   "caption_update_interval_p90_seconds": 0.629849,
+   "ended_seconds": 5.507788,
+   "missing_final_caption": false,
+   "sha256": "6a7f529c92a2225182aed0b6f1bac61020b10d804415ea0ae195826373cc975b",
+   "english_terms": [
+    "SLA"
+   ],
+   "voice": "Hyunduk/generative"
+  },
+  {
+   "sample_id": "codeswitch-06",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "Bedrock에서 Claude 모델로 요약을 만들고 Slack으로 공유합니다.",
+   "audio_seconds": 5.7,
+   "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.316118,
+   "first_partial_seconds": 1.324302,
+   "final_lag_seconds": -0.209939,
+   "end_to_end_seconds": 5.765439,
+   "audio_send_seconds": 5.700454,
+   "total_seconds": 6.081596,
+   "partial_count": 23,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.316118,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.64046,
+     "audio_elapsed_seconds": 1.324302
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.643534,
+     "audio_elapsed_seconds": 1.327376
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.646627,
+     "audio_elapsed_seconds": 1.330469
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.119199,
+     "audio_elapsed_seconds": 1.803041
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.123853,
+     "audio_elapsed_seconds": 1.807695
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.127437,
+     "audio_elapsed_seconds": 1.811279
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.131027,
+     "audio_elapsed_seconds": 1.814869
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.762114,
+     "audio_elapsed_seconds": 2.445956
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.765447,
+     "audio_elapsed_seconds": 2.449289
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.769067,
+     "audio_elapsed_seconds": 2.452909
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.239962,
+     "audio_elapsed_seconds": 2.923804
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.243296,
+     "audio_elapsed_seconds": 2.927138
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.246843,
+     "audio_elapsed_seconds": 2.930685
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.250913,
+     "audio_elapsed_seconds": 2.934755
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.879119,
+     "audio_elapsed_seconds": 3.562961
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.881546,
+     "audio_elapsed_seconds": 3.565388
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.359612,
+     "audio_elapsed_seconds": 4.043454
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.364047,
+     "audio_elapsed_seconds": 4.04789
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.366904,
+     "audio_elapsed_seconds": 4.050746
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.999142,
+     "audio_elapsed_seconds": 4.682984
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.002585,
+     "audio_elapsed_seconds": 4.686428
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.006373,
+     "audio_elapsed_seconds": 4.690215
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.009324,
+     "audio_elapsed_seconds": 4.693166
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.806219,
+     "audio_elapsed_seconds": 5.490061
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.02263,
+     "audio_elapsed_seconds": 5.706472
+    }
+   ],
+   "errors": 18,
+   "reference_chars": 36,
+   "cer": 0.5,
+   "first_caption_seconds": 1.324302,
+   "caption_update_count": 23,
+   "caption_update_times_seconds": [
+    1.324302,
+    1.327376,
+    1.330469,
+    1.803041,
+    1.807695,
+    1.811279,
+    1.814869,
+    2.445956,
+    2.449289,
+    2.452909,
+    2.923804,
+    2.927138,
+    2.930685,
+    2.934755,
+    3.562961,
+    3.565388,
+    4.043454,
+    4.04789,
+    4.050746,
+    4.682984,
+    4.686428,
+    4.690215,
+    4.693166
+   ],
+   "caption_update_intervals_seconds": [
+    0.003074,
+    0.003093,
+    0.472572,
+    0.004654,
+    0.003584,
+    0.00359,
+    0.631087,
+    0.003333,
+    0.00362,
+    0.470895,
+    0.003334,
+    0.003547,
+    0.00407,
+    0.628206,
+    0.002427,
+    0.478066,
+    0.004436,
+    0.002856,
+    0.632238,
+    0.003444,
+    0.003787,
+    0.002951
+   ],
+   "caption_update_interval_median_seconds": 0.0036049999999999997,
+   "caption_update_interval_p90_seconds": 0.6131920000000004,
+   "ended_seconds": 5.706472,
+   "missing_final_caption": false,
+   "sha256": "a05397093d62e7db20c7566f821042aefb71eddc34e8c68967090f073509c809",
+   "english_terms": [
+    "Bedrock",
+    "Claude",
+    "Slack"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-07",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "온콜 담당자는 PagerDuty 알림을 받으면 15분 안에 확인해야 해요.",
+   "audio_seconds": 6.0125,
+   "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야 해요.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.318368,
+   "first_partial_seconds": 1.324712,
+   "final_lag_seconds": -0.362203,
+   "end_to_end_seconds": 6.077412,
+   "audio_send_seconds": 6.012984,
+   "total_seconds": 6.395817,
+   "partial_count": 27,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.318368,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.643117,
+     "audio_elapsed_seconds": 1.324712
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.647073,
+     "audio_elapsed_seconds": 1.328667
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.651892,
+     "audio_elapsed_seconds": 1.333487
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.12126,
+     "audio_elapsed_seconds": 1.802855
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.124626,
+     "audio_elapsed_seconds": 1.80622
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.127965,
+     "audio_elapsed_seconds": 1.80956
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.761748,
+     "audio_elapsed_seconds": 2.443343
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.764998,
+     "audio_elapsed_seconds": 2.446592
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.768347,
+     "audio_elapsed_seconds": 2.449942
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.771778,
+     "audio_elapsed_seconds": 2.453373
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.242368,
+     "audio_elapsed_seconds": 2.923963
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.247163,
+     "audio_elapsed_seconds": 2.928758
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.250505,
+     "audio_elapsed_seconds": 2.9321
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.882873,
+     "audio_elapsed_seconds": 3.564468
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.886595,
+     "audio_elapsed_seconds": 3.568189
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면",
+     "language": "ko-KR",
+     "elapsed_seconds": 3.889355,
+     "audio_elapsed_seconds": 3.57095
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.362149,
+     "audio_elapsed_seconds": 4.043744
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.366498,
+     "audio_elapsed_seconds": 4.048092
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분",
+     "language": "ko-KR",
+     "elapsed_seconds": 4.370259,
+     "audio_elapsed_seconds": 4.051854
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.000889,
+     "audio_elapsed_seconds": 4.682484
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.004558,
+     "audio_elapsed_seconds": 4.686153
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.008577,
+     "audio_elapsed_seconds": 4.690172
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.012417,
+     "audio_elapsed_seconds": 4.694012
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.481757,
+     "audio_elapsed_seconds": 5.163352
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야 해",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.487948,
+     "audio_elapsed_seconds": 5.169542
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야 해요",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.491774,
+     "audio_elapsed_seconds": 5.173369
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야 해요.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.493548,
+     "audio_elapsed_seconds": 5.175143
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온골 담당자는 페이저두티 알림을 받으면 십오분안에 확인해야 해요.",
+     "language": "ko-KR",
+     "elapsed_seconds": 5.968702,
+     "audio_elapsed_seconds": 5.650297
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.336252,
+     "audio_elapsed_seconds": 6.017847
+    }
+   ],
+   "errors": 12,
+   "reference_chars": 32,
+   "cer": 0.375,
+   "first_caption_seconds": 1.324712,
+   "caption_update_count": 27,
+   "caption_update_times_seconds": [
+    1.324712,
+    1.328667,
+    1.333487,
+    1.802855,
+    1.80622,
+    1.80956,
+    2.443343,
+    2.446592,
+    2.449942,
+    2.453373,
+    2.923963,
+    2.928758,
+    2.9321,
+    3.564468,
+    3.568189,
+    3.57095,
+    4.043744,
+    4.048092,
+    4.051854,
+    4.682484,
+    4.686153,
+    4.690172,
+    4.694012,
+    5.163352,
+    5.169542,
+    5.173369,
+    5.175143
+   ],
+   "caption_update_intervals_seconds": [
+    0.003955,
+    0.00482,
+    0.469368,
+    0.003365,
+    0.00334,
+    0.633783,
+    0.003249,
+    0.00335,
+    0.003431,
+    0.47059,
+    0.004795,
+    0.003342,
+    0.632368,
+    0.003721,
+    0.002761,
+    0.472794,
+    0.004348,
+    0.003762,
+    0.63063,
+    0.003669,
+    0.004019,
+    0.00384,
+    0.46934,
+    0.00619,
+    0.003827,
+    0.001774
+   ],
+   "caption_update_interval_median_seconds": 0.0038975,
+   "caption_update_interval_p90_seconds": 0.551712,
+   "ended_seconds": 6.017847,
+   "missing_final_caption": false,
+   "sha256": "de1b80d680c89fdd9d55220009eda1e84f0611d8834f40716fb4adc60be5c11d",
+   "english_terms": [
+    "PagerDuty"
+   ],
+   "voice": "Jihye/neural"
+  }
+ ],
+ "finished_at": "2026-10-29T01:05:36.391243+00:00"
+}

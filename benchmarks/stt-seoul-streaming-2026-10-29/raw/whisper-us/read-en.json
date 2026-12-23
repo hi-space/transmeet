@@ -1,0 +1,1417 @@
+{
+ "label": "whisper-us",
+ "provider": "whisper",
+ "region": "us-east-1",
+ "endpoint": "whisper-large",
+ "model_chunk_ms": 1000,
+ "case": "read-en",
+ "case_description": "FLEURS 낭독 원본 10개 (실제 사람 음성)",
+ "started_at": "2026-10-29T00:53:09.029378+00:00",
+ "results": [
+  {
+   "sample_id": "fleurs-en-test-row-0-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+   "audio_seconds": 10.56,
+   "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.031998,
+   "first_partial_seconds": 1.486265,
+   "final_lag_seconds": -0.487833,
+   "end_to_end_seconds": 10.826655,
+   "audio_send_seconds": 10.561029,
+   "total_seconds": 11.8587,
+   "partial_count": 8,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.031998,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Hello.",
+     "language": "English",
+     "elapsed_seconds": 2.51831,
+     "audio_elapsed_seconds": 1.486265
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to",
+     "language": "English",
+     "elapsed_seconds": 3.631172,
+     "audio_elapsed_seconds": 2.599128
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication,",
+     "language": "English",
+     "elapsed_seconds": 4.721238,
+     "audio_elapsed_seconds": 3.689194
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels,",
+     "language": "English",
+     "elapsed_seconds": 5.93199,
+     "audio_elapsed_seconds": 4.899945
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West",
+     "language": "English",
+     "elapsed_seconds": 7.048743,
+     "audio_elapsed_seconds": 6.016698
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind",
+     "language": "English",
+     "elapsed_seconds": 8.265834,
+     "audio_elapsed_seconds": 7.233789
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind by 25%,",
+     "language": "English",
+     "elapsed_seconds": 9.35596,
+     "audio_elapsed_seconds": 8.323915
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "language": "English",
+     "elapsed_seconds": 10.57,
+     "audio_elapsed_seconds": 9.537955
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "language": "English",
+     "elapsed_seconds": 11.104212,
+     "audio_elapsed_seconds": 10.072167
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "",
+     "language": "English",
+     "elapsed_seconds": 11.798995,
+     "audio_elapsed_seconds": 10.76695
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 11.799047,
+     "audio_elapsed_seconds": 10.767002
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 81,
+   "cer": 0.012345679012345678,
+   "word_errors": 1,
+   "reference_words": 19,
+   "wer": 0.05263157894736842,
+   "first_caption_seconds": 1.486265,
+   "caption_update_count": 8,
+   "caption_update_times_seconds": [
+    1.486265,
+    2.599128,
+    3.689194,
+    4.899945,
+    6.016698,
+    7.233789,
+    8.323915,
+    9.537955
+   ],
+   "caption_update_intervals_seconds": [
+    1.112863,
+    1.090066,
+    1.210751,
+    1.116753,
+    1.217091,
+    1.090126,
+    1.21404
+   ],
+   "caption_update_interval_median_seconds": 1.116753,
+   "caption_update_interval_p90_seconds": 1.2152604,
+   "ended_seconds": 10.767002,
+   "missing_final_caption": false,
+   "sha256": "b438b60eb4e9fddbcaa303e27070c2458c3daac42f0b08d5d8622c47335d24f7",
+   "source_id": "fleurs-en-test-row-0"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-1-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+   "audio_seconds": 8.76,
+   "text": "All nouns alongside the words say for you always begin with a capital letter even in the middle of a sentence.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.105984,
+   "first_partial_seconds": 1.509722,
+   "final_lag_seconds": 0.455333,
+   "end_to_end_seconds": 9.277023,
+   "audio_send_seconds": 8.760985,
+   "total_seconds": 10.383058,
+   "partial_count": 7,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.105984,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns",
+     "language": "English",
+     "elapsed_seconds": 2.615757,
+     "audio_elapsed_seconds": 1.509722
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world",
+     "language": "English",
+     "elapsed_seconds": 3.689315,
+     "audio_elapsed_seconds": 2.58328
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you,",
+     "language": "English",
+     "elapsed_seconds": 4.81236,
+     "audio_elapsed_seconds": 3.706326
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always begin",
+     "language": "English",
+     "elapsed_seconds": 6.094122,
+     "audio_elapsed_seconds": 4.988087
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always begin with a capital letter",
+     "language": "English",
+     "elapsed_seconds": 7.23287,
+     "audio_elapsed_seconds": 6.126836
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always begin with a capital letter even in the middle",
+     "language": "English",
+     "elapsed_seconds": 8.361319,
+     "audio_elapsed_seconds": 7.255284
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the words say for you always begin with a capital letter, even in the middle of a sentence.",
+     "language": "English",
+     "elapsed_seconds": 9.440379,
+     "audio_elapsed_seconds": 8.334344
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the words say for you always begin with a capital letter even in the middle of a sentence.",
+     "language": "English",
+     "elapsed_seconds": 10.321368,
+     "audio_elapsed_seconds": 9.215333
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.321857,
+     "audio_elapsed_seconds": 9.215822
+    }
+   ],
+   "errors": 3,
+   "reference_chars": 88,
+   "cer": 0.03409090909090909,
+   "word_errors": 2,
+   "reference_words": 21,
+   "wer": 0.09523809523809523,
+   "first_caption_seconds": 1.509722,
+   "caption_update_count": 8,
+   "caption_update_times_seconds": [
+    1.509722,
+    2.58328,
+    3.706326,
+    4.988087,
+    6.126836,
+    7.255284,
+    8.334344,
+    9.215333
+   ],
+   "caption_update_intervals_seconds": [
+    1.073558,
+    1.123046,
+    1.281761,
+    1.138749,
+    1.128448,
+    1.07906,
+    0.880989
+   ],
+   "caption_update_interval_median_seconds": 1.123046,
+   "caption_update_interval_p90_seconds": 1.1959538,
+   "ended_seconds": 9.215822,
+   "missing_final_caption": false,
+   "sha256": "fd99727983733f9771077fe1a030fcc44ea7e16be1e9396cff525db2886a8f0f",
+   "source_id": "fleurs-en-test-row-1"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-2-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+   "audio_seconds": 11.46,
+   "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendorous recorded by Lord Byron.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.125606,
+   "first_partial_seconds": 1.542079,
+   "final_lag_seconds": 0.680712,
+   "end_to_end_seconds": 12.204611,
+   "audio_send_seconds": 11.460397,
+   "total_seconds": 13.330263,
+   "partial_count": 10,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.125606,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and with",
+     "language": "English",
+     "elapsed_seconds": 2.667731,
+     "audio_elapsed_seconds": 1.542079
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the",
+     "language": "English",
+     "elapsed_seconds": 3.800659,
+     "audio_elapsed_seconds": 2.675008
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating",
+     "language": "English",
+     "elapsed_seconds": 4.935078,
+     "audio_elapsed_seconds": 3.809427
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra,",
+     "language": "English",
+     "elapsed_seconds": 6.083389,
+     "audio_elapsed_seconds": 4.957738
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made",
+     "language": "English",
+     "elapsed_seconds": 7.177088,
+     "audio_elapsed_seconds": 6.051436
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to",
+     "language": "English",
+     "elapsed_seconds": 8.267401,
+     "audio_elapsed_seconds": 7.14175
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing",
+     "language": "English",
+     "elapsed_seconds": 9.543558,
+     "audio_elapsed_seconds": 8.417907
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendor.",
+     "language": "English",
+     "elapsed_seconds": 10.703559,
+     "audio_elapsed_seconds": 9.577908
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendor is recorded by",
+     "language": "English",
+     "elapsed_seconds": 11.795484,
+     "audio_elapsed_seconds": 10.669833
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendorous recorded by Lord Byron.",
+     "language": "English",
+     "elapsed_seconds": 12.907984,
+     "audio_elapsed_seconds": 11.782333
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendorous recorded by Lord Byron.",
+     "language": "English",
+     "elapsed_seconds": 13.266363,
+     "audio_elapsed_seconds": 12.140712
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 13.266435,
+     "audio_elapsed_seconds": 12.140783
+    }
+   ],
+   "errors": 3,
+   "reference_chars": 154,
+   "cer": 0.01948051948051948,
+   "word_errors": 1,
+   "reference_words": 33,
+   "wer": 0.030303030303030304,
+   "first_caption_seconds": 1.542079,
+   "caption_update_count": 10,
+   "caption_update_times_seconds": [
+    1.542079,
+    2.675008,
+    3.809427,
+    4.957738,
+    6.051436,
+    7.14175,
+    8.417907,
+    9.577908,
+    10.669833,
+    11.782333
+   ],
+   "caption_update_intervals_seconds": [
+    1.132929,
+    1.134419,
+    1.148311,
+    1.093698,
+    1.090314,
+    1.276157,
+    1.160001,
+    1.091925,
+    1.1125
+   ],
+   "caption_update_interval_median_seconds": 1.132929,
+   "caption_update_interval_p90_seconds": 1.1832322,
+   "ended_seconds": 12.140783,
+   "missing_final_caption": false,
+   "sha256": "b4aea90be63667ffe68bd0c67fcc11b6a5bc334a4566df8153c074b37e2760d6",
+   "source_id": "fleurs-en-test-row-2"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-3-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+   "audio_seconds": 5.76,
+   "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.079861,
+   "first_partial_seconds": 1.505381,
+   "final_lag_seconds": 0.588134,
+   "end_to_end_seconds": 6.409327,
+   "audio_send_seconds": 5.761203,
+   "total_seconds": 7.489229,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.079861,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice.",
+     "language": "English",
+     "elapsed_seconds": 2.585284,
+     "audio_elapsed_seconds": 1.505381
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on",
+     "language": "English",
+     "elapsed_seconds": 3.709977,
+     "audio_elapsed_seconds": 2.630075
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic,",
+     "language": "English",
+     "elapsed_seconds": 4.904829,
+     "audio_elapsed_seconds": 3.824927
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the cabbage",
+     "language": "English",
+     "elapsed_seconds": 5.985688,
+     "audio_elapsed_seconds": 4.905786
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+     "language": "English",
+     "elapsed_seconds": 7.221017,
+     "audio_elapsed_seconds": 6.141114
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+     "language": "English",
+     "elapsed_seconds": 7.428036,
+     "audio_elapsed_seconds": 6.348134
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 7.428077,
+     "audio_elapsed_seconds": 6.348174
+    }
+   ],
+   "errors": 2,
+   "reference_chars": 75,
+   "cer": 0.02666666666666667,
+   "word_errors": 1,
+   "reference_words": 15,
+   "wer": 0.06666666666666667,
+   "first_caption_seconds": 1.505381,
+   "caption_update_count": 5,
+   "caption_update_times_seconds": [
+    1.505381,
+    2.630075,
+    3.824927,
+    4.905786,
+    6.141114
+   ],
+   "caption_update_intervals_seconds": [
+    1.124694,
+    1.194852,
+    1.080859,
+    1.235328
+   ],
+   "caption_update_interval_median_seconds": 1.159773,
+   "caption_update_interval_p90_seconds": 1.2231852,
+   "ended_seconds": 6.348174,
+   "missing_final_caption": false,
+   "sha256": "1a2230cb99ec7ed59df1ad0cf43020b093c6536f9b4ca02636b8daa9c4577229",
+   "source_id": "fleurs-en-test-row-3"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-4-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+   "audio_seconds": 4.32,
+   "text": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.09597,
+   "first_partial_seconds": 1.508463,
+   "final_lag_seconds": 0.51326,
+   "end_to_end_seconds": 4.893886,
+   "audio_send_seconds": 4.320854,
+   "total_seconds": 5.989904,
+   "partial_count": 3,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.09597,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think",
+     "language": "English",
+     "elapsed_seconds": 2.604481,
+     "audio_elapsed_seconds": 1.508463
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs",
+     "language": "English",
+     "elapsed_seconds": 3.788177,
+     "audio_elapsed_seconds": 2.692159
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs because they have feathers and can",
+     "language": "English",
+     "elapsed_seconds": 4.869685,
+     "audio_elapsed_seconds": 3.773667
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "language": "English",
+     "elapsed_seconds": 5.929279,
+     "audio_elapsed_seconds": 4.83326
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 5.929334,
+     "audio_elapsed_seconds": 4.833316
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 71,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 15,
+   "wer": 0.0,
+   "first_caption_seconds": 1.508463,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.508463,
+    2.692159,
+    3.773667,
+    4.83326
+   ],
+   "caption_update_intervals_seconds": [
+    1.183696,
+    1.081508,
+    1.059593
+   ],
+   "caption_update_interval_median_seconds": 1.081508,
+   "caption_update_interval_p90_seconds": 1.1632584000000001,
+   "ended_seconds": 4.833316,
+   "missing_final_caption": false,
+   "sha256": "5fda1c914915f9fcd856b11739eb88570deb747c0a492c841255f13383d00e82",
+   "source_id": "fleurs-en-test-row-4"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-5-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+   "audio_seconds": 11.42,
+   "text": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.013581,
+   "first_partial_seconds": 1.543677,
+   "final_lag_seconds": 0.530172,
+   "end_to_end_seconds": 12.008367,
+   "audio_send_seconds": 11.421289,
+   "total_seconds": 13.021999,
+   "partial_count": 9,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.013581,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The",
+     "language": "English",
+     "elapsed_seconds": 2.557309,
+     "audio_elapsed_seconds": 1.543677
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocols",
+     "language": "English",
+     "elapsed_seconds": 3.624026,
+     "audio_elapsed_seconds": 2.610394
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection",
+     "language": "English",
+     "elapsed_seconds": 4.724737,
+     "audio_elapsed_seconds": 3.711105
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control,",
+     "language": "English",
+     "elapsed_seconds": 5.994181,
+     "audio_elapsed_seconds": 4.980549
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control, including separations",
+     "language": "English",
+     "elapsed_seconds": 7.115463,
+     "audio_elapsed_seconds": 6.101831
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control including separating the patient from other",
+     "language": "English",
+     "elapsed_seconds": 8.220767,
+     "audio_elapsed_seconds": 7.207135
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control, including separating the patient from others to prevent",
+     "language": "English",
+     "elapsed_seconds": 9.305593,
+     "audio_elapsed_seconds": 8.291961
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infections",
+     "language": "English",
+     "elapsed_seconds": 10.54164,
+     "audio_elapsed_seconds": 9.528008
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "language": "English",
+     "elapsed_seconds": 11.605459,
+     "audio_elapsed_seconds": 10.591828
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others.",
+     "language": "English",
+     "elapsed_seconds": 12.963804,
+     "audio_elapsed_seconds": 11.950172
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 12.963845,
+     "audio_elapsed_seconds": 11.950213
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 122,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 20,
+   "wer": 0.0,
+   "first_caption_seconds": 1.543677,
+   "caption_update_count": 9,
+   "caption_update_times_seconds": [
+    1.543677,
+    2.610394,
+    3.711105,
+    4.980549,
+    6.101831,
+    7.207135,
+    8.291961,
+    9.528008,
+    10.591828
+   ],
+   "caption_update_intervals_seconds": [
+    1.066717,
+    1.100711,
+    1.269444,
+    1.121282,
+    1.105304,
+    1.084826,
+    1.236047,
+    1.06382
+   ],
+   "caption_update_interval_median_seconds": 1.1030075,
+   "caption_update_interval_p90_seconds": 1.2460661,
+   "ended_seconds": 11.950213,
+   "missing_final_caption": false,
+   "sha256": "c15df2cdf2811dde17f6086317a9aeb0f2cb4a9967204c6beac2cd87fadfb93b",
+   "source_id": "fleurs-en-test-row-5"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-6-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "The Northern Marianas emergency management office said that there were no damages reported in the nation.",
+   "audio_seconds": 10.8,
+   "text": "The Northern Marianas Emergency Management Office said that there were no damages reported in the nation.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.008949,
+   "first_partial_seconds": 1.530907,
+   "final_lag_seconds": 0.418329,
+   "end_to_end_seconds": 11.277827,
+   "audio_send_seconds": 10.80097,
+   "total_seconds": 12.28684,
+   "partial_count": 7,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.008949,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The",
+     "language": "English",
+     "elapsed_seconds": 2.53992,
+     "audio_elapsed_seconds": 1.530907
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Mariana",
+     "language": "English",
+     "elapsed_seconds": 3.685787,
+     "audio_elapsed_seconds": 2.676773
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management",
+     "language": "English",
+     "elapsed_seconds": 4.739793,
+     "audio_elapsed_seconds": 3.730779
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management Office",
+     "language": "English",
+     "elapsed_seconds": 5.838165,
+     "audio_elapsed_seconds": 4.829152
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management Office said that there were no",
+     "language": "English",
+     "elapsed_seconds": 7.12684,
+     "audio_elapsed_seconds": 6.117826
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management Office said that there were no damages reported",
+     "language": "English",
+     "elapsed_seconds": 8.191949,
+     "audio_elapsed_seconds": 7.182935
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management Office said that there were no damages reported in the nation.",
+     "language": "English",
+     "elapsed_seconds": 9.257675,
+     "audio_elapsed_seconds": 8.248662
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The Northern Marianas Emergency Management Office said that there were no damages reported in the nation.",
+     "language": "English",
+     "elapsed_seconds": 12.227343,
+     "audio_elapsed_seconds": 11.218329
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 12.227396,
+     "audio_elapsed_seconds": 11.218383
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 89,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 16,
+   "wer": 0.0,
+   "first_caption_seconds": 1.530907,
+   "caption_update_count": 7,
+   "caption_update_times_seconds": [
+    1.530907,
+    2.676773,
+    3.730779,
+    4.829152,
+    6.117826,
+    7.182935,
+    8.248662
+   ],
+   "caption_update_intervals_seconds": [
+    1.145866,
+    1.054006,
+    1.098373,
+    1.288674,
+    1.065109,
+    1.065727
+   ],
+   "caption_update_interval_median_seconds": 1.0820500000000002,
+   "caption_update_interval_p90_seconds": 1.21727,
+   "ended_seconds": 11.218383,
+   "missing_final_caption": false,
+   "sha256": "b804e68fee5b002c5a6942a4dbefe4dba14b3f816e07404c80ee508527ecf956",
+   "source_id": "fleurs-en-test-row-6"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-7-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.",
+   "audio_seconds": 6.96,
+   "text": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.097464,
+   "first_partial_seconds": 2.603294,
+   "final_lag_seconds": 0.535878,
+   "end_to_end_seconds": 7.555752,
+   "audio_send_seconds": 6.960944,
+   "total_seconds": 8.653264,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.097464,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th Century Research",
+     "language": "English",
+     "elapsed_seconds": 3.700806,
+     "audio_elapsed_seconds": 2.603294
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th century research has shown that there are two",
+     "language": "English",
+     "elapsed_seconds": 4.872404,
+     "audio_elapsed_seconds": 3.774892
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th century research has shown that there are two pools of genetic variation",
+     "language": "English",
+     "elapsed_seconds": 6.031649,
+     "audio_elapsed_seconds": 4.934137
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th century research has shown that there are two pools of genetic variation hidden in",
+     "language": "English",
+     "elapsed_seconds": 7.114593,
+     "audio_elapsed_seconds": 6.017081
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+     "language": "English",
+     "elapsed_seconds": 8.242242,
+     "audio_elapsed_seconds": 7.14473
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "20th century research has shown that there are two pools of genetic variation hidden and expressed.",
+     "language": "English",
+     "elapsed_seconds": 8.59339,
+     "audio_elapsed_seconds": 7.495878
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 8.593433,
+     "audio_elapsed_seconds": 7.495921
+    }
+   ],
+   "errors": 7,
+   "reference_chars": 88,
+   "cer": 0.07954545454545454,
+   "word_errors": 1,
+   "reference_words": 16,
+   "wer": 0.0625,
+   "first_caption_seconds": 2.603294,
+   "caption_update_count": 5,
+   "caption_update_times_seconds": [
+    2.603294,
+    3.774892,
+    4.934137,
+    6.017081,
+    7.14473
+   ],
+   "caption_update_intervals_seconds": [
+    1.171598,
+    1.159245,
+    1.082944,
+    1.127649
+   ],
+   "caption_update_interval_median_seconds": 1.143447,
+   "caption_update_interval_p90_seconds": 1.1678921,
+   "ended_seconds": 7.495921,
+   "missing_final_caption": false,
+   "sha256": "eecacd023023857f4a8fb8b86a5815a06c972ac49584d34fec14d71640a9c684",
+   "source_id": "fleurs-en-test-row-7"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-8-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "The aspect ratio of this format (dividing by twelve to obtain the simplest whole-number ratio) is therefore said to be 3:2.",
+   "audio_seconds": 11.04,
+   "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio, is therefore said to be 3 to 2.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.055735,
+   "first_partial_seconds": 1.470276,
+   "final_lag_seconds": 0.478232,
+   "end_to_end_seconds": 11.578456,
+   "audio_send_seconds": 11.041091,
+   "total_seconds": 12.634236,
+   "partial_count": 9,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.055735,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yeah.",
+     "language": "English",
+     "elapsed_seconds": 2.526056,
+     "audio_elapsed_seconds": 1.470276
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this",
+     "language": "English",
+     "elapsed_seconds": 3.636799,
+     "audio_elapsed_seconds": 2.581019
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, the Vibe",
+     "language": "English",
+     "elapsed_seconds": 4.905057,
+     "audio_elapsed_seconds": 3.849277
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12,",
+     "language": "English",
+     "elapsed_seconds": 6.010187,
+     "audio_elapsed_seconds": 4.954407
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the",
+     "language": "English",
+     "elapsed_seconds": 7.038237,
+     "audio_elapsed_seconds": 5.982457
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio,",
+     "language": "English",
+     "elapsed_seconds": 8.264255,
+     "audio_elapsed_seconds": 7.208475
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio, is the",
+     "language": "English",
+     "elapsed_seconds": 9.460401,
+     "audio_elapsed_seconds": 8.404621
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio, is therefore said to be",
+     "language": "English",
+     "elapsed_seconds": 10.490181,
+     "audio_elapsed_seconds": 9.434401
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio, is therefore said to be 3 to 2.",
+     "language": "English",
+     "elapsed_seconds": 11.700035,
+     "audio_elapsed_seconds": 10.644255
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The aspect ratio of this format, dividing by 12 to obtain the simplest whole number ratio, is therefore said to be 3 to 2.",
+     "language": "English",
+     "elapsed_seconds": 12.574012,
+     "audio_elapsed_seconds": 11.518232
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 12.574052,
+     "audio_elapsed_seconds": 11.518272
+    }
+   ],
+   "errors": 8,
+   "reference_chars": 98,
+   "cer": 0.08163265306122448,
+   "word_errors": 2,
+   "reference_words": 23,
+   "wer": 0.08695652173913043,
+   "first_caption_seconds": 1.470276,
+   "caption_update_count": 9,
+   "caption_update_times_seconds": [
+    1.470276,
+    2.581019,
+    3.849277,
+    4.954407,
+    5.982457,
+    7.208475,
+    8.404621,
+    9.434401,
+    10.644255
+   ],
+   "caption_update_intervals_seconds": [
+    1.110743,
+    1.268258,
+    1.10513,
+    1.02805,
+    1.226018,
+    1.196146,
+    1.02978,
+    1.209854
+   ],
+   "caption_update_interval_median_seconds": 1.1534445,
+   "caption_update_interval_p90_seconds": 1.23869,
+   "ended_seconds": 11.518272,
+   "missing_final_caption": false,
+   "sha256": "409f227a6a0d463314a5b138931d658c69377b1684a134f2459aa698eb0fc8cd",
+   "source_id": "fleurs-en-test-row-8"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-9-read",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to reach than those built in modern times.",
+   "audio_seconds": 9.9,
+   "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses easier to reach than those built in modern times.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 1.051365,
+   "first_partial_seconds": 1.563585,
+   "final_lag_seconds": 0.530883,
+   "end_to_end_seconds": 10.489956,
+   "audio_send_seconds": 9.901035,
+   "total_seconds": 11.54137,
+   "partial_count": 8,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 1.051365,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As I",
+     "language": "English",
+     "elapsed_seconds": 2.614999,
+     "audio_elapsed_seconds": 1.563585
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was",
+     "language": "English",
+     "elapsed_seconds": 3.637612,
+     "audio_elapsed_seconds": 2.586199
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is",
+     "language": "English",
+     "elapsed_seconds": 4.79206,
+     "audio_elapsed_seconds": 3.740646
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually low",
+     "language": "English",
+     "elapsed_seconds": 6.084462,
+     "audio_elapsed_seconds": 5.033049
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at",
+     "language": "English",
+     "elapsed_seconds": 7.186407,
+     "audio_elapsed_seconds": 6.134994
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to",
+     "language": "English",
+     "elapsed_seconds": 8.294139,
+     "audio_elapsed_seconds": 7.242726
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses easier to reach than those built in",
+     "language": "English",
+     "elapsed_seconds": 9.475812,
+     "audio_elapsed_seconds": 8.424399
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses easier to reach than those built in modern times.",
+     "language": "English",
+     "elapsed_seconds": 10.578695,
+     "audio_elapsed_seconds": 9.527281
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses easier to reach than those built in modern times.",
+     "language": "English",
+     "elapsed_seconds": 11.482296,
+     "audio_elapsed_seconds": 10.430883
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 11.482337,
+     "audio_elapsed_seconds": 10.430924
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 141,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 33,
+   "wer": 0.0,
+   "first_caption_seconds": 1.563585,
+   "caption_update_count": 8,
+   "caption_update_times_seconds": [
+    1.563585,
+    2.586199,
+    3.740646,
+    5.033049,
+    6.134994,
+    7.242726,
+    8.424399,
+    9.527281
+   ],
+   "caption_update_intervals_seconds": [
+    1.022614,
+    1.154447,
+    1.292403,
+    1.101945,
+    1.107732,
+    1.181673,
+    1.102882
+   ],
+   "caption_update_interval_median_seconds": 1.107732,
+   "caption_update_interval_p90_seconds": 1.225965,
+   "ended_seconds": 10.430924,
+   "missing_final_caption": false,
+   "sha256": "3f988cc9edf80f64bcb387e5d6353604fd7ef7b3d5016b495fc6f09a18847b2f",
+   "source_id": "fleurs-en-test-row-9"
+  }
+ ],
+ "finished_at": "2026-10-29T00:54:56.228940+00:00"
+}

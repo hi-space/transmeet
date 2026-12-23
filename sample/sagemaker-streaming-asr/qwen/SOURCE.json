@@ -1,0 +1,127 @@
+{
+  "source_repository": "https://github.com/hi-space/transmeet",
+  "source_commit": "70335463872b4c2d65452ca5338af5ed08b21ee2",
+  "packaged_on": "2026-10-29",
+  "model": "qwen",
+  "source_files": [
+    {
+      "source": "backend/scripts/deploy_qwen_streaming.py",
+      "sample": "deploy.py",
+      "source_sha256": "b5cd1f93dab535dccde6da80fc730f70f2364eb6ed22a406cc02e2ac122705d6",
+      "sample_sha256": "d2645c198ce57e34efeed570339716bd455cbd1d41ddb638597cd1138b80ea99"
+    },
+    {
+      "source": "backend/tests/test_qwen_server.py",
+      "sample": "tests/test_server.py",
+      "source_sha256": "2ad9a947161a55c3cca7684d176e9af670669d3c00fb3b4efca5f1cb916bc078",
+      "sample_sha256": "0c410ccb0252cc98b4f17c8fa42163bdad3b83804e98253b91b285d16be0e296"
+    },
+    {
+      "source": "inference/__init__.py",
+      "sample": "inference/__init__.py",
+      "source_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7",
+      "sample_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7"
+    },
+    {
+      "source": "inference/qwen_streaming/Dockerfile",
+      "sample": "inference/qwen_streaming/Dockerfile",
+      "source_sha256": "8b3af02014cc68cc020411459010c9eee79fffd875048aa3f2b5f912a9dc9bd8",
+      "sample_sha256": "8b3af02014cc68cc020411459010c9eee79fffd875048aa3f2b5f912a9dc9bd8"
+    },
+    {
+      "source": "inference/qwen_streaming/Dockerfile.dockerignore",
+      "sample": "inference/qwen_streaming/Dockerfile.dockerignore",
+      "source_sha256": "34b7b6551fce8a938c931d104fab1183d777bdb29ac92bdbdbda6845fc034fa5",
+      "sample_sha256": "eff6b5edb941764663ef14d1607843762c0556f6c5c3c8c31952a70e3353bc00"
+    },
+    {
+      "source": "inference/qwen_streaming/__init__.py",
+      "sample": "inference/qwen_streaming/__init__.py",
+      "source_sha256": "27cd94dde58d7530f72da5da1c2350a2e423a5d1df930c31154502f8529acce1",
+      "sample_sha256": "27cd94dde58d7530f72da5da1c2350a2e423a5d1df930c31154502f8529acce1"
+    },
+    {
+      "source": "inference/qwen_streaming/bootstrap.py",
+      "sample": "inference/qwen_streaming/bootstrap.py",
+      "source_sha256": "fa83bc7c6017a6adee6ea07e9c9ab471a4f7ada6d93e34ebc7cd357dc0a025a0",
+      "sample_sha256": "fa83bc7c6017a6adee6ea07e9c9ab471a4f7ada6d93e34ebc7cd357dc0a025a0"
+    },
+    {
+      "source": "inference/qwen_streaming/endpoint_policy.py",
+      "sample": "inference/qwen_streaming/endpoint_policy.py",
+      "source_sha256": "347d5c6db24dd3c15f1db132f3b6449cf27b7e6c0e91b7e929e2cbaf3252d4b5",
+      "sample_sha256": "347d5c6db24dd3c15f1db132f3b6449cf27b7e6c0e91b7e929e2cbaf3252d4b5"
+    },
+    {
+      "source": "inference/qwen_streaming/engine.py",
+      "sample": "inference/qwen_streaming/engine.py",
+      "source_sha256": "bb59319da7ca261c9256572069bbccb4767b3b4d8617d7c44e48f6b9853c9531",
+      "sample_sha256": "bb59319da7ca261c9256572069bbccb4767b3b4d8617d7c44e48f6b9853c9531"
+    },
+    {
+      "source": "inference/qwen_streaming/model_runtime.py",
+      "sample": "inference/qwen_streaming/model_runtime.py",
+      "source_sha256": "c303c52deaf09c7237da733577edce08e3749e02be1e6ff6db25febaec4f6807",
+      "sample_sha256": "c303c52deaf09c7237da733577edce08e3749e02be1e6ff6db25febaec4f6807"
+    },
+    {
+      "source": "inference/qwen_streaming/requirements.txt",
+      "sample": "inference/qwen_streaming/requirements.txt",
+      "source_sha256": "5a11baa75110bd63986b77b96ca66923fd501d0e6bb8c5259503d05a87a59aae",
+      "sample_sha256": "5a11baa75110bd63986b77b96ca66923fd501d0e6bb8c5259503d05a87a59aae"
+    },
+    {
+      "source": "inference/qwen_streaming/server.py",
+      "sample": "inference/qwen_streaming/server.py",
+      "source_sha256": "06aca0adfdd3423771edf7dc1c26fb5773ac99997640c3cf2afedd59dd1f57d8",
+      "sample_sha256": "06aca0adfdd3423771edf7dc1c26fb5773ac99997640c3cf2afedd59dd1f57d8"
+    }
+  ],
+  "adaptations": [
+    "Deployment entry point renamed to deploy.py.",
+    "Resource names use sample-*; Application tag is StreamingASRSample.",
+    "Each Docker build context includes only this model's inference package.",
+    "Whisper production-endpoint exception removed; Nemotron names restricted to sample endpoints.",
+    "Model inference Python code, model artifacts, GPU AMIs, and runtime dependencies preserved.",
+    "Copied server tests use local package imports; only streaming protocol tests are included.",
+    "Optional --on-demand prepares model/configuration without creating an endpoint and records mode/region.",
+    "An exclusive on-demand session creates the endpoint, waits for readiness, and verifies session ownership before deleting it.",
+    "README examples validate WAV before provisioning and resolve streaming credentials after endpoint readiness.",
+    "Native inference-component scale-to-zero compatibility is documented as unverified and is not implemented by this mode."
+  ],
+  "not_included": [
+    "model weights",
+    "container images",
+    "credentials",
+    "recordings",
+    "live deployment records"
+  ],
+  "updated_on": "2026-10-29",
+  "delivery_format": "folder",
+  "generated_files": [
+    {
+      "sample": "endpoint_lifecycle.py",
+      "sample_sha256": "db76f8e7cfffd88891776746dd30ca54f8ea7c6c2124d9d671ce2ce1a051ccb7"
+    },
+    {
+      "sample": "tests/test_on_demand.py",
+      "sample_sha256": "5285c2f62da16672d656ad0a1e73ae9a18c72165959b489edd641a26bad3c428"
+    },
+    {
+      "sample": "tests/test_readme_stream.py",
+      "sample_sha256": "c3985c39d3965e5eefff73dd274c4f4ba01f999aee12eb8a5bca83c43a5fb8df"
+    },
+    {
+      "sample": "settings.example.env",
+      "sample_sha256": "50bf94b8ccad7751a2269c1606b555414848c7184c502c19353109f0373e9b79"
+    },
+    {
+      "sample": "README.md",
+      "sample_sha256": "3bc209343f208bcadbba965e1cc77974fdd55c873f28b3d7bf5558f777ccd9a9"
+    },
+    {
+      "sample": "VERIFICATION.md",
+      "sample_sha256": "33987222ddd60b91d329884fad44d303c68c7e0cc70c570d7fb2d176bb8364ba"
+    }
+  ]
+}

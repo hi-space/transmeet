@@ -1,0 +1,14 @@
+{
+  "case": "long-en",
+  "description": "FLEURS 10개를 0.6초 간격으로 이어 붙인 단일 연속 스트림",
+  "samples": [
+    {
+      "id": "fleurs-en-long",
+      "language": "en",
+      "reference": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year. All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence. To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron. The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is. Many people don't think about them as dinosaurs because they have feathers and can fly. The hospital has followed protocol for infection control, including separating the patient from others to prevent possible infection of others. The Northern Marianas emergency management office said that there were no damages reported in the nation. Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed. The aspect ratio of this format (dividing by twelve to obtain the simplest whole-number ratio) is therefore said to be 3:2. As light pollution in their heyday was not the kind of problem it is today, they are usually located in cities or at campuses, easier to reach than those built in modern times.",
+      "audio": "long-en/fleurs-en-long.wav",
+      "audio_seconds": 96.98,
+      "sha256": "7a4ab292826dffbcb33adb2d5a49f316ea40112b0abfbc1b247d2dbf43fc29ab"
+    }
+  ]
+}

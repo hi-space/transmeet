@@ -1,0 +1,84 @@
+transcribe-seoul read-ko fleurs-ko-test-row-0-read: 0.05660377358490566 | 다리미 수직 간격은 15m이며, 공사는 2011년8월에 마무리되었으며 해당 다리의 통행 금지는 2017년3월
+transcribe-seoul read-ko fleurs-ko-test-row-1-read: 0.07317073170731707 | 제 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만, 6-6이 된 후 다시 타이브레이크가 필요했다.
+transcribe-seoul read-ko fleurs-ko-test-row-2-read: 0.0 | 염소 사육은 대략 일만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+transcribe-seoul read-ko fleurs-ko-test-row-3-read: 0.04 | 겨울의 북발트를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것
+transcribe-seoul read-ko fleurs-ko-test-row-4-read: 0.019230769230769232 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명이 비치는 모습 때문에 반짝이는 막대 그래
+transcribe-seoul read-ko fleurs-ko-test-row-5-read: 0.05 | 합금은 기본적으로 금속 2개 이상의 혼합물이다. 주기율표 상의 원소가 많이 있다는 것을 잊지 마라.
+transcribe-seoul read-ko fleurs-ko-test-row-6-read: 0.0 | 1940년8월15일. 연합군은 프랑스 남부를 침략했고 이 침략은 드래군 작전이라 불렸다.
+transcribe-seoul read-ko fleurs-ko-test-row-7-read: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.
+transcribe-seoul read-ko fleurs-ko-test-row-8-read: 0.013157894736842105 | 지하철의 정규 안내방송은 카탈로니아어로만 제공되나, 계획이 없던 운행 중단 시에는 자동 시스템을 통해 스페인
+transcribe-seoul read-ko fleurs-ko-test-row-9-read: 0.0 | 교전이 발발한 직후 영국은 독일에 대한 해상 봉쇄를 시작한다.
+transcribe-seoul read-en fleurs-en-test-row-0-read: 0.012345679012345678 | However, Due to the slow communication channels, styles in t
+transcribe-seoul read-en fleurs-en-test-row-1-read: 0.022727272727272728 | All nouns alongside the word say for you always begin with a
+transcribe-seoul read-en fleurs-en-test-row-2-read: 0.012987012987012988 | To the north and within easy reach, is the romantic and fasc
+transcribe-seoul read-en fleurs-en-test-row-3-read: 0.02666666666666667 | The cabbage juice changes color depending on how acidic basi
+transcribe-seoul read-en fleurs-en-test-row-4-read: 0.0 | Many people don't think about them as dinosaurs because they
+transcribe-seoul read-en fleurs-en-test-row-5-read: 0.0 | The hospital has followed protocol for infection control, in
+transcribe-seoul read-en fleurs-en-test-row-6-read: 0.0 | The Northern Mariana's Emergency Management Office said that
+transcribe-seoul read-en fleurs-en-test-row-7-read: 0.07954545454545454 | 20th century research has shown that there are two pools of 
+transcribe-seoul read-en fleurs-en-test-row-8-read: 0.08163265306122448 | The aspect ratio of this format dividing by 12 to obtain the
+transcribe-seoul read-en fleurs-en-test-row-9-read: 0.0 | As light pollution in their heyday was not the kind of probl
+transcribe-seoul noise-ko fleurs-ko-test-row-0-snr10: 0.05660377358490566 | 다리미 수직 간격은 15m이며, 공사는 2011년8월에 마무리되었으며 해당 다리의 통행금지는 2017년3월까
+transcribe-seoul noise-ko fleurs-ko-test-row-1-snr10: 0.04878048780487805 | 델 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만, 6-6이 된 후 다시 타이브레이크가 필요했다.
+transcribe-seoul noise-ko fleurs-ko-test-row-2-snr10: 0.12121212121212122 | 염소 사육은 대략 1,000년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+transcribe-seoul noise-ko fleurs-ko-test-row-3-snr10: 0.02 | 겨울에 북발트를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것
+transcribe-seoul noise-ko fleurs-ko-test-row-4-snr10: 0.038461538461538464 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명이 비치는 모습 때문에 반짝이는 막대 그래
+transcribe-seoul noise-ko fleurs-ko-test-row-5-snr10: 0.075 | 합금은 기본적으로 금속 2개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라. 네.
+transcribe-seoul noise-ko fleurs-ko-test-row-6-snr10: 0.0 | 1940년8월15일, 연합군은 프랑스 남부를 침략했고, 이 침략은 드래군 작전이라 불렸다.
+transcribe-seoul noise-ko fleurs-ko-test-row-7-snr10: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.
+transcribe-seoul noise-ko fleurs-ko-test-row-8-snr10: 0.02631578947368421 | 지하철의 정규 안내 방송은 카탈로니아어로만 제공되나, 계획이 없던 은행 중단 시에는 자동 시스템을 통해 스페
+transcribe-seoul noise-ko fleurs-ko-test-row-9-snr10: 0.0 | 교전이 발발한 직후 영국은 독일에 대한 해상 봉쇄를 시작한다.
+transcribe-seoul noise-en fleurs-en-test-row-0-snr10: 0.012345679012345678 | However, Due to the slow communication channels. Styles in t
+transcribe-seoul noise-en fleurs-en-test-row-1-snr10: 0.022727272727272728 | All nouns alongside the word say for you always begin with a
+transcribe-seoul noise-en fleurs-en-test-row-2-snr10: 0.01948051948051948 | To the north and within easy reach is the romantic and fasci
+transcribe-seoul noise-en fleurs-en-test-row-3-snr10: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+transcribe-seoul noise-en fleurs-en-test-row-4-snr10: 0.0 | Many people don't think about them as dinosaurs because they
+transcribe-seoul noise-en fleurs-en-test-row-5-snr10: 0.0 | The hospital has followed protocol for infection control, in
+transcribe-seoul noise-en fleurs-en-test-row-6-snr10: 0.0 | The Northern Mariana's Emergency Management Office said that
+transcribe-seoul noise-en fleurs-en-test-row-7-snr10: 0.07954545454545454 | 20th century research has shown that there are two pools of 
+transcribe-seoul noise-en fleurs-en-test-row-8-snr10: 0.1836734693877551 | The aspect ratio of this format dividing by 12 to obtain the
+transcribe-seoul noise-en fleurs-en-test-row-9-snr10: 0.0 | As light pollution in their heyday was not the kind of probl
+transcribe-seoul long-ko fleurs-ko-long: 0.024608501118568233 | 다리미 수직 간격은 15m이며, 공사는 2011년8월에 마무리되었으며 해당 다리의 통행 금지는 2017년3월
+transcribe-seoul long-en fleurs-en-long: 0.025819265143992055 | However, Due to the slow communication channels, styles in t
+transcribe-seoul fast-ko fleurs-ko-test-row-0-x125: 0.05660377358490566 | 다리미 수직 간격은 15m이며, 공사는 2011년8월에 마무리 되었으며 해당 다리의 통행 금지는 2017년3
+transcribe-seoul fast-ko fleurs-ko-test-row-1-x125: 0.07317073170731707 | 델보트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6:6이 된 후 다시 타이브레이크가 필요했다.
+transcribe-seoul fast-ko fleurs-ko-test-row-2-x125: 0.12121212121212122 | 염소 사육은 대략 1,000년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+transcribe-seoul fast-ko fleurs-ko-test-row-3-x125: 0.06 | 겨울의 북 발제를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+transcribe-seoul fast-ko fleurs-ko-test-row-4-x125: 0.019230769230769232 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명이 비치는 모습 때문에 반짝이는 막대 그래
+transcribe-seoul fast-en fleurs-en-test-row-0-x125: 0.012345679012345678 | However, due to the slow communication channels, styles in t
+transcribe-seoul fast-en fleurs-en-test-row-1-x125: 0.022727272727272728 | All nouns alongside the word safe for you always begin with 
+transcribe-seoul fast-en fleurs-en-test-row-2-x125: 0.01948051948051948 | To the north and within easy reach of the romantic and fasci
+transcribe-seoul fast-en fleurs-en-test-row-3-x125: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+transcribe-seoul fast-en fleurs-en-test-row-4-x125: 0.15492957746478872 | Many people don't think Dinosaurs because they have feathers
+transcribe-seoul phone-ko fleurs-ko-test-row-0-g711: 0.05660377358490566 | 다리미 수직 간격은 15m이며 공사는 2011년8월에 마무리되었으며, 해당 다리의 통행금지는 2017년3월까
+transcribe-seoul phone-ko fleurs-ko-test-row-1-g711: 0.04878048780487805 | 델 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만, 6:6이 된 후 다시 타이브레이크가 필요했다.
+transcribe-seoul phone-ko fleurs-ko-test-row-2-g711: 0.12121212121212122 | 염소사육은 대략 1,000년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+transcribe-seoul phone-ko fleurs-ko-test-row-3-g711: 0.04 | 겨울의 북 발트를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+transcribe-seoul phone-ko fleurs-ko-test-row-4-g711: 0.019230769230769232 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명이 비치는 모습 때문에 반짝이는 막대 그래
+transcribe-seoul phone-en fleurs-en-test-row-0-g711: 0.012345679012345678 | However, Due to the slow communication channels. Styles in t
+transcribe-seoul phone-en fleurs-en-test-row-1-g711: 0.022727272727272728 | All nouns alongside the word say for you always begin with a
+transcribe-seoul phone-en fleurs-en-test-row-2-g711: 0.032467532467532464 | To the north and within easy reach of the romantic and fasci
+transcribe-seoul phone-en fleurs-en-test-row-3-g711: 0.02666666666666667 | The cabbage juice changes color depending on how acidic basi
+transcribe-seoul phone-en fleurs-en-test-row-4-g711: 0.4225352112676056 | Many people don't dinosaurs because they have and
+transcribe-seoul codeswitch-ko codeswitch-00: 0.2127659574468085 | 이번 스프린트에서는 쿠베네텍 클러스터 버전을 올리고, cicd 파이프라인을 정리할 예정입니다.
+transcribe-seoul codeswitch-ko codeswitch-01: 0.4864864864864865 | 램더 함수의 콜드 스타트 때문에 앞의 응답 시간이 2초 넘게 걸렸어요.
+transcribe-seoul codeswitch-ko codeswitch-02: 0.30303030303030304 | 다음 주 화요일까지 피디 초안에 노션에 올려주시면 리뷰하겠습니다.
+transcribe-seoul codeswitch-ko codeswitch-03: 0.36666666666666664 | 다이너목 테이블에 그 씨를 추가해서 쿼리 비용을 줄였습니다.
+transcribe-seoul codeswitch-ko codeswitch-04: 0.39285714285714285 | 이 기능은 비분위 에 테스트 결과를 보고 놀로운 여부를 결정하죠.
+transcribe-seoul codeswitch-ko codeswitch-05: 0.25 | 고객사 미팅에서 슬러는 99.9%로 합의했습니다.
+transcribe-seoul codeswitch-ko codeswitch-06: 0.5 | 배드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.
+transcribe-seoul codeswitch-ko codeswitch-07: 0.34375 | 온콜 담당자는 페이저듀티 알림을 받으면 십오분 안에 확인해야 해요.
+transcribe-seoul short ko-thanks: 0.0 | 감사합니다.
+transcribe-seoul short ko-thanks-quiet: 0.0 | 감사합니다.
+transcribe-seoul short ko-yes: 0.0 | 네.
+transcribe-seoul short ko-yes-quiet: 0.0 | 네.
+transcribe-seoul short en-thanks: 0.0 | Thank you.
+transcribe-seoul short en-thanks-quiet: 0.0 | Thank you.
+transcribe-seoul short en-yes: 0.0 | Yes,
+transcribe-seoul short en-yes-quiet: 0.0 | Yes,
+transcribe-seoul nonspeech-ko digital-silence-ko: None | 
+transcribe-seoul nonspeech-ko room-tone-ko: None | 
+transcribe-seoul nonspeech-ko reversed-babble-ko: None | 어.
+transcribe-seoul nonspeech-en digital-silence-en: None | 
+transcribe-seoul nonspeech-en room-tone-en: None | 
+transcribe-seoul nonspeech-en reversed-babble-en: None | 

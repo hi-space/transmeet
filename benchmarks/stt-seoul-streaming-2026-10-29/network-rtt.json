@@ -1,0 +1,26 @@
+{
+ "client": "EC2 ap-northeast-2",
+ "samples": 15,
+ "hosts": {
+  "runtime.sagemaker.ap-northeast-2.amazonaws.com": {
+   "name": "SageMaker 서울",
+   "tcp_rtt_ms_median": 2.1,
+   "tcp_tls_ms_median": 5.6
+  },
+  "runtime.sagemaker.us-east-1.amazonaws.com": {
+   "name": "SageMaker 미국 동부",
+   "tcp_rtt_ms_median": 177.2,
+   "tcp_tls_ms_median": 531.2
+  },
+  "transcribestreaming.ap-northeast-2.amazonaws.com": {
+   "name": "Transcribe 서울",
+   "tcp_rtt_ms_median": 2.2,
+   "tcp_tls_ms_median": 6.2
+  },
+  "transcribestreaming.us-east-1.amazonaws.com": {
+   "name": "Transcribe 미국 동부",
+   "tcp_rtt_ms_median": 176.9,
+   "tcp_tls_ms_median": 530.9
+  }
+ }
+}

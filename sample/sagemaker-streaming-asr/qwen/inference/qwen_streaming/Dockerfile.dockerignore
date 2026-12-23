@@ -1,0 +1,7 @@
+**
+!inference/
+!inference/__init__.py
+!inference/qwen_streaming/
+!inference/qwen_streaming/**
+**/__pycache__/**
+**/*.pyc

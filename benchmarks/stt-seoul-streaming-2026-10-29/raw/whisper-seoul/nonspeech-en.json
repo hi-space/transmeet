@@ -1,0 +1,222 @@
+{
+ "label": "whisper-seoul",
+ "provider": "whisper",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-whisper-streaming",
+ "model_chunk_ms": 1000,
+ "case": "nonspeech-en",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:14:34.756086+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.319174,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.069043,
+   "audio_send_seconds": 10.001079,
+   "total_seconds": 10.388265,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.319174,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.326424,
+     "audio_elapsed_seconds": 10.007202
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 0,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.007202,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.319953,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.132182,
+   "audio_send_seconds": 10.00104,
+   "total_seconds": 10.452179,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.319953,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "",
+     "language": "English",
+     "elapsed_seconds": 10.39252,
+     "audio_elapsed_seconds": 10.072524
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.392581,
+     "audio_elapsed_seconds": 10.072584
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 0,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.072584,
+   "missing_final_caption": true,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "foreign",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.316473,
+   "first_partial_seconds": 1.25527,
+   "final_lag_seconds": 0.170145,
+   "end_to_end_seconds": 10.228607,
+   "audio_send_seconds": 10.000266,
+   "total_seconds": 10.545124,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.316473,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Nice, guys. Nice.",
+     "language": "English",
+     "elapsed_seconds": 1.571787,
+     "audio_elapsed_seconds": 1.25527
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "I'm sorry.",
+     "language": "English",
+     "elapsed_seconds": 2.689152,
+     "audio_elapsed_seconds": 2.372635
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "...",
+     "language": "English",
+     "elapsed_seconds": 3.806027,
+     "audio_elapsed_seconds": 3.48951
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "foreign",
+     "language": "English",
+     "elapsed_seconds": 8.3137,
+     "audio_elapsed_seconds": 7.997183
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "foreign",
+     "language": "English",
+     "elapsed_seconds": 10.486662,
+     "audio_elapsed_seconds": 10.170145
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.487016,
+     "audio_elapsed_seconds": 10.170499
+    }
+   ],
+   "errors": 7,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 1,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": 1.25527,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.25527,
+    2.372635,
+    3.48951,
+    7.997183
+   ],
+   "caption_update_intervals_seconds": [
+    1.117365,
+    1.116875,
+    4.507673
+   ],
+   "caption_update_interval_median_seconds": 1.117365,
+   "caption_update_interval_p90_seconds": 3.8296113999999997,
+   "ended_seconds": 10.170499,
+   "missing_final_caption": false,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:15:06.141974+00:00"
+}

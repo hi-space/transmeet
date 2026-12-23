@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183d3b">
+  <meta name="description" content="Qwen, Whisper, Nemotron을 Amazon SageMaker에 배포하는 스트리밍 음성 인식 가이드.">
+  <title>Streaming ASR — 배포 가이드</title>
+  <link rel="icon" href="guide-assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="guide-assets/guide.css">
+  <script src="guide-assets/guide.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문 바로가기</a>
+  <div class="nav-scrim" data-close-nav></div>
+  <aside class="sidebar" id="sidebar" aria-label="가이드 메뉴">
+    <button class="icon-button sidebar-close" data-close-nav aria-label="메뉴 닫기">@@CLOSE_ICON@@</button>
+    <a href="#home" class="brand" aria-label="Streaming ASR 처음으로">
+      <span class="brand-mark" aria-hidden="true">@@MARK@@</span>
+      <span>Streaming <strong>ASR</strong><small>DEPLOYMENT FIELD GUIDE</small></span>
+    </a>
+    <button class="search-trigger" data-open-search aria-haspopup="dialog">
+      @@SEARCH_ICON@@<span>가이드 검색</span><kbd>⌘ K</kbd>
+    </button>
+    <nav aria-label="주요 탐색">
+      <span class="nav-label">START HERE</span>
+      <a href="#home" class="nav-link" data-page-link="home"><span class="nav-icon">@@HOME_ICON@@</span>가이드 둘러보기</a>
+      <span class="nav-label models-label">MODEL GUIDES <span>03</span></span>
+      <a href="#qwen" class="nav-link model-nav" data-page-link="qwen"><span class="model-dot qwen"></span>Qwen3-ASR<span class="nav-meta">1.7B</span></a>
+      <a href="#whisper" class="nav-link model-nav" data-page-link="whisper"><span class="model-dot whisper"></span>Whisper<span class="nav-meta">Turbo</span></a>
+      <a href="#nemotron" class="nav-link model-nav" data-page-link="nemotron"><span class="model-dot nemotron"></span>Nemotron<span class="nav-meta">0.6B</span></a>
+      <span class="nav-label">OPERATIONS</span>
+      <a href="#on-demand" class="nav-link" data-page-link="on-demand"><span class="nav-icon">@@POWER_ICON@@</span>필요할 때만 기동</a>
+      <a href="#verification" class="nav-link" data-page-link="verification"><span class="nav-icon">@@CHECK_ICON@@</span>검증 기록</a>
+    </nav>
+    <div class="sidebar-note">
+      <span class="status-dot" aria-hidden="true"></span><strong>한 폴더로, 어디서나.</strong>
+      <p>오프라인으로 읽고<br>준비되면 직접 배포하세요.</p>
+      <a href="README.md">원본 README @@ARROW_ICON@@</a>
+    </div>
+    <div class="sidebar-bottom"><span>PYTHON · DOCKER · AWS</span><span>2026.10</span></div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <button class="icon-button menu-button" id="menu-toggle" aria-label="메뉴 열기" aria-expanded="false" aria-controls="sidebar">@@MENU_ICON@@</button>
+      <div class="breadcrumb"><span>배포 가이드</span><span class="crumb-divider">/</span><strong id="current-label">둘러보기</strong></div>
+      <div class="topbar-actions">
+        <span class="edition"><span></span>LOCAL EDITION</span>
+        <a class="text-button source-link" id="source-link" href="README.md">원본 보기 @@EXTERNAL_ICON@@</a>
+        <button class="icon-button" id="print-button" aria-label="현재 가이드 인쇄">@@PRINT_ICON@@</button>
+      </div>
+      <div class="reading-track"><span id="reading-progress"></span></div>
+    </header>
+    <div class="page-layout" id="page-layout">
+      <main id="main" tabindex="-1">
+        <section class="guide-page home-page" id="page-home" data-page="home" aria-label="가이드 둘러보기">
+          <div class="home-hero">
+            <div class="hero-copy">
+              <div class="eyebrow"><span></span>FROM AUDIO TO INFERENCE</div>
+              <h1>음성 인식을<br><em>스트리밍으로.</em></h1>
+              <p class="hero-description">세 가지 음성 모델을 SageMaker에 배포하고,<br class="desktop-break"> 첫 오디오를 보내는 과정까지 한곳에서 따라가세요.</p>
+              <div class="hero-actions">
+                <a class="button primary" href="#qwen">첫 모델 배포하기 @@ARROW_ICON@@</a>
+                <a class="hero-secondary" href="#on-demand">운영 방식 살펴보기 @@DIAGONAL_ICON@@</a>
+              </div>
+              <div class="hero-caption"><span>01 / BUILD</span><span>02 / DEPLOY</span><span>03 / STREAM</span></div>
+            </div>
+            <div class="signal-panel" aria-label="오디오가 부분 자막과 확정 자막으로 바뀌는 흐름">
+              <div class="signal-top"><span class="live-dot"></span>STREAMING SESSION <span class="signal-protocol">HTTP/2</span></div>
+              <div class="wave-label"><span>INPUT AUDIO</span><span>16 kHz · PCM16</span></div>
+              <div class="waveform" aria-hidden="true">@@WAVEFORM@@</div>
+              <div class="signal-flow"><span></span>@@DOWN_ICON@@<span></span></div>
+              <div class="transcript partial"><span>PARTIAL</span><p>회의를 시작…<i></i></p></div>
+              <div class="transcript final"><span>FINAL</span><p>회의를 시작합니다.</p><span class="transcript-check">@@CHECK_ICON@@</span></div>
+              <div class="signal-footer"><span class="status-dot"></span>오디오를 보내면서, 결과를 받습니다.</div>
+            </div>
+          </div>
+          <div class="guide-facts">
+            <div><strong>03</strong><span>독립적인 모델 가이드</span></div>
+            <div><strong>02</strong><span>Warm · On-demand</span></div>
+            <div><strong>173</strong><span>로컬 테스트 통과</span></div>
+            <a href="#verification">검증 범위 확인 @@ARROW_ICON@@</a>
+          </div>
+          <section class="model-directory" aria-labelledby="model-directory-title">
+            <div class="section-heading"><div><span class="eyebrow">CHOOSE YOUR MODEL</span><h2 id="model-directory-title">어떤 모델로 시작할까요?</h2></div><p>각 가이드는 처음부터 끝까지 독립적으로 진행합니다.</p></div>
+            <div class="model-grid">
+              <a class="model-card qwen-card" href="#qwen"><div class="model-card-top"><span class="model-number">01</span><span class="model-type">QWEN</span>@@DIAGONAL_ICON@@</div><h3>Qwen3-ASR<span>1.7B</span></h3><p>공식 vLLM 스트리밍 API로<br>발화의 가설을 계속 갱신합니다.</p><div class="model-location"><span>서울</span><code>ap-northeast-2</code></div><div class="model-card-footer">배포 가이드 열기 @@ARROW_ICON@@</div></a>
+              <a class="model-card whisper-card" href="#whisper"><div class="model-card-top"><span class="model-number">02</span><span class="model-type">OPENAI</span>@@DIAGONAL_ICON@@</div><h3>Whisper<span>large-v3-turbo</span></h3><p>누적 오디오를 재인식해<br>부분 자막과 확정 결과를 만듭니다.</p><div class="model-location"><span>버지니아 북부</span><code>us-east-1</code></div><div class="model-card-footer">배포 가이드 열기 @@ARROW_ICON@@</div></a>
+              <a class="model-card nemotron-card" href="#nemotron"><div class="model-card-top"><span class="model-number">03</span><span class="model-type">NVIDIA</span>@@DIAGONAL_ICON@@</div><h3>Nemotron<span>3.5 ASR · 0.6B</span></h3><p>음성 특징과 디코더 캐시를<br>다음 오디오 조각에 이어 씁니다.</p><div class="model-location"><span>서울</span><code>ap-northeast-2</code></div><div class="model-card-footer">배포 가이드 열기 @@ARROW_ICON@@</div></a>
+            </div>
+          </section>
+          <section class="mode-section" aria-labelledby="mode-title">
+            <div class="mode-heading"><span class="eyebrow">RUN IT YOUR WAY</span><h2 id="mode-title">항상 준비하거나,<br>필요할 때만 켜거나.</h2><p>호출 빈도와 기동 대기 시간을 고려해<br>운영 방식을 선택하세요.</p><a href="#on-demand" class="inline-link">차이와 주의사항 자세히 보기 @@ARROW_ICON@@</a></div>
+            <div class="mode-preview">
+              <div class="mode-tabs" role="tablist" aria-label="운영 방식 미리보기">
+                <button role="tab" id="tab-warm" aria-controls="mode-panel" aria-selected="true" data-mode="warm">Warm <span>기본</span></button>
+                <button role="tab" id="tab-on-demand" aria-controls="mode-panel" aria-selected="false" tabindex="-1" data-mode="on-demand">On-demand</button>
+              </div>
+              <div id="mode-panel" role="tabpanel" aria-labelledby="tab-warm">
+                <div class="mode-summary"><span class="mode-state" id="mode-state">READY WHEN YOU ARE</span><strong id="mode-summary">GPU 1대를 준비 상태로 유지합니다.</strong></div>
+                <div class="mode-steps" id="mode-steps"><span><i>1</i>미리 배포</span><b>→</b><span><i>2</i>오디오 전송</span><b>→</b><span><i>3</i>준비 상태 유지</span></div>
+                <p id="mode-note">반복해서 호출할 때 적합합니다. 요청이 없어도 엔드포인트를 유지하므로 실습 후 직접 정리해야 합니다.</p>
+                <code id="mode-command">python deploy.py … --apply --wait</code>
+              </div>
+            </div>
+          </section>
+          <details class="overview-details">
+            <summary><span><small>PACKAGE NOTES</small>폴더 구성과 시작 전 알아둘 내용</span><span class="details-plus">+</span></summary>
+            <div class="doc-content overview-content">@@OVERVIEW_CONTENT@@</div>
+          </details>
+          <div class="home-footer"><div><span class="footer-mark">@@MARK@@</span><p>작게 시작하고, 끝까지 이해하세요.<small>빌드부터 첫 스트리밍 응답까지.</small></p></div><a href="#verification">로컬 검증 기록 @@ARROW_ICON@@</a></div>
+        </section>
+        @@DOCUMENT_PAGES@@
+      </main>
+      <aside class="page-outline" aria-label="현재 문서 목차"><div class="outline-inner"><span class="eyebrow">ON THIS PAGE</span><nav id="page-toc" aria-label="문서 내 탐색"></nav><a href="#main" class="back-top" id="back-top">위로 돌아가기 ↑</a></div></aside>
+    </div>
+  </div>
+  <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-title">
+    <div class="search-dialog-top">@@SEARCH_ICON@@<label class="sr-only" for="search-input" id="search-title">가이드 전체 검색</label><input id="search-input" type="search" autocomplete="off" placeholder="모델, 명령어, 설정을 검색하세요" aria-controls="search-results"><button class="icon-button" data-close-search aria-label="검색 닫기">@@CLOSE_ICON@@</button></div>
+    <div class="search-count" id="search-count" aria-live="polite">예: on-demand, IAM, 오디오, --apply</div>
+    <div class="search-results" id="search-results"></div>
+    <div class="search-dialog-footer"><span>↑ ↓ 이동 · Enter 열기</span><span>Esc 닫기</span></div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript><div class="noscript">이 가이드의 탐색 기능에는 JavaScript가 필요합니다. <a href="README.md">원본 README</a>를 열어 확인할 수 있습니다.</div></noscript>
+  <script type="application/json" id="guide-data">@@GUIDE_DATA@@</script>
+</body>
+</html>

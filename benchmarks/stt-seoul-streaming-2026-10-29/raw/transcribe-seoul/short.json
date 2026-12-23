@@ -1,0 +1,581 @@
+{
+ "label": "transcribe-seoul",
+ "provider": "transcribe",
+ "region": "ap-northeast-2",
+ "endpoint": "transcribestreaming.ap-northeast-2.amazonaws.com",
+ "model_chunk_ms": null,
+ "case": "short",
+ "case_description": "짧은 응답 '네/감사합니다/yes/thanks' 정상·작은 소리(gain 0.03)",
+ "started_at": "2026-10-29T01:05:19.336108+00:00",
+ "results": [
+  {
+   "sample_id": "ko-thanks",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "감사합니다.",
+   "audio_seconds": 2.1625,
+   "text": "감사합니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.171014,
+   "first_partial_seconds": 1.425581,
+   "final_lag_seconds": -0.312889,
+   "end_to_end_seconds": 2.217711,
+   "audio_send_seconds": 2.176319,
+   "total_seconds": 2.388788,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.171014,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "감사합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.596657,
+     "audio_elapsed_seconds": 1.425581
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "감사합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 2.020688,
+     "audio_elapsed_seconds": 1.849611
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 2.388758,
+     "audio_elapsed_seconds": 2.217681
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 5,
+   "cer": 0.0,
+   "first_caption_seconds": 1.425581,
+   "caption_update_count": 1,
+   "caption_update_times_seconds": [
+    1.425581
+   ],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 2.217681,
+   "missing_final_caption": false,
+   "sha256": "c98b8ca8dc364cd6e8c3d46dcfbb5ab0464e74f2c924e45457f7d2a4b85f18b6",
+   "gain": 1
+  },
+  {
+   "sample_id": "ko-thanks-quiet",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "감사합니다.",
+   "audio_seconds": 2.1625,
+   "text": "감사합니다.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.052098,
+   "first_partial_seconds": 1.345365,
+   "final_lag_seconds": -0.445147,
+   "end_to_end_seconds": 2.226636,
+   "audio_send_seconds": 2.174048,
+   "total_seconds": 2.27879,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.052098,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "감사합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.397519,
+     "audio_elapsed_seconds": 1.345365
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "감사합니다.",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.769508,
+     "audio_elapsed_seconds": 1.717353
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 2.27876,
+     "audio_elapsed_seconds": 2.226606
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 5,
+   "cer": 0.0,
+   "first_caption_seconds": 1.345365,
+   "caption_update_count": 1,
+   "caption_update_times_seconds": [
+    1.345365
+   ],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 2.226606,
+   "missing_final_caption": false,
+   "sha256": "6f5bf4097c2edfbc66ce0805ddbec9e6f28d383d8cb6dcbae8d40757cbd9038d",
+   "gain": 0.03
+  },
+  {
+   "sample_id": "ko-yes",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "네.",
+   "audio_seconds": 1.5375,
+   "text": "네.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.060177,
+   "first_partial_seconds": 0.85048,
+   "final_lag_seconds": -0.242526,
+   "end_to_end_seconds": 1.587433,
+   "audio_send_seconds": 1.544882,
+   "total_seconds": 1.647665,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.060177,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "ko-KR",
+     "elapsed_seconds": 0.910712,
+     "audio_elapsed_seconds": 0.85048
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.355207,
+     "audio_elapsed_seconds": 1.294974
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.647637,
+     "audio_elapsed_seconds": 1.587405
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 1,
+   "cer": 0.0,
+   "first_caption_seconds": 0.85048,
+   "caption_update_count": 1,
+   "caption_update_times_seconds": [
+    0.85048
+   ],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 1.587405,
+   "missing_final_caption": false,
+   "sha256": "84b1336b27397d3cf131c5c95478feb44a70c14e62a1a340cbdc5baef37c32b2",
+   "gain": 1
+  },
+  {
+   "sample_id": "ko-yes-quiet",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "네.",
+   "audio_seconds": 1.5375,
+   "text": "네.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.05342,
+   "first_partial_seconds": 0.872585,
+   "final_lag_seconds": -0.452215,
+   "end_to_end_seconds": 1.582024,
+   "audio_send_seconds": 1.54595,
+   "total_seconds": 1.635495,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.05342,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네,",
+     "language": "ko-KR",
+     "elapsed_seconds": 0.926057,
+     "audio_elapsed_seconds": 0.872585
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "ko-KR",
+     "elapsed_seconds": 1.138756,
+     "audio_elapsed_seconds": 1.085285
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.635464,
+     "audio_elapsed_seconds": 1.581992
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 1,
+   "cer": 0.0,
+   "first_caption_seconds": 0.872585,
+   "caption_update_count": 2,
+   "caption_update_times_seconds": [
+    0.872585,
+    1.085285
+   ],
+   "caption_update_intervals_seconds": [
+    0.2127
+   ],
+   "caption_update_interval_median_seconds": 0.2127,
+   "caption_update_interval_p90_seconds": 0.2127,
+   "ended_seconds": 1.581992,
+   "missing_final_caption": false,
+   "sha256": "e7c5fc66b6cf8b10b2f8db37fa8111bfecd7e6c43bbb0fdcc6bb4e3a887973f3",
+   "gain": 0.03
+  },
+  {
+   "sample_id": "en-thanks",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Thank you.",
+   "audio_seconds": 1.7625,
+   "text": "Thank you.",
+   "detected_languages": [
+    "en-US"
+   ],
+   "startup_seconds": 0.042818,
+   "first_partial_seconds": 0.897934,
+   "final_lag_seconds": -0.35454,
+   "end_to_end_seconds": 1.818798,
+   "audio_send_seconds": 1.763034,
+   "total_seconds": 1.861671,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.042818,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Thank you",
+     "language": "en-US",
+     "elapsed_seconds": 0.940807,
+     "audio_elapsed_seconds": 0.897934
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Thank you.",
+     "language": "en-US",
+     "elapsed_seconds": 1.450833,
+     "audio_elapsed_seconds": 1.40796
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.861642,
+     "audio_elapsed_seconds": 1.818769
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 8,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 2,
+   "wer": 0.0,
+   "first_caption_seconds": 0.897934,
+   "caption_update_count": 2,
+   "caption_update_times_seconds": [
+    0.897934,
+    1.40796
+   ],
+   "caption_update_intervals_seconds": [
+    0.510026
+   ],
+   "caption_update_interval_median_seconds": 0.510026,
+   "caption_update_interval_p90_seconds": 0.510026,
+   "ended_seconds": 1.818769,
+   "missing_final_caption": false,
+   "sha256": "fc1ca0d83685ebc12af30f3dd61a88eb3f7296f16fd701b2d8850ae8b2c86fb8",
+   "gain": 1
+  },
+  {
+   "sample_id": "en-thanks-quiet",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Thank you.",
+   "audio_seconds": 1.7625,
+   "text": "Thank you.",
+   "detected_languages": [
+    "en-US"
+   ],
+   "startup_seconds": 0.077994,
+   "first_partial_seconds": null,
+   "final_lag_seconds": -0.353323,
+   "end_to_end_seconds": 1.85094,
+   "audio_send_seconds": 1.773074,
+   "total_seconds": 1.92899,
+   "partial_count": 0,
+   "final_count": 1,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.077994,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Thank you.",
+     "language": "en-US",
+     "elapsed_seconds": 1.487227,
+     "audio_elapsed_seconds": 1.409177
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.928959,
+     "audio_elapsed_seconds": 1.850908
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 8,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 2,
+   "wer": 0.0,
+   "first_caption_seconds": 1.409177,
+   "caption_update_count": 1,
+   "caption_update_times_seconds": [
+    1.409177
+   ],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 1.850908,
+   "missing_final_caption": false,
+   "sha256": "5272c62299f4a1058fbe54762692cb6c8e796d75fa2da8656098c3e849f039cf",
+   "gain": 0.03
+  },
+  {
+   "sample_id": "en-yes",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Yes.",
+   "audio_seconds": 1.7125,
+   "text": "Yes,",
+   "detected_languages": [
+    "en-US"
+   ],
+   "startup_seconds": 0.046953,
+   "first_partial_seconds": 0.954576,
+   "final_lag_seconds": -0.170899,
+   "end_to_end_seconds": 1.911275,
+   "audio_send_seconds": 1.855934,
+   "total_seconds": 1.958288,
+   "partial_count": 2,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.046953,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yes",
+     "language": "en-US",
+     "elapsed_seconds": 1.001589,
+     "audio_elapsed_seconds": 0.954576
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yes",
+     "language": "en-US",
+     "elapsed_seconds": 1.548173,
+     "audio_elapsed_seconds": 1.50116
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yes,",
+     "language": "en-US",
+     "elapsed_seconds": 1.588614,
+     "audio_elapsed_seconds": 1.541601
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.958258,
+     "audio_elapsed_seconds": 1.911245
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 3,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 1,
+   "wer": 0.0,
+   "first_caption_seconds": 0.954576,
+   "caption_update_count": 2,
+   "caption_update_times_seconds": [
+    0.954576,
+    1.541601
+   ],
+   "caption_update_intervals_seconds": [
+    0.587025
+   ],
+   "caption_update_interval_median_seconds": 0.587025,
+   "caption_update_interval_p90_seconds": 0.587025,
+   "ended_seconds": 1.911245,
+   "missing_final_caption": false,
+   "sha256": "fdd13d801f53e68dd92dd40b0ff4ba4ba151874cb89df44ae893cd97d033242b",
+   "gain": 1
+  },
+  {
+   "sample_id": "en-yes-quiet",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Yes.",
+   "audio_seconds": 1.7125,
+   "text": "Yes,",
+   "detected_languages": [
+    "en-US"
+   ],
+   "startup_seconds": 0.025159,
+   "first_partial_seconds": 0.981247,
+   "final_lag_seconds": -0.495319,
+   "end_to_end_seconds": 1.805732,
+   "audio_send_seconds": 1.75327,
+   "total_seconds": 1.830938,
+   "partial_count": 1,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.025159,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yes",
+     "language": "en-US",
+     "elapsed_seconds": 1.006453,
+     "audio_elapsed_seconds": 0.981247
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yes,",
+     "language": "en-US",
+     "elapsed_seconds": 1.242387,
+     "audio_elapsed_seconds": 1.217181
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 1.830905,
+     "audio_elapsed_seconds": 1.805698
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 3,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 1,
+   "wer": 0.0,
+   "first_caption_seconds": 0.981247,
+   "caption_update_count": 2,
+   "caption_update_times_seconds": [
+    0.981247,
+    1.217181
+   ],
+   "caption_update_intervals_seconds": [
+    0.235934
+   ],
+   "caption_update_interval_median_seconds": 0.235934,
+   "caption_update_interval_p90_seconds": 0.235934,
+   "ended_seconds": 1.805698,
+   "missing_final_caption": false,
+   "sha256": "6d6711c1b401dd93c858d0e84671c3d88cb20615f0341625a2e7b56871cce356",
+   "gain": 0.03
+  }
+ ],
+ "finished_at": "2026-10-29T01:05:34.867732+00:00"
+}

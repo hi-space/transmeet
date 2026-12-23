@@ -1,0 +1,85 @@
+qwen-g5x-seoul read-ko fleurs-ko-test-row-0-read: 0.07547169811320754 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리 되었으며 해당 다리의 통행 금지는 2017년
+qwen-g5x-seoul read-ko fleurs-ko-test-row-1-read: 0.07317073170731707 | 네. 델 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이브레이크가 필요했다. 
+qwen-g5x-seoul read-ko fleurs-ko-test-row-2-read: 0.06060606060606061 | 염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다. 네.
+qwen-g5x-seoul read-ko fleurs-ko-test-row-3-read: 0.0 | 겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는
+qwen-g5x-seoul read-ko fleurs-ko-test-row-4-read: 0.019230769230769232 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+qwen-g5x-seoul read-ko fleurs-ko-test-row-5-read: 0.05 | 합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라. 네.
+qwen-g5x-seoul read-ko fleurs-ko-test-row-6-read: 0.10526315789473684 | 그렇죠. 1940년 8월 15일, 연합군은 프랑스 남부를 침략했고, 이 침략은 드래곤 작전이라 불렸다.
+qwen-g5x-seoul read-ko fleurs-ko-test-row-7-read: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.
+qwen-g5x-seoul read-ko fleurs-ko-test-row-8-read: 0.10526315789473684 | 지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어
+qwen-g5x-seoul read-ko fleurs-ko-test-row-9-read: 0.0 | 교전이 발발한 직후 영국은 독일에 대한 해상봉쇄를 시작한다.
+qwen-g5x-seoul read-en fleurs-en-test-row-0-read: 0.06172839506172839 | However, due to the slow communication channels, styles in t
+qwen-g5x-seoul read-en fleurs-en-test-row-1-read: 0.03409090909090909 | All nouns, alongside the words say for you, always begin wit
+qwen-g5x-seoul read-en fleurs-en-test-row-2-read: 0.0 | To the north and within easy reach is the romantic and fasci
+qwen-g5x-seoul read-en fleurs-en-test-row-3-read: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+qwen-g5x-seoul read-en fleurs-en-test-row-4-read: 0.0 | Many people don't think about them as dinosaurs because they
+qwen-g5x-seoul read-en fleurs-en-test-row-5-read: 0.0 | The hospital has followed protocol for infection control, in
+qwen-g5x-seoul read-en fleurs-en-test-row-6-read: 0.0 | The Northern Marianas Emergency Management Office said that 
+qwen-g5x-seoul read-en fleurs-en-test-row-7-read: 0.07954545454545454 | 20th century research has shown that there are two pools of 
+qwen-g5x-seoul read-en fleurs-en-test-row-8-read: 0.061224489795918366 | The aspect ratio of this format, dividing by 12 to obtain th
+qwen-g5x-seoul read-en fleurs-en-test-row-9-read: 0.0 | As light pollution in their heyday was not the kind of probl
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-0-snr10: 0.24528301886792453 | 다리 및 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-1-snr10: 0.07317073170731707 | 데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이브레이크가 필요했다.
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-2-snr10: 0.0 | 염소 사육은 대략 일만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-3-snr10: 0.0 | 겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-4-snr10: 0.0 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-5-snr10: 0.025 | 합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-6-snr10: 0.02631578947368421 | 1940년 8월 15일, 연합군은 프랑스 남부를 침략했고, 이 침략은 드래곤 작전이라 불렸다.
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-7-snr10: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-8-snr10: 0.07894736842105263 | 지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어
+qwen-g5x-seoul noise-ko fleurs-ko-test-row-9-snr10: 0.08 | 교전이 발발한 직후 영국은 독일에 대한 해상 공세를 시작한다.
+qwen-g5x-seoul noise-en fleurs-en-test-row-0-snr10: 0.20987654320987653 | However, due to the slow communication channels, styles in t
+qwen-g5x-seoul noise-en fleurs-en-test-row-1-snr10: 0.03409090909090909 | All nouns, alongside the words say for you, always begin wit
+qwen-g5x-seoul noise-en fleurs-en-test-row-2-snr10: 0.0 | To the north and within easy reach is the romantic and fasci
+qwen-g5x-seoul noise-en fleurs-en-test-row-3-snr10: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+qwen-g5x-seoul noise-en fleurs-en-test-row-4-snr10: 0.0 | Many people don't think about them as dinosaurs because they
+qwen-g5x-seoul noise-en fleurs-en-test-row-5-snr10: 0.0 | The hospital has followed protocol for infection control, in
+qwen-g5x-seoul noise-en fleurs-en-test-row-6-snr10: 0.0 | The Northern Marianas Emergency Management Office said that 
+qwen-g5x-seoul noise-en fleurs-en-test-row-7-snr10: 0.0 | Twentieth-century research has shown that there are two pool
+qwen-g5x-seoul noise-en fleurs-en-test-row-8-snr10: 0.11224489795918367 | The aspect ratio of this format, dividing by twelve to obtai
+qwen-g5x-seoul noise-en fleurs-en-test-row-9-snr10: 0.0 | As light pollution in their heyday was not the kind of probl
+qwen-g5x-seoul long-ko fleurs-ko-long: 0.06263982102908278 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리 되었으며 해당 다리의 통행 금지는 2017년
+qwen-g5x-seoul long-en fleurs-en-long: 0.03574975173783516 | However, due to the slow communication channels, styles in t
+qwen-g5x-seoul fast-ko fleurs-ko-test-row-0-x125: 0.09433962264150944 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리 되었으며 해당 다리의 통행 금지는 2017년
+qwen-g5x-seoul fast-ko fleurs-ko-test-row-1-x125: 0.0975609756097561 | 네. 델보트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이브레이크가 필요했다. 네
+qwen-g5x-seoul fast-ko fleurs-ko-test-row-2-x125: 0.06060606060606061 | 염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다. 네.
+qwen-g5x-seoul fast-ko fleurs-ko-test-row-3-x125: 0.0 | 겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는
+qwen-g5x-seoul fast-ko fleurs-ko-test-row-4-x125: 0.019230769230769232 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+qwen-g5x-seoul fast-en fleurs-en-test-row-0-x125: 0.06172839506172839 | However, due to the slow communication channels, styles in t
+qwen-g5x-seoul fast-en fleurs-en-test-row-1-x125: 0.03409090909090909 | All nouns, alongside the words safe for you, always begin wi
+qwen-g5x-seoul fast-en fleurs-en-test-row-2-x125: 0.0 | To the north and within easy reach is the romantic and fasci
+qwen-g5x-seoul fast-en fleurs-en-test-row-3-x125: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+qwen-g5x-seoul fast-en fleurs-en-test-row-4-x125: 0.0 | Many people don't think about them as dinosaurs because they
+qwen-g5x-seoul phone-ko fleurs-ko-test-row-0-g711: 0.07547169811320754 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리 되었으며 해당 다리의 통행 금지는 2017년
+qwen-g5x-seoul phone-ko fleurs-ko-test-row-1-g711: 0.04878048780487805 | 델 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6대6이 된 후 다시 타이브레이크가 필요했다. 어.
+qwen-g5x-seoul phone-ko fleurs-ko-test-row-2-g711: 0.06060606060606061 | 염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다. 어.
+qwen-g5x-seoul phone-ko fleurs-ko-test-row-3-g711: 0.0 | 겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는
+qwen-g5x-seoul phone-ko fleurs-ko-test-row-4-g711: 0.038461538461538464 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 비토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프
+qwen-g5x-seoul phone-en fleurs-en-test-row-0-g711: 0.06172839506172839 | However, due to the slow communication channels, styles in t
+qwen-g5x-seoul phone-en fleurs-en-test-row-1-g711: 0.03409090909090909 | All nouns, alongside the words "say" for you, always begin w
+qwen-g5x-seoul phone-en fleurs-en-test-row-2-g711: 0.0 | To the north and within easy reach is the romantic and fasci
+qwen-g5x-seoul phone-en fleurs-en-test-row-3-g711: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+qwen-g5x-seoul phone-en fleurs-en-test-row-4-g711: 0.0 | Many people don't think about them as dinosaurs because they
+qwen-g5x-seoul codeswitch-ko codeswitch-00: 0.2127659574468085 | 이번 스프린트에서는 쿠버네티스 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.
+qwen-g5x-seoul codeswitch-ko codeswitch-01: 0.5135135135135135 | 렌더 함수의 콜드 스타트 때문에 앞이 응답 시간이 초 넘게 걸렸어요.
+qwen-g5x-seoul codeswitch-ko codeswitch-02: 0.2727272727272727 | 다음 주 화요일까지 피아디 초안을 노션에 올려주시면 리뷰하겠습니다.
+qwen-g5x-seoul codeswitch-ko codeswitch-03: 0.36666666666666664 | 다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.
+qwen-g5x-seoul codeswitch-ko codeswitch-04: 0.39285714285714285 | 이 기능은 비분이 A 테스트 결과를 보고 롤로운 여부를 결정하죠.
+qwen-g5x-seoul codeswitch-ko codeswitch-05: 0.3333333333333333 | 고객사 미팅에서 슬러는 구십구점구퍼센트로 합의했습니다.
+qwen-g5x-seoul codeswitch-ko codeswitch-06: 0.5 | 베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.
+qwen-g5x-seoul codeswitch-ko codeswitch-07: 0.34375 | 온콜 담당자는 페이지어드티 알림을 받으면 십오 분 안에 확인해야 해요.
+qwen-g5x-seoul short ko-thanks: 0.0 | 감사합니다.
+qwen-g5x-seoul short ko-thanks-quiet: 0.0 | 감사합니다.
+qwen-g5x-seoul short ko-yes: 0.0 | 네.
+qwen-g5x-seoul short ko-yes-quiet: 0.0 | 네.
+qwen-g5x-seoul short en-thanks: 0.0 | Thank you.
+qwen-g5x-seoul short en-thanks-quiet: 0.0 | Thank you.
+qwen-g5x-seoul short en-yes: 0.0 | Yes.
+qwen-g5x-seoul short en-yes-quiet: 0.0 | Yes.
+qwen-g5x-seoul nonspeech-ko digital-silence-ko: None | 
+qwen-g5x-seoul nonspeech-ko room-tone-ko: None | 그렇죠.
+Qwen stream failed: The Qwen speech decoder cannot keep up with incoming audio
+qwen-g5x-seoul nonspeech-ko reversed-babble-ko: The Qwen speech decoder cannot keep up with incoming audio | 
+qwen-g5x-seoul nonspeech-en digital-silence-en: None | 
+qwen-g5x-seoul nonspeech-en room-tone-en: None | I'm sorry.
+qwen-g5x-seoul nonspeech-en reversed-babble-en: None | We're going to be able to get a good look at the whole thing

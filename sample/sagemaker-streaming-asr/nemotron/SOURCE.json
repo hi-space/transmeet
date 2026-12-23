@@ -1,0 +1,115 @@
+{
+  "source_repository": "https://github.com/hi-space/transmeet",
+  "source_commit": "70335463872b4c2d65452ca5338af5ed08b21ee2",
+  "packaged_on": "2026-10-29",
+  "model": "nemotron",
+  "source_files": [
+    {
+      "source": "backend/scripts/deploy_nemotron_streaming.py",
+      "sample": "deploy.py",
+      "source_sha256": "a855611435e5b3197c9d880b77bcfc199fc9db6bc9e44461aee3d9424f333f8a",
+      "sample_sha256": "e17596d5a2093d36372251856bfbcc16a567d2b42c91135c8b106f42a2601b9f"
+    },
+    {
+      "source": "backend/tests/test_nemotron_server.py",
+      "sample": "tests/test_server.py",
+      "source_sha256": "d85a8329ed3b92b16e526c7f0592c0de17a2d6dd002f4326b7585d522210776c",
+      "sample_sha256": "3ab2d7f72a411e8119bcde6c6be83adf039449b6cae3a64144bd42d51ccbf30c"
+    },
+    {
+      "source": "inference/__init__.py",
+      "sample": "inference/__init__.py",
+      "source_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7",
+      "sample_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7"
+    },
+    {
+      "source": "inference/nemotron_streaming/Dockerfile",
+      "sample": "inference/nemotron_streaming/Dockerfile",
+      "source_sha256": "a2a1e6199583858c917f77101e5bf0f821501041008762230d2f99641abe044d",
+      "sample_sha256": "a2a1e6199583858c917f77101e5bf0f821501041008762230d2f99641abe044d"
+    },
+    {
+      "source": "inference/nemotron_streaming/__init__.py",
+      "sample": "inference/nemotron_streaming/__init__.py",
+      "source_sha256": "df19138e6dcecc2f7a7d000f39184609ecf69bba42a70387ca1f2c3303aac625",
+      "sample_sha256": "df19138e6dcecc2f7a7d000f39184609ecf69bba42a70387ca1f2c3303aac625"
+    },
+    {
+      "source": "inference/nemotron_streaming/bootstrap.py",
+      "sample": "inference/nemotron_streaming/bootstrap.py",
+      "source_sha256": "4825677a0ba90ea8afb910e8737a34bd125268336ef158e9e522ad1a31406c08",
+      "sample_sha256": "4825677a0ba90ea8afb910e8737a34bd125268336ef158e9e522ad1a31406c08"
+    },
+    {
+      "source": "inference/nemotron_streaming/endpoint_policy.py",
+      "sample": "inference/nemotron_streaming/endpoint_policy.py",
+      "source_sha256": "0e7b97c3eec15be595c8be0a2c15f1e37a9834d6f38e67477637712002e2d222",
+      "sample_sha256": "0e7b97c3eec15be595c8be0a2c15f1e37a9834d6f38e67477637712002e2d222"
+    },
+    {
+      "source": "inference/nemotron_streaming/engine.py",
+      "sample": "inference/nemotron_streaming/engine.py",
+      "source_sha256": "bfb7bd57f8db60932639bea99656b10138e6e8305ecc4b5741390194f00bcdbd",
+      "sample_sha256": "bfb7bd57f8db60932639bea99656b10138e6e8305ecc4b5741390194f00bcdbd"
+    },
+    {
+      "source": "inference/nemotron_streaming/model_runtime.py",
+      "sample": "inference/nemotron_streaming/model_runtime.py",
+      "source_sha256": "00a75564c34d2ad015a434bf534b501d88601d61544f1824d678a150e13dd5aa",
+      "sample_sha256": "00a75564c34d2ad015a434bf534b501d88601d61544f1824d678a150e13dd5aa"
+    },
+    {
+      "source": "inference/nemotron_streaming/server.py",
+      "sample": "inference/nemotron_streaming/server.py",
+      "source_sha256": "a2baf9bc5b658c02fafb72351157c07de5d7f49ee3e6bf74063eb3fcbf167d51",
+      "sample_sha256": "a2baf9bc5b658c02fafb72351157c07de5d7f49ee3e6bf74063eb3fcbf167d51"
+    }
+  ],
+  "adaptations": [
+    "Deployment entry point renamed to deploy.py.",
+    "Resource names use sample-*; Application tag is StreamingASRSample.",
+    "Each Docker build context includes only this model's inference package.",
+    "Whisper production-endpoint exception removed; Nemotron names restricted to sample endpoints.",
+    "Model inference Python code, model artifacts, GPU AMIs, and runtime dependencies preserved.",
+    "Copied server tests use local package imports; only streaming protocol tests are included.",
+    "Optional --on-demand prepares model/configuration without creating an endpoint and records mode/region.",
+    "An exclusive on-demand session creates the endpoint, waits for readiness, and verifies session ownership before deleting it.",
+    "README examples validate WAV before provisioning and resolve streaming credentials after endpoint readiness.",
+    "Native inference-component scale-to-zero compatibility is documented as unverified and is not implemented by this mode."
+  ],
+  "not_included": [
+    "model weights",
+    "container images",
+    "credentials",
+    "recordings",
+    "live deployment records"
+  ],
+  "updated_on": "2026-10-29",
+  "delivery_format": "folder",
+  "generated_files": [
+    {
+      "sample": "endpoint_lifecycle.py",
+      "sample_sha256": "db76f8e7cfffd88891776746dd30ca54f8ea7c6c2124d9d671ce2ce1a051ccb7"
+    },
+    {
+      "sample": "tests/test_on_demand.py",
+      "sample_sha256": "5285c2f62da16672d656ad0a1e73ae9a18c72165959b489edd641a26bad3c428"
+    },
+    {
+      "sample": "tests/test_readme_stream.py",
+      "sample_sha256": "c3985c39d3965e5eefff73dd274c4f4ba01f999aee12eb8a5bca83c43a5fb8df"
+    },
+    {
+      "sample": "settings.example.env",
+      "sample_sha256": "119dadc7dc6f61347446f56bbdb475664e3a24d0d41601a941e4160ac64eae59"
+    },
+    {
+      "sample": "README.md",
+      "sample_sha256": "feccfe25a9186eecc8ae1fdc1ed3cf7bb0f0fd9845ebf1d5f65c06abedafb2ce"
+    },
+    {
+      "sample": "VERIFICATION.md",
+      "sample_sha256": "a888f9c1164e03411829a3b32427e55ad80cf047f0dfbadd27f00bcea46350c2"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "case": "phone-ko",
+  "description": "FLEURS 0-4행을 8 kHz G.711 μ-law 전화 대역(300-3400 Hz)으로 왕복",
+  "samples": [
+    {
+      "id": "fleurs-ko-test-row-0-g711",
+      "source_id": "fleurs-ko-test-row-0",
+      "language": "ko",
+      "reference": "다리 밑 수직 간격은 15미터이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3월까지이다",
+      "audio": "phone-ko/fleurs-ko-test-row-0-g711.wav",
+      "audio_seconds": 12.48,
+      "sha256": "79ec8343cc5799bb45b42a84bf10a18b930facb1c65cc89b7bd22a1d776645c3"
+    },
+    {
+      "id": "fleurs-ko-test-row-1-g711",
+      "source_id": "fleurs-ko-test-row-1",
+      "language": "ko",
+      "reference": "델 포트로가 2세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이 브레이크가 필요했다",
+      "audio": "phone-ko/fleurs-ko-test-row-1-g711.wav",
+      "audio_seconds": 10.8,
+      "sha256": "a8cdd00b008a24815e0ea7c0d53db01b6066d03ef35d7dd2b67c098f99dee34b"
+    },
+    {
+      "id": "fleurs-ko-test-row-2-g711",
+      "source_id": "fleurs-ko-test-row-2",
+      "language": "ko",
+      "reference": "염소 사육은 대략 일만 년 전에 이란의 자그로스산맥에서 시작한 것으로 보입니다",
+      "audio": "phone-ko/fleurs-ko-test-row-2-g711.wav",
+      "audio_seconds": 8.94,
+      "sha256": "fb584991622ca1ac1c07cbf1307e35287c1ee63db6fd26451fc37234a589e805"
+    },
+    {
+      "id": "fleurs-ko-test-row-3-g711",
+      "source_id": "fleurs-ko-test-row-3",
+      "language": "ko",
+      "reference": "겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다",
+      "audio": "phone-ko/fleurs-ko-test-row-3-g711.wav",
+      "audio_seconds": 12.54,
+      "sha256": "86a19dc39c1a6b5afc0d41babf9ab6b983621174fc0788d652cba6983ef15e10"
+    },
+    {
+      "id": "fleurs-ko-test-row-4-g711",
+      "source_id": "fleurs-ko-test-row-4",
+      "language": "ko",
+      "reference": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프에 비유된다",
+      "audio": "phone-ko/fleurs-ko-test-row-4-g711.wav",
+      "audio_seconds": 12.12,
+      "sha256": "a9c4928c0f643d41fee63c04e0ddc68185d589dba76f0b6cb3814e6e0bef508d"
+    }
+  ]
+}

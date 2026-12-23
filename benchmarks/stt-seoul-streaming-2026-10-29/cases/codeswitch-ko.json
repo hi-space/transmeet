@@ -1,0 +1,111 @@
+{
+  "case": "codeswitch-ko",
+  "description": "한국어 문장 속 영어 기술 용어 (Amazon Polly 한국어 음성 3종)",
+  "source": "Amazon Polly ko-KR",
+  "samples": [
+    {
+      "id": "codeswitch-00",
+      "language": "ko",
+      "reference": "이번 스프린트에서는 Kubernetes 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+      "english_terms": [
+        "Kubernetes",
+        "CI/CD"
+      ],
+      "voice": "Seoyeon/neural",
+      "audio": "codeswitch-ko/codeswitch-00.wav",
+      "audio_seconds": 7.9,
+      "sha256": "8fddac32b3cad6729a5dbc8f3a241df47fea1d30a9138fa1416985826a612b82"
+    },
+    {
+      "id": "codeswitch-01",
+      "language": "ko",
+      "reference": "Lambda 함수의 cold start 때문에 API 응답 시간이 2초 넘게 걸렸어요.",
+      "english_terms": [
+        "Lambda",
+        "cold start",
+        "API"
+      ],
+      "voice": "Jihye/neural",
+      "audio": "codeswitch-ko/codeswitch-01.wav",
+      "audio_seconds": 6.3125,
+      "sha256": "6848acbbf6e9e5bf0f70536278fc149036504638d6fd863348617e538f1f4a15"
+    },
+    {
+      "id": "codeswitch-02",
+      "language": "ko",
+      "reference": "다음 주 화요일까지 PRD 초안을 Notion에 올려 주시면 리뷰하겠습니다.",
+      "english_terms": [
+        "PRD",
+        "Notion"
+      ],
+      "voice": "Hyunduk/generative",
+      "audio": "codeswitch-ko/codeswitch-02.wav",
+      "audio_seconds": 5.682625,
+      "sha256": "68106160a8e8ec86e72757b8e6b7d31d6b85823f2d9f11946a9dba28a12fa520"
+    },
+    {
+      "id": "codeswitch-03",
+      "language": "ko",
+      "reference": "DynamoDB 테이블에 GSI를 추가해서 쿼리 비용을 줄였습니다.",
+      "english_terms": [
+        "DynamoDB",
+        "GSI"
+      ],
+      "voice": "Seoyeon/neural",
+      "audio": "codeswitch-ko/codeswitch-03.wav",
+      "audio_seconds": 5.575,
+      "sha256": "8637b78d9e77cf11a0e49b9e7b9fd414e43995f5c76ef164735f9b5820127c7a"
+    },
+    {
+      "id": "codeswitch-04",
+      "language": "ko",
+      "reference": "이 기능은 A/B 테스트 결과를 보고 rollout 여부를 결정하죠.",
+      "english_terms": [
+        "A/B",
+        "rollout"
+      ],
+      "voice": "Jihye/neural",
+      "audio": "codeswitch-ko/codeswitch-04.wav",
+      "audio_seconds": 5.9375,
+      "sha256": "aa4e070e3fe41a80da86c829878ff535424c318d02f8fea4ecdfd0a48bd5fd7a"
+    },
+    {
+      "id": "codeswitch-05",
+      "language": "ko",
+      "reference": "고객사 미팅에서 SLA는 99.9퍼센트로 합의했습니다.",
+      "english_terms": [
+        "SLA"
+      ],
+      "voice": "Hyunduk/generative",
+      "audio": "codeswitch-ko/codeswitch-05.wav",
+      "audio_seconds": 5.457875,
+      "sha256": "6a7f529c92a2225182aed0b6f1bac61020b10d804415ea0ae195826373cc975b"
+    },
+    {
+      "id": "codeswitch-06",
+      "language": "ko",
+      "reference": "Bedrock에서 Claude 모델로 요약을 만들고 Slack으로 공유합니다.",
+      "english_terms": [
+        "Bedrock",
+        "Claude",
+        "Slack"
+      ],
+      "voice": "Seoyeon/neural",
+      "audio": "codeswitch-ko/codeswitch-06.wav",
+      "audio_seconds": 5.7,
+      "sha256": "a05397093d62e7db20c7566f821042aefb71eddc34e8c68967090f073509c809"
+    },
+    {
+      "id": "codeswitch-07",
+      "language": "ko",
+      "reference": "온콜 담당자는 PagerDuty 알림을 받으면 15분 안에 확인해야 해요.",
+      "english_terms": [
+        "PagerDuty"
+      ],
+      "voice": "Jihye/neural",
+      "audio": "codeswitch-ko/codeswitch-07.wav",
+      "audio_seconds": 6.0125,
+      "sha256": "de1b80d680c89fdd9d55220009eda1e84f0611d8834f40716fb4adc60be5c11d"
+    }
+  ]
+}

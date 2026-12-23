@@ -1,0 +1,229 @@
+{
+ "label": "qwen-g5x-seoul",
+ "provider": "qwen3-asr",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-qwen-streaming-g5x",
+ "model_chunk_ms": 1000,
+ "case": "nonspeech-ko",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:14:22.958061+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.317382,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.064666,
+   "audio_send_seconds": 10.000389,
+   "total_seconds": 10.382093,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.317382,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.322554,
+     "audio_elapsed_seconds": 10.005128
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.005128,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "그렇죠.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.313559,
+   "first_partial_seconds": 1.255721,
+   "final_lag_seconds": 0.140049,
+   "end_to_end_seconds": 10.199935,
+   "audio_send_seconds": 10.000287,
+   "total_seconds": 10.513531,
+   "partial_count": 3,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.313559,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 1.569317,
+     "audio_elapsed_seconds": 1.255721
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇게 하면은.",
+     "language": "Korean",
+     "elapsed_seconds": 8.509346,
+     "audio_elapsed_seconds": 8.19575
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 9.535509,
+     "audio_elapsed_seconds": 9.221913
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 10.453645,
+     "audio_elapsed_seconds": 10.140049
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.453694,
+     "audio_elapsed_seconds": 10.140098
+    }
+   ],
+   "errors": 3,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": 1.255721,
+   "caption_update_count": 3,
+   "caption_update_times_seconds": [
+    1.255721,
+    8.19575,
+    9.221913
+   ],
+   "caption_update_intervals_seconds": [
+    6.940029,
+    1.026163
+   ],
+   "caption_update_interval_median_seconds": 3.9830959999999997,
+   "caption_update_interval_p90_seconds": 6.348642400000001,
+   "ended_seconds": 10.140098,
+   "missing_final_caption": false,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.32027,
+   "first_partial_seconds": 1.237843,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 9.280381,
+   "audio_send_seconds": 9.280366,
+   "total_seconds": 9.600699,
+   "partial_count": 3,
+   "final_count": 0,
+   "partial_before_audio_end": true,
+   "error_count": 1,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.32027,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "어디에",
+     "language": "Korean",
+     "elapsed_seconds": 1.55816,
+     "audio_elapsed_seconds": 1.237843
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가.",
+     "language": "Korean",
+     "elapsed_seconds": 2.535827,
+     "audio_elapsed_seconds": 2.215509
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가 이걸로 시작을 하면은 우리가 이걸로 시작을 하면은.",
+     "language": "Korean",
+     "elapsed_seconds": 4.769375,
+     "audio_elapsed_seconds": 4.449058
+    },
+    {
+     "type": "error",
+     "stream_id": 1,
+     "message": "The Qwen speech decoder cannot keep up with incoming audio",
+     "elapsed_seconds": 9.504523,
+     "audio_elapsed_seconds": 9.184205
+    }
+   ],
+   "error": "The Qwen speech decoder cannot keep up with incoming audio",
+   "error_messages": [
+    "The Qwen speech decoder cannot keep up with incoming audio"
+   ],
+   "first_caption_seconds": 1.237843,
+   "caption_update_count": 3,
+   "caption_update_times_seconds": [
+    1.237843,
+    2.215509,
+    4.449058
+   ],
+   "caption_update_intervals_seconds": [
+    0.977666,
+    2.233549
+   ],
+   "caption_update_interval_median_seconds": 1.6056075,
+   "caption_update_interval_p90_seconds": 2.1079607,
+   "ended_seconds": null,
+   "missing_final_caption": true,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:14:53.454687+00:00"
+}

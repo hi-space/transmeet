@@ -1,0 +1,161 @@
+{
+ "label": "transcribe-seoul",
+ "provider": "transcribe",
+ "region": "ap-northeast-2",
+ "endpoint": "transcribestreaming.ap-northeast-2.amazonaws.com",
+ "model_chunk_ms": null,
+ "case": "nonspeech-ko",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:05:34.869222+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.036868,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.130105,
+   "audio_send_seconds": 10.091984,
+   "total_seconds": 10.167023,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.036868,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.166997,
+     "audio_elapsed_seconds": 10.130079
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.130079,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.025276,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.041374,
+   "audio_send_seconds": 10.007611,
+   "total_seconds": 10.066695,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.025276,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.066664,
+     "audio_elapsed_seconds": 10.041343
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.041343,
+   "missing_final_caption": true,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "어.",
+   "detected_languages": [
+    "ko-KR"
+   ],
+   "startup_seconds": 0.048037,
+   "first_partial_seconds": null,
+   "final_lag_seconds": 0.099201,
+   "end_to_end_seconds": 10.113547,
+   "audio_send_seconds": 10.001268,
+   "total_seconds": 10.16163,
+   "partial_count": 0,
+   "final_count": 1,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.048037,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "어.",
+     "language": "ko-KR",
+     "elapsed_seconds": 10.147284,
+     "audio_elapsed_seconds": 10.099201
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.161608,
+     "audio_elapsed_seconds": 10.113525
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": 10.099201,
+   "caption_update_count": 1,
+   "caption_update_times_seconds": [
+    10.099201
+   ],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.113525,
+   "missing_final_caption": false,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:06:05.264891+00:00"
+}

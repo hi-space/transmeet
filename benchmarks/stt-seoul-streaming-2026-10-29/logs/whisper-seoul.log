@@ -1,0 +1,84 @@
+whisper-seoul read-ko fleurs-ko-test-row-0-read: 0.05660377358490566 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3
+whisper-seoul read-ko fleurs-ko-test-row-1-read: 0.04878048780487805 | 델포트로가 2세트에서 먼저 어드벤티즈를 얻었지만 6대6이 된 후 다시 타이 브레이크가 필요했다.
+whisper-seoul read-ko fleurs-ko-test-row-2-read: 0.030303030303030304 | 염소사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+whisper-seoul read-ko fleurs-ko-test-row-3-read: 0.0 | 겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+whisper-seoul read-ko fleurs-ko-test-row-4-read: 0.0 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+whisper-seoul read-ko fleurs-ko-test-row-5-read: 0.025 | 합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.
+whisper-seoul read-ko fleurs-ko-test-row-6-read: 0.21052631578947367 | 천구백사십년 팔월 십오일 연합군은 프랑스 남부를 침략했고 이 침략은 드래군 작전이라 불렸다
+whisper-seoul read-ko fleurs-ko-test-row-7-read: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다
+whisper-seoul read-ko fleurs-ko-test-row-8-read: 0.05263157894736842 | 지하철의 정규 안내방송은 카탈로니아어로만 제공되나 계획이 없던 운행 중단 시에는 자동 시스템을 통해 스페인어
+whisper-seoul read-ko fleurs-ko-test-row-9-read: 0.0 | 교전이 발발한 직후 영국은 독일에 대한 해상봉쇄를 시작한다
+whisper-seoul read-en fleurs-en-test-row-0-read: 0.012345679012345678 | However, due to the slow communication channels, styles in t
+whisper-seoul read-en fleurs-en-test-row-1-read: 0.03409090909090909 | All nouns alongside the words say for you always begin with 
+whisper-seoul read-en fleurs-en-test-row-2-read: 0.01948051948051948 | To the north and within easy reach is the romantic and fasci
+whisper-seoul read-en fleurs-en-test-row-3-read: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+whisper-seoul read-en fleurs-en-test-row-4-read: 0.0 | Many people don't think about them as dinosaurs because they
+whisper-seoul read-en fleurs-en-test-row-5-read: 0.0 | The hospital has followed protocol for infection control, in
+whisper-seoul read-en fleurs-en-test-row-6-read: 0.0 | The Northern Marianas Emergency Management Office said that 
+whisper-seoul read-en fleurs-en-test-row-7-read: 0.07954545454545454 | 20th century research has shown that there are two pools of 
+whisper-seoul read-en fleurs-en-test-row-8-read: 0.08163265306122448 | The aspect ratio of this format, dividing by 12 to obtain th
+whisper-seoul read-en fleurs-en-test-row-9-read: 0.0 | As light pollution in their heyday was not the kind of probl
+whisper-seoul noise-ko fleurs-ko-test-row-0-snr10: 0.05660377358490566 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3
+whisper-seoul noise-ko fleurs-ko-test-row-1-snr10: 0.04878048780487805 | 델포트로가 2세트에서 먼저 어드벤티즈를 얻었지만 6대6이 된 후 다시 타이 브레이크가 필요했다.
+whisper-seoul noise-ko fleurs-ko-test-row-2-snr10: 0.030303030303030304 | 염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+whisper-seoul noise-ko fleurs-ko-test-row-3-snr10: 0.0 | 겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+whisper-seoul noise-ko fleurs-ko-test-row-4-snr10: 0.0 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+whisper-seoul noise-ko fleurs-ko-test-row-5-snr10: 0.05 | 합금은 기본적으로 금속 2개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.
+whisper-seoul noise-ko fleurs-ko-test-row-6-snr10: 0.02631578947368421 | 1940년 8월 15일 연합군은 프랑스 남부를 침략했고 이 침략은 드래곤 작전이라 불렸다.
+whisper-seoul noise-ko fleurs-ko-test-row-7-snr10: 0.0 | 그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.
+whisper-seoul noise-ko fleurs-ko-test-row-8-snr10: 0.09210526315789473 | 지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획이 없던 은행을 중단시에는 자동 시스템을 통해 스페인
+whisper-seoul noise-ko fleurs-ko-test-row-9-snr10: 0.08 | 교전이 발발한 직후 영국은 독일에 대한 해상 문제를 시작한다.
+whisper-seoul noise-en fleurs-en-test-row-0-snr10: 0.012345679012345678 | However, due to the slow communication channels, styles in t
+whisper-seoul noise-en fleurs-en-test-row-1-snr10: 0.03409090909090909 | All nouns alongside the world say for you always begin with 
+whisper-seoul noise-en fleurs-en-test-row-2-snr10: 0.01948051948051948 | To the north and within easy reach is the romantic and fasci
+whisper-seoul noise-en fleurs-en-test-row-3-snr10: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+whisper-seoul noise-en fleurs-en-test-row-4-snr10: 0.0 | Many people don't think about them as dinosaurs because they
+whisper-seoul noise-en fleurs-en-test-row-5-snr10: 0.0 | The hospital has followed protocol for infection control, in
+whisper-seoul noise-en fleurs-en-test-row-6-snr10: 0.0 | The Northern Marianas Emergency Management Office said that 
+whisper-seoul noise-en fleurs-en-test-row-7-snr10: 0.07954545454545454 | 20th century research has shown that there are two pools of 
+whisper-seoul noise-en fleurs-en-test-row-8-snr10: 0.09183673469387756 | The aspect ratio of this format, dividing by 12 to obtain th
+whisper-seoul noise-en fleurs-en-test-row-9-snr10: 0.0 | As light pollution in their heyday was not the kind of probl
+whisper-seoul long-ko fleurs-ko-long: 0.22818791946308725 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3
+whisper-seoul long-en fleurs-en-long: 0.41112214498510424 | However, due to the slow communication channels, styles in t
+whisper-seoul fast-ko fleurs-ko-test-row-0-x125: 0.05660377358490566 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3
+whisper-seoul fast-ko fleurs-ko-test-row-1-x125: 0.07317073170731707 | 델보트로가 2세트에서 먼저 어드베티즈를 얻었지만 6대6이 된 후 다시 타이 브레이크가 필요했다.
+whisper-seoul fast-ko fleurs-ko-test-row-2-x125: 0.030303030303030304 | 염소사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+whisper-seoul fast-ko fleurs-ko-test-row-3-x125: 0.06 | 겨울에 북바이트를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+whisper-seoul fast-ko fleurs-ko-test-row-4-x125: 0.0 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+whisper-seoul fast-en fleurs-en-test-row-0-x125: 0.012345679012345678 | However, due to the slow communication channels, styles in t
+whisper-seoul fast-en fleurs-en-test-row-1-x125: 0.022727272727272728 | All nouns alongside the word SAFE for you always begin with 
+whisper-seoul fast-en fleurs-en-test-row-2-x125: 0.025974025974025976 | To the north and within easy reach is the romantic and fasci
+whisper-seoul fast-en fleurs-en-test-row-3-x125: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+whisper-seoul fast-en fleurs-en-test-row-4-x125: 0.0 | Many people don't think about them as dinosaurs because they
+whisper-seoul phone-ko fleurs-ko-test-row-0-g711: 0.05660377358490566 | 다리 및 수직 간격은 15m이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행 금지는 2017년 
+whisper-seoul phone-ko fleurs-ko-test-row-1-g711: 0.04878048780487805 | 델포트로가 이 세트에서 먼저 어드벤티지를 얻었지만 6대 6이 된 후 다시 타이 브레이크가 필요했다.
+whisper-seoul phone-ko fleurs-ko-test-row-2-g711: 0.15151515151515152 | 염소 사육은 대략 10000년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.
+whisper-seoul phone-ko fleurs-ko-test-row-3-g711: 0.0 | 겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 
+whisper-seoul phone-ko fleurs-ko-test-row-4-g711: 0.0 | 홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래
+whisper-seoul phone-en fleurs-en-test-row-0-g711: 0.012345679012345678 | However, due to the slow communication channels, styles in t
+whisper-seoul phone-en fleurs-en-test-row-1-g711: 0.03409090909090909 | all nouns alongside the world say for you always begin with 
+whisper-seoul phone-en fleurs-en-test-row-2-g711: 0.03896103896103896 | To the north and within easy reach is the romantic and fasci
+whisper-seoul phone-en fleurs-en-test-row-3-g711: 0.02666666666666667 | The cabbage juice changes color depending on how acidic, bas
+whisper-seoul phone-en fleurs-en-test-row-4-g711: 0.0 | Many people don't think about them as dinosaurs because they
+whisper-seoul codeswitch-ko codeswitch-00: 0.23404255319148937 | 이번 스프린트에서는 쿠벨데드 클러스터 버전을 올리고 ccd 파이프라인을 정리할 예정입니다.
+whisper-seoul codeswitch-ko codeswitch-01: 0.4864864864864865 | 렘더 함수의 콜드 스타트 때문에 앞이 응답 시간이 2초 넘게 걸렸어요.
+whisper-seoul codeswitch-ko codeswitch-02: 0.21212121212121213 | 다음 주 화요일까지 PRD 초안 앤 노시온에 올려주시면 리뷰하겠습니다.
+whisper-seoul codeswitch-ko codeswitch-03: 0.36666666666666664 | 다이너목 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.
+whisper-seoul codeswitch-ko codeswitch-04: 0.39285714285714285 | 이 기능은 B분위 A 테스트 결과를 보고 롤러온 여부를 결정하죠.
+whisper-seoul codeswitch-ko codeswitch-05: 0.25 | 고객사 미팅에서 슬러는 99.9%로 합의했습니다.
+whisper-seoul codeswitch-ko codeswitch-06: 0.5 | 베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.
+whisper-seoul codeswitch-ko codeswitch-07: 0.28125 | 온콜 담당자는 페이저 두티 알림을 받으면 15분 안에 확인해야 해요.
+whisper-seoul short ko-thanks: 0.0 | 감사합니다.
+whisper-seoul short ko-thanks-quiet: 0.0 | 감사합니다.
+whisper-seoul short ko-yes: 0.0 | 네.
+whisper-seoul short ko-yes-quiet: 0.0 | 네.
+whisper-seoul short en-thanks: 0.0 | Thank you.
+whisper-seoul short en-thanks-quiet: 0.0 | Thank you.
+whisper-seoul short en-yes: 0.0 | Yes.
+whisper-seoul short en-yes-quiet: 0.0 | Yes.
+whisper-seoul nonspeech-ko digital-silence-ko: None | 
+whisper-seoul nonspeech-ko room-tone-ko: None | 
+whisper-seoul nonspeech-ko reversed-babble-ko: None | 아
+whisper-seoul nonspeech-en digital-silence-en: None | 
+whisper-seoul nonspeech-en room-tone-en: None | 
+whisper-seoul nonspeech-en reversed-babble-en: None | foreign

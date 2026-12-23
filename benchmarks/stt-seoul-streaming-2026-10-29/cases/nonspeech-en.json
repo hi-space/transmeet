@@ -1,0 +1,30 @@
+{
+  "case": "nonspeech-en",
+  "description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+  "samples": [
+    {
+      "id": "digital-silence-en",
+      "language": "en",
+      "reference": "",
+      "audio": "nonspeech-en/digital-silence-en.wav",
+      "audio_seconds": 10.0,
+      "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+    },
+    {
+      "id": "room-tone-en",
+      "language": "en",
+      "reference": "",
+      "audio": "nonspeech-en/room-tone-en.wav",
+      "audio_seconds": 10.0,
+      "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+    },
+    {
+      "id": "reversed-babble-en",
+      "language": "en",
+      "reference": "",
+      "audio": "nonspeech-en/reversed-babble-en.wav",
+      "audio_seconds": 10.0,
+      "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+    }
+  ]
+}

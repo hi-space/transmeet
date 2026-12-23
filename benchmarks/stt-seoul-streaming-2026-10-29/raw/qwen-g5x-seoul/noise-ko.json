@@ -1,0 +1,1648 @@
+{
+ "label": "qwen-g5x-seoul",
+ "provider": "qwen3-asr",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-qwen-streaming-g5x",
+ "model_chunk_ms": 1000,
+ "case": "noise-ko",
+ "case_description": "FLEURS + 역재생 babble 70%·핑크 노이즈 30%, SNR 10 dB",
+ "started_at": "2026-10-29T01:02:39.701759+00:00",
+ "results": [
+  {
+   "sample_id": "fleurs-ko-test-row-0-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "다리 밑 수직 간격은 15미터이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3월까지이다",
+   "audio_seconds": 12.48,
+   "text": "다리 및 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이천십칠 년 삼 월까지이다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.317268,
+   "first_partial_seconds": 1.274097,
+   "final_lag_seconds": 1.124787,
+   "end_to_end_seconds": 13.663797,
+   "audio_send_seconds": 12.480843,
+   "total_seconds": 13.981109,
+   "partial_count": 11,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.317268,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아니에요.",
+     "language": "Korean",
+     "elapsed_seconds": 1.591409,
+     "audio_elapsed_seconds": 1.274097
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다리미 수직.",
+     "language": "Korean",
+     "elapsed_seconds": 2.56954,
+     "audio_elapsed_seconds": 2.252228
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터.",
+     "language": "Korean",
+     "elapsed_seconds": 3.681512,
+     "audio_elapsed_seconds": 3.3642
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는.",
+     "language": "Korean",
+     "elapsed_seconds": 4.549115,
+     "audio_elapsed_seconds": 4.231803
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 시작되었다.",
+     "language": "Korean",
+     "elapsed_seconds": 5.834556,
+     "audio_elapsed_seconds": 5.517244
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며.",
+     "language": "Korean",
+     "elapsed_seconds": 6.648926,
+     "audio_elapsed_seconds": 6.331614
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당.",
+     "language": "Korean",
+     "elapsed_seconds": 7.536285,
+     "audio_elapsed_seconds": 7.218973
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금단.",
+     "language": "Korean",
+     "elapsed_seconds": 8.627092,
+     "audio_elapsed_seconds": 8.30978
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이천십칠",
+     "language": "Korean",
+     "elapsed_seconds": 9.653314,
+     "audio_elapsed_seconds": 9.336002
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이천십칠 년 삼 월까지.",
+     "language": "Korean",
+     "elapsed_seconds": 10.706398,
+     "audio_elapsed_seconds": 10.389086
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다름인 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이천십칠 년 삼 월까지이다.",
+     "language": "Korean",
+     "elapsed_seconds": 11.553611,
+     "audio_elapsed_seconds": 11.236298
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다리 및 수직 간격은 십오 미터이며 공사는 이천십일 년 팔 월에 마무리 되었으며 해당 다리의 통행 금지는 이천십칠 년 삼 월까지이다.",
+     "language": "Korean",
+     "elapsed_seconds": 13.9221,
+     "audio_elapsed_seconds": 13.604787
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 13.922147,
+     "audio_elapsed_seconds": 13.604834
+    }
+   ],
+   "errors": 13,
+   "reference_chars": 53,
+   "cer": 0.24528301886792453,
+   "first_caption_seconds": 1.274097,
+   "caption_update_count": 12,
+   "caption_update_times_seconds": [
+    1.274097,
+    2.252228,
+    3.3642,
+    4.231803,
+    5.517244,
+    6.331614,
+    7.218973,
+    8.30978,
+    9.336002,
+    10.389086,
+    11.236298,
+    13.604787
+   ],
+   "caption_update_intervals_seconds": [
+    0.978131,
+    1.111972,
+    0.867603,
+    1.285441,
+    0.81437,
+    0.887359,
+    1.090807,
+    1.026222,
+    1.053084,
+    0.847212,
+    2.368489
+   ],
+   "caption_update_interval_median_seconds": 1.026222,
+   "caption_update_interval_p90_seconds": 1.285441,
+   "ended_seconds": 13.604834,
+   "missing_final_caption": false,
+   "sha256": "d52887fbd78d43aa53c6ca23d5e2b421309dd7e6d705292f852bd646d8a1e55f",
+   "source_id": "fleurs-ko-test-row-0"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-1-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "델 포트로가 2세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이 브레이크가 필요했다",
+   "audio_seconds": 10.8,
+   "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이브레이크가 필요했다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.321499,
+   "first_partial_seconds": 1.216552,
+   "final_lag_seconds": 0.798825,
+   "end_to_end_seconds": 11.656396,
+   "audio_send_seconds": 10.801057,
+   "total_seconds": 11.977945,
+   "partial_count": 9,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.321499,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "Korean",
+     "elapsed_seconds": 1.538102,
+     "audio_elapsed_seconds": 1.216552
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로.",
+     "language": "Korean",
+     "elapsed_seconds": 2.573895,
+     "audio_elapsed_seconds": 2.252345
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에.",
+     "language": "Korean",
+     "elapsed_seconds": 3.60955,
+     "audio_elapsed_seconds": 3.288001
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴스.",
+     "language": "Korean",
+     "elapsed_seconds": 4.5683,
+     "audio_elapsed_seconds": 4.24675
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만.",
+     "language": "Korean",
+     "elapsed_seconds": 5.687968,
+     "audio_elapsed_seconds": 5.366418
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 육 대 육.",
+     "language": "Korean",
+     "elapsed_seconds": 6.649062,
+     "audio_elapsed_seconds": 6.327512
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 육 대 육이 된 후 다시.",
+     "language": "Korean",
+     "elapsed_seconds": 7.612768,
+     "audio_elapsed_seconds": 7.291219
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 육 대 육이 된 후 다시 타이브레이크가.",
+     "language": "Korean",
+     "elapsed_seconds": 8.610514,
+     "audio_elapsed_seconds": 8.288964
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 육 대 육이 된 후 다시 타이브레이크가 필요했다.",
+     "language": "Korean",
+     "elapsed_seconds": 9.638027,
+     "audio_elapsed_seconds": 9.316477
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "데일 포트로가 이 세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이브레이크가 필요했다.",
+     "language": "Korean",
+     "elapsed_seconds": 11.920375,
+     "audio_elapsed_seconds": 11.598825
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 11.92042,
+     "audio_elapsed_seconds": 11.598871
+    }
+   ],
+   "errors": 3,
+   "reference_chars": 41,
+   "cer": 0.07317073170731707,
+   "first_caption_seconds": 1.216552,
+   "caption_update_count": 10,
+   "caption_update_times_seconds": [
+    1.216552,
+    2.252345,
+    3.288001,
+    4.24675,
+    5.366418,
+    6.327512,
+    7.291219,
+    8.288964,
+    9.316477,
+    11.598825
+   ],
+   "caption_update_intervals_seconds": [
+    1.035793,
+    1.035656,
+    0.958749,
+    1.119668,
+    0.961094,
+    0.963707,
+    0.997745,
+    1.027513,
+    2.282348
+   ],
+   "caption_update_interval_median_seconds": 1.027513,
+   "caption_update_interval_p90_seconds": 1.3522040000000002,
+   "ended_seconds": 11.598871,
+   "missing_final_caption": false,
+   "sha256": "abc92f47565ba406192aeb35029e17fc59577238bf8672242c8f76caaa58d627",
+   "source_id": "fleurs-ko-test-row-1"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-2-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "염소 사육은 대략 일만 년 전에 이란의 자그로스산맥에서 시작한 것으로 보입니다",
+   "audio_seconds": 8.94,
+   "text": "염소 사육은 대략 일만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.320111,
+   "first_partial_seconds": 1.254386,
+   "final_lag_seconds": 0.634694,
+   "end_to_end_seconds": 9.635513,
+   "audio_send_seconds": 8.941091,
+   "total_seconds": 9.955665,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.320111,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 1.574538,
+     "audio_elapsed_seconds": 1.254386
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은.",
+     "language": "Korean",
+     "elapsed_seconds": 2.572064,
+     "audio_elapsed_seconds": 2.251912
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은 대략 1만 년.",
+     "language": "Korean",
+     "elapsed_seconds": 3.645645,
+     "audio_elapsed_seconds": 3.325493
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은 대략 1만 년 전에 이란의 자.",
+     "language": "Korean",
+     "elapsed_seconds": 4.587161,
+     "audio_elapsed_seconds": 4.267009
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서.",
+     "language": "Korean",
+     "elapsed_seconds": 5.725435,
+     "audio_elapsed_seconds": 5.405283
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은 대략 1만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.657213,
+     "audio_elapsed_seconds": 6.337061
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "염소 사육은 대략 일만 년 전에 이란의 자그로스 산맥에서 시작한 것으로 보입니다.",
+     "language": "Korean",
+     "elapsed_seconds": 9.894846,
+     "audio_elapsed_seconds": 9.574694
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 9.894892,
+     "audio_elapsed_seconds": 9.57474
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 33,
+   "cer": 0.0,
+   "first_caption_seconds": 1.254386,
+   "caption_update_count": 7,
+   "caption_update_times_seconds": [
+    1.254386,
+    2.251912,
+    3.325493,
+    4.267009,
+    5.405283,
+    6.337061,
+    9.574694
+   ],
+   "caption_update_intervals_seconds": [
+    0.997526,
+    1.073581,
+    0.941516,
+    1.138274,
+    0.931778,
+    3.237633
+   ],
+   "caption_update_interval_median_seconds": 1.0355535,
+   "caption_update_interval_p90_seconds": 2.1879535,
+   "ended_seconds": 9.57474,
+   "missing_final_caption": false,
+   "sha256": "7ebd2571f71c07d79465fdfb74f656dd6379134220bcf4f6bc7618c04d2322c3",
+   "source_id": "fleurs-ko-test-row-2"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-3-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다",
+   "audio_seconds": 12.54,
+   "text": "겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.327297,
+   "first_partial_seconds": 1.218329,
+   "final_lag_seconds": 0.91702,
+   "end_to_end_seconds": 13.515505,
+   "audio_send_seconds": 12.540734,
+   "total_seconds": 13.842856,
+   "partial_count": 11,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.327297,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "어.",
+     "language": "Korean",
+     "elapsed_seconds": 1.54568,
+     "audio_elapsed_seconds": 1.218329
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "초",
+     "language": "Korean",
+     "elapsed_seconds": 2.486076,
+     "audio_elapsed_seconds": 2.158725
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북바이트에.",
+     "language": "Korean",
+     "elapsed_seconds": 3.597147,
+     "audio_elapsed_seconds": 3.269796
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는.",
+     "language": "Korean",
+     "elapsed_seconds": 4.537735,
+     "audio_elapsed_seconds": 4.210385
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과",
+     "language": "Korean",
+     "elapsed_seconds": 5.717363,
+     "audio_elapsed_seconds": 5.390013
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤.",
+     "language": "Korean",
+     "elapsed_seconds": 6.693409,
+     "audio_elapsed_seconds": 6.366058
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음을 내뿜는다.",
+     "language": "Korean",
+     "elapsed_seconds": 7.736416,
+     "audio_elapsed_seconds": 7.409065
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음을 발생하기 때문에.",
+     "language": "Korean",
+     "elapsed_seconds": 8.46525,
+     "audio_elapsed_seconds": 8.137899
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에.",
+     "language": "Korean",
+     "elapsed_seconds": 9.624181,
+     "audio_elapsed_seconds": 9.29683
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인.",
+     "language": "Korean",
+     "elapsed_seconds": 10.700838,
+     "audio_elapsed_seconds": 10.373487
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울의 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다.",
+     "language": "Korean",
+     "elapsed_seconds": 11.602584,
+     "audio_elapsed_seconds": 11.275233
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "겨울에 북 발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다.",
+     "language": "Korean",
+     "elapsed_seconds": 13.784371,
+     "audio_elapsed_seconds": 13.45702
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 13.784415,
+     "audio_elapsed_seconds": 13.457064
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 50,
+   "cer": 0.0,
+   "first_caption_seconds": 1.218329,
+   "caption_update_count": 12,
+   "caption_update_times_seconds": [
+    1.218329,
+    2.158725,
+    3.269796,
+    4.210385,
+    5.390013,
+    6.366058,
+    7.409065,
+    8.137899,
+    9.29683,
+    10.373487,
+    11.275233,
+    13.45702
+   ],
+   "caption_update_intervals_seconds": [
+    0.940396,
+    1.111071,
+    0.940589,
+    1.179628,
+    0.976045,
+    1.043007,
+    0.728834,
+    1.158931,
+    1.076657,
+    0.901746,
+    2.181787
+   ],
+   "caption_update_interval_median_seconds": 1.043007,
+   "caption_update_interval_p90_seconds": 1.179628,
+   "ended_seconds": 13.457064,
+   "missing_final_caption": false,
+   "sha256": "23b390f3f0c36c50733f104057a904c46b874b75f4eff37d490f665c44251ac6",
+   "source_id": "fleurs-ko-test-row-3"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-4-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프에 비유된다",
+   "audio_seconds": 12.12,
+   "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래프에 비유된다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.320667,
+   "first_partial_seconds": 1.21781,
+   "final_lag_seconds": 1.038107,
+   "end_to_end_seconds": 13.217379,
+   "audio_send_seconds": 12.12072,
+   "total_seconds": 13.538098,
+   "partial_count": 10,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.320667,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "Korean",
+     "elapsed_seconds": 1.538529,
+     "audio_elapsed_seconds": 1.21781
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이.",
+     "language": "Korean",
+     "elapsed_seconds": 2.591456,
+     "audio_elapsed_seconds": 2.270737
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빛.",
+     "language": "Korean",
+     "elapsed_seconds": 3.662172,
+     "audio_elapsed_seconds": 3.341454
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은.",
+     "language": "Korean",
+     "elapsed_seconds": 4.548877,
+     "audio_elapsed_seconds": 4.228159
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구.",
+     "language": "Korean",
+     "elapsed_seconds": 5.744949,
+     "audio_elapsed_seconds": 5.42423
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히.",
+     "language": "Korean",
+     "elapsed_seconds": 6.686235,
+     "audio_elapsed_seconds": 6.365517
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에.",
+     "language": "Korean",
+     "elapsed_seconds": 7.613531,
+     "audio_elapsed_seconds": 7.292813
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝.",
+     "language": "Korean",
+     "elapsed_seconds": 8.519964,
+     "audio_elapsed_seconds": 8.199246
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래프",
+     "language": "Korean",
+     "elapsed_seconds": 9.697122,
+     "audio_elapsed_seconds": 9.376403
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래프에 비유된다.",
+     "language": "Korean",
+     "elapsed_seconds": 10.654263,
+     "audio_elapsed_seconds": 10.333544
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대 그래프에 비유된다.",
+     "language": "Korean",
+     "elapsed_seconds": 13.478825,
+     "audio_elapsed_seconds": 13.158107
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 13.478879,
+     "audio_elapsed_seconds": 13.15816
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 52,
+   "cer": 0.0,
+   "first_caption_seconds": 1.21781,
+   "caption_update_count": 10,
+   "caption_update_times_seconds": [
+    1.21781,
+    2.270737,
+    3.341454,
+    4.228159,
+    5.42423,
+    6.365517,
+    7.292813,
+    8.199246,
+    9.376403,
+    10.333544
+   ],
+   "caption_update_intervals_seconds": [
+    1.052927,
+    1.070717,
+    0.886705,
+    1.196071,
+    0.941287,
+    0.927296,
+    0.906433,
+    1.177157,
+    0.957141
+   ],
+   "caption_update_interval_median_seconds": 0.957141,
+   "caption_update_interval_p90_seconds": 1.1809398,
+   "ended_seconds": 13.15816,
+   "missing_final_caption": false,
+   "sha256": "56aa59397ff4314659fc7c79086960384390a672d83c7be45c85b25cb62a1779",
+   "source_id": "fleurs-ko-test-row-4"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-5-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "합금은 기본적으로 금속 두 개 이상의 혼합물이다 주기율표 상에 원소가 많이 있다는 것을 잊지 마라",
+   "audio_seconds": 9.9,
+   "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.322804,
+   "first_partial_seconds": 1.219022,
+   "final_lag_seconds": 0.743767,
+   "end_to_end_seconds": 10.704506,
+   "audio_send_seconds": 9.900934,
+   "total_seconds": 11.027359,
+   "partial_count": 8,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.322804,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네.",
+     "language": "Korean",
+     "elapsed_seconds": 1.541876,
+     "audio_elapsed_seconds": 1.219022
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로.",
+     "language": "Korean",
+     "elapsed_seconds": 2.576588,
+     "audio_elapsed_seconds": 2.253735
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개",
+     "language": "Korean",
+     "elapsed_seconds": 3.593716,
+     "audio_elapsed_seconds": 3.270862
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다.",
+     "language": "Korean",
+     "elapsed_seconds": 4.627896,
+     "audio_elapsed_seconds": 4.305043
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율",
+     "language": "Korean",
+     "elapsed_seconds": 5.672742,
+     "audio_elapsed_seconds": 5.349888
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가",
+     "language": "Korean",
+     "elapsed_seconds": 6.671825,
+     "audio_elapsed_seconds": 6.348971
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을.",
+     "language": "Korean",
+     "elapsed_seconds": 7.600409,
+     "audio_elapsed_seconds": 7.277555
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.",
+     "language": "Korean",
+     "elapsed_seconds": 8.577057,
+     "audio_elapsed_seconds": 8.254203
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "합금은 기본적으로 금속 두 개 이상의 혼합물이다. 주기율표상의 원소가 많이 있다는 것을 잊지 마라.",
+     "language": "Korean",
+     "elapsed_seconds": 10.966621,
+     "audio_elapsed_seconds": 10.643767
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.966669,
+     "audio_elapsed_seconds": 10.643816
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 40,
+   "cer": 0.025,
+   "first_caption_seconds": 1.219022,
+   "caption_update_count": 8,
+   "caption_update_times_seconds": [
+    1.219022,
+    2.253735,
+    3.270862,
+    4.305043,
+    5.349888,
+    6.348971,
+    7.277555,
+    8.254203
+   ],
+   "caption_update_intervals_seconds": [
+    1.034713,
+    1.017127,
+    1.034181,
+    1.044845,
+    0.999083,
+    0.928584,
+    0.976648
+   ],
+   "caption_update_interval_median_seconds": 1.017127,
+   "caption_update_interval_p90_seconds": 1.0387658,
+   "ended_seconds": 10.643816,
+   "missing_final_caption": false,
+   "sha256": "5cfb25fcacd3ed267d9ab8ff99bda2e77274928122c9d9275c5c502820f8bdc7",
+   "source_id": "fleurs-ko-test-row-5"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-6-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "\"1940년 8월 15일 연합군은 프랑스 남부를 침략했고 이 침략은 \"드래군 작전\"\"이라 불렸다. ",
+   "audio_seconds": 13.62,
+   "text": "1940년 8월 15일, 연합군은 프랑스 남부를 침략했고, 이 침략은 드래곤 작전이라 불렸다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.32448,
+   "first_partial_seconds": 1.217637,
+   "final_lag_seconds": 0.910594,
+   "end_to_end_seconds": 14.590384,
+   "audio_send_seconds": 13.620833,
+   "total_seconds": 14.914908,
+   "partial_count": 11,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.32448,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아.",
+     "language": "Korean",
+     "elapsed_seconds": 1.542161,
+     "audio_elapsed_seconds": 1.217637
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇지.",
+     "language": "Korean",
+     "elapsed_seconds": 2.538932,
+     "audio_elapsed_seconds": 2.214408
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십.",
+     "language": "Korean",
+     "elapsed_seconds": 3.537338,
+     "audio_elapsed_seconds": 3.212814
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월십오일.",
+     "language": "Korean",
+     "elapsed_seconds": 4.609842,
+     "audio_elapsed_seconds": 4.285318
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합.",
+     "language": "Korean",
+     "elapsed_seconds": 5.673306,
+     "audio_elapsed_seconds": 5.348782
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스",
+     "language": "Korean",
+     "elapsed_seconds": 6.635661,
+     "audio_elapsed_seconds": 6.311137
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스 남부를 침략했.",
+     "language": "Korean",
+     "elapsed_seconds": 7.669898,
+     "audio_elapsed_seconds": 7.345374
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스 남부를 침략했고.",
+     "language": "Korean",
+     "elapsed_seconds": 8.50247,
+     "audio_elapsed_seconds": 8.177946
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스 남부를 침략했고 이 침략은",
+     "language": "Korean",
+     "elapsed_seconds": 9.698297,
+     "audio_elapsed_seconds": 9.373773
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스 남부를 침략했고 이 침략은 드래군 작전이라.",
+     "language": "Korean",
+     "elapsed_seconds": 10.722632,
+     "audio_elapsed_seconds": 10.398108
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "천구백사십년 팔월 십오일, 연합군은 프랑스 남부를 침략했고 이 침략은 드래군 작전이라 불렸다.",
+     "language": "Korean",
+     "elapsed_seconds": 11.579562,
+     "audio_elapsed_seconds": 11.255038
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "1940년 8월 15일, 연합군은 프랑스 남부를 침략했고, 이 침략은 드래곤 작전이라 불렸다.",
+     "language": "Korean",
+     "elapsed_seconds": 14.855118,
+     "audio_elapsed_seconds": 14.530594
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 14.855166,
+     "audio_elapsed_seconds": 14.530642
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 38,
+   "cer": 0.02631578947368421,
+   "first_caption_seconds": 1.217637,
+   "caption_update_count": 12,
+   "caption_update_times_seconds": [
+    1.217637,
+    2.214408,
+    3.212814,
+    4.285318,
+    5.348782,
+    6.311137,
+    7.345374,
+    8.177946,
+    9.373773,
+    10.398108,
+    11.255038,
+    14.530594
+   ],
+   "caption_update_intervals_seconds": [
+    0.996771,
+    0.998406,
+    1.072504,
+    1.063464,
+    0.962355,
+    1.034237,
+    0.832572,
+    1.195827,
+    1.024335,
+    0.85693,
+    3.275556
+   ],
+   "caption_update_interval_median_seconds": 1.024335,
+   "caption_update_interval_p90_seconds": 1.195827,
+   "ended_seconds": 14.530642,
+   "missing_final_caption": false,
+   "sha256": "1b7553ef22833822872e8d6687fde49e412f292699205f43cf5f646828e18aee",
+   "source_id": "fleurs-ko-test-row-6"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-7-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다",
+   "audio_seconds": 7.02,
+   "text": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.327505,
+   "first_partial_seconds": 1.23897,
+   "final_lag_seconds": 0.885043,
+   "end_to_end_seconds": 7.964078,
+   "audio_send_seconds": 7.020723,
+   "total_seconds": 8.291628,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.327505,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도.",
+     "language": "Korean",
+     "elapsed_seconds": 1.56652,
+     "audio_elapsed_seconds": 1.23897
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을.",
+     "language": "Korean",
+     "elapsed_seconds": 2.637077,
+     "audio_elapsed_seconds": 2.309527
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을 듣고 모든 표지판",
+     "language": "Korean",
+     "elapsed_seconds": 3.636208,
+     "audio_elapsed_seconds": 3.308658
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고.",
+     "language": "Korean",
+     "elapsed_seconds": 4.578272,
+     "audio_elapsed_seconds": 4.250722
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한.",
+     "language": "Korean",
+     "elapsed_seconds": 5.755021,
+     "audio_elapsed_seconds": 5.427471
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.720118,
+     "audio_elapsed_seconds": 6.392568
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다.",
+     "language": "Korean",
+     "elapsed_seconds": 8.232593,
+     "audio_elapsed_seconds": 7.905043
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 8.232634,
+     "audio_elapsed_seconds": 7.905084
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 39,
+   "cer": 0.0,
+   "first_caption_seconds": 1.23897,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.23897,
+    2.309527,
+    3.308658,
+    4.250722,
+    5.427471,
+    6.392568
+   ],
+   "caption_update_intervals_seconds": [
+    1.070557,
+    0.999131,
+    0.942064,
+    1.176749,
+    0.965097
+   ],
+   "caption_update_interval_median_seconds": 0.999131,
+   "caption_update_interval_p90_seconds": 1.1342722,
+   "ended_seconds": 7.905084,
+   "missing_final_caption": false,
+   "sha256": "346c6def5091c2306bc159918cd1f3d285f52cff565131b48171bf32aeb778b6",
+   "source_id": "fleurs-ko-test-row-7"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-8-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 없던 운행 중단 시에는 자동 시스템을 통해 스페인어 영어 프랑스어 아라비아어 일본어를 포함한 다양한 언어로 방송됩니다",
+   "audio_seconds": 18.9,
+   "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어, 프랑스어, 아라비아어, 에이비 언어를 포함한 다양한 언어로 방송됩니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.323418,
+   "first_partial_seconds": 1.217483,
+   "final_lag_seconds": 0.349073,
+   "end_to_end_seconds": 19.311407,
+   "audio_send_seconds": 18.900823,
+   "total_seconds": 19.634874,
+   "partial_count": 18,
+   "final_count": 2,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.323418,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아.",
+     "language": "Korean",
+     "elapsed_seconds": 1.540951,
+     "audio_elapsed_seconds": 1.217483
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지.",
+     "language": "Korean",
+     "elapsed_seconds": 2.526316,
+     "audio_elapsed_seconds": 2.202849
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규화.",
+     "language": "Korean",
+     "elapsed_seconds": 3.574708,
+     "audio_elapsed_seconds": 3.251241
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은.",
+     "language": "Korean",
+     "elapsed_seconds": 4.553288,
+     "audio_elapsed_seconds": 4.229821
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카찰로.",
+     "language": "Korean",
+     "elapsed_seconds": 5.67448,
+     "audio_elapsed_seconds": 5.351013
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만.",
+     "language": "Korean",
+     "elapsed_seconds": 6.6533,
+     "audio_elapsed_seconds": 6.329833
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나.",
+     "language": "Korean",
+     "elapsed_seconds": 7.580238,
+     "audio_elapsed_seconds": 7.256771
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운에.",
+     "language": "Korean",
+     "elapsed_seconds": 8.612758,
+     "audio_elapsed_seconds": 8.28929
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는.",
+     "language": "Korean",
+     "elapsed_seconds": 9.675889,
+     "audio_elapsed_seconds": 9.352421
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템",
+     "language": "Korean",
+     "elapsed_seconds": 10.638138,
+     "audio_elapsed_seconds": 10.314671
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스피",
+     "language": "Korean",
+     "elapsed_seconds": 11.639004,
+     "audio_elapsed_seconds": 11.315537
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어",
+     "language": "Korean",
+     "elapsed_seconds": 12.580855,
+     "audio_elapsed_seconds": 12.257388
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어, 프랑스어",
+     "language": "Korean",
+     "elapsed_seconds": 13.697456,
+     "audio_elapsed_seconds": 13.373988
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어, 프랑스어, 아랍어",
+     "language": "Korean",
+     "elapsed_seconds": 14.641576,
+     "audio_elapsed_seconds": 14.318109
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어, 프랑스어, 아라비아어, 에이비",
+     "language": "Korean",
+     "elapsed_seconds": 15.637644,
+     "audio_elapsed_seconds": 15.314177
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 앞다운행 중단 시에는 자동 시스템을 통해 스페인어, 영어, 프랑스어, 아라비아어, 에이비",
+     "language": "Korean",
+     "elapsed_seconds": 15.637696,
+     "audio_elapsed_seconds": 15.314229
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "포널을 포함한.",
+     "language": "Korean",
+     "elapsed_seconds": 16.496596,
+     "audio_elapsed_seconds": 16.173129
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "언어를 포함한 다양한 언어로 방.",
+     "language": "Korean",
+     "elapsed_seconds": 17.71408,
+     "audio_elapsed_seconds": 17.390613
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "언어를 포함한 다양한 언어로 방송됩니다.",
+     "language": "Korean",
+     "elapsed_seconds": 18.595057,
+     "audio_elapsed_seconds": 18.27159
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "언어를 포함한 다양한 언어로 방송됩니다.",
+     "language": "Korean",
+     "elapsed_seconds": 19.572541,
+     "audio_elapsed_seconds": 19.249073
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 19.572593,
+     "audio_elapsed_seconds": 19.249125
+    }
+   ],
+   "errors": 6,
+   "reference_chars": 76,
+   "cer": 0.07894736842105263,
+   "first_caption_seconds": 1.217483,
+   "caption_update_count": 18,
+   "caption_update_times_seconds": [
+    1.217483,
+    2.202849,
+    3.251241,
+    4.229821,
+    5.351013,
+    6.329833,
+    7.256771,
+    8.28929,
+    9.352421,
+    10.314671,
+    11.315537,
+    12.257388,
+    13.373988,
+    14.318109,
+    15.314177,
+    16.173129,
+    17.390613,
+    18.27159
+   ],
+   "caption_update_intervals_seconds": [
+    0.985366,
+    1.048392,
+    0.97858,
+    1.121192,
+    0.97882,
+    0.926938,
+    1.032519,
+    1.063131,
+    0.96225,
+    1.000866,
+    0.941851,
+    1.1166,
+    0.944121,
+    0.996068,
+    0.858952,
+    1.217484,
+    0.880977
+   ],
+   "caption_update_interval_median_seconds": 0.985366,
+   "caption_update_interval_p90_seconds": 1.1184368,
+   "ended_seconds": 19.249125,
+   "missing_final_caption": false,
+   "sha256": "1b3abee807b899da322345a205d7c9da95a0a5e15f0ff932f83c9c095e5270de",
+   "source_id": "fleurs-ko-test-row-8"
+  },
+  {
+   "sample_id": "fleurs-ko-test-row-9-snr10",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "교전이 발발한 직후 영국은 독일에 대한 해상 봉쇄를 시작한다",
+   "audio_seconds": 4.8,
+   "text": "교전이 발발한 직후 영국은 독일에 대한 해상 공세를 시작한다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.316799,
+   "first_partial_seconds": 1.2381,
+   "final_lag_seconds": 0.513398,
+   "end_to_end_seconds": 5.372555,
+   "audio_send_seconds": 4.800255,
+   "total_seconds": 5.6894,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.316799,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "교촌.",
+     "language": "Korean",
+     "elapsed_seconds": 1.554944,
+     "audio_elapsed_seconds": 1.2381
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "교전이 발발한 직후 영.",
+     "language": "Korean",
+     "elapsed_seconds": 2.643295,
+     "audio_elapsed_seconds": 2.32645
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "교전이 발발한 직후 영국은 독일에 대한",
+     "language": "Korean",
+     "elapsed_seconds": 3.622099,
+     "audio_elapsed_seconds": 3.305254
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "교전이 발발한 직후 영국은 독일에 대한 해상 공세를 시작하였다.",
+     "language": "Korean",
+     "elapsed_seconds": 4.620154,
+     "audio_elapsed_seconds": 4.303309
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "교전이 발발한 직후 영국은 독일에 대한 해상 공세를 시작한다.",
+     "language": "Korean",
+     "elapsed_seconds": 5.630243,
+     "audio_elapsed_seconds": 5.313398
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 5.630303,
+     "audio_elapsed_seconds": 5.313459
+    }
+   ],
+   "errors": 2,
+   "reference_chars": 25,
+   "cer": 0.08,
+   "first_caption_seconds": 1.2381,
+   "caption_update_count": 5,
+   "caption_update_times_seconds": [
+    1.2381,
+    2.32645,
+    3.305254,
+    4.303309,
+    5.313398
+   ],
+   "caption_update_intervals_seconds": [
+    1.08835,
+    0.978804,
+    0.998055,
+    1.010089
+   ],
+   "caption_update_interval_median_seconds": 1.004072,
+   "caption_update_interval_p90_seconds": 1.0648716999999999,
+   "ended_seconds": 5.313459,
+   "missing_final_caption": false,
+   "sha256": "90a137b92bb8fb1074da7a93656eb68bb7c32c35ba57a28348cfa78b008cd938",
+   "source_id": "fleurs-ko-test-row-9"
+  }
+ ],
+ "finished_at": "2026-10-29T01:04:42.559063+00:00"
+}

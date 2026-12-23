@@ -1,0 +1,271 @@
+{
+ "label": "qwen-g6x-seoul-retry",
+ "provider": "qwen3-asr",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-qwen-streaming",
+ "model_chunk_ms": 1000,
+ "case": "nonspeech-ko",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:28:22.220357+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.341964,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.066396,
+   "audio_send_seconds": 10.000675,
+   "total_seconds": 10.40842,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.341964,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.347859,
+     "audio_elapsed_seconds": 10.005835
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.005835,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "그렇죠.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.348001,
+   "first_partial_seconds": 1.248079,
+   "final_lag_seconds": 0.128594,
+   "end_to_end_seconds": 10.191076,
+   "audio_send_seconds": 10.000547,
+   "total_seconds": 10.539119,
+   "partial_count": 3,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.348001,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 1.596121,
+     "audio_elapsed_seconds": 1.248079
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇지.",
+     "language": "Korean",
+     "elapsed_seconds": 9.595051,
+     "audio_elapsed_seconds": 9.247008
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 10.476582,
+     "audio_elapsed_seconds": 10.128539
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇죠.",
+     "language": "Korean",
+     "elapsed_seconds": 10.476637,
+     "audio_elapsed_seconds": 10.128594
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.477716,
+     "audio_elapsed_seconds": 10.129673
+    }
+   ],
+   "errors": 3,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": 1.248079,
+   "caption_update_count": 3,
+   "caption_update_times_seconds": [
+    1.248079,
+    9.247008,
+    10.128539
+   ],
+   "caption_update_intervals_seconds": [
+    7.998929,
+    0.881531
+   ],
+   "caption_update_interval_median_seconds": 4.440230000000001,
+   "caption_update_interval_p90_seconds": 7.2871892,
+   "ended_seconds": 10.129673,
+   "missing_final_caption": false,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "우리가 이걸로 시작해서 이걸로 끝까지 이어나가면 되는 거예요.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.314755,
+   "first_partial_seconds": 1.227849,
+   "final_lag_seconds": 0.146647,
+   "end_to_end_seconds": 10.207001,
+   "audio_send_seconds": 10.000952,
+   "total_seconds": 10.521814,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.314755,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "어디에",
+     "language": "Korean",
+     "elapsed_seconds": 1.542662,
+     "audio_elapsed_seconds": 1.227849
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "그렇지.",
+     "language": "Korean",
+     "elapsed_seconds": 2.521299,
+     "audio_elapsed_seconds": 2.206486
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가.",
+     "language": "Korean",
+     "elapsed_seconds": 3.482793,
+     "audio_elapsed_seconds": 3.16798
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가 이걸로 시작하는 것이지.",
+     "language": "Korean",
+     "elapsed_seconds": 4.561616,
+     "audio_elapsed_seconds": 4.246803
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가 이걸로 시작해서 이걸로 끝내는 거야.",
+     "language": "Korean",
+     "elapsed_seconds": 5.719783,
+     "audio_elapsed_seconds": 5.40497
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가 이걸로 시작해서 이걸로 끝까지 이어나가면 되는 거예요.",
+     "language": "Korean",
+     "elapsed_seconds": 7.627193,
+     "audio_elapsed_seconds": 7.31238
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "우리가 이걸로 시작해서 이걸로 끝까지 이어나가면 되는 거예요.",
+     "language": "Korean",
+     "elapsed_seconds": 10.461461,
+     "audio_elapsed_seconds": 10.146647
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.461515,
+     "audio_elapsed_seconds": 10.146702
+    }
+   ],
+   "errors": 26,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": 1.227849,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.227849,
+    2.206486,
+    3.16798,
+    4.246803,
+    5.40497,
+    7.31238
+   ],
+   "caption_update_intervals_seconds": [
+    0.978637,
+    0.961494,
+    1.078823,
+    1.158167,
+    1.90741
+   ],
+   "caption_update_interval_median_seconds": 1.078823,
+   "caption_update_interval_p90_seconds": 1.6077128,
+   "ended_seconds": 10.146702,
+   "missing_final_caption": false,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:28:53.690001+00:00"
+}

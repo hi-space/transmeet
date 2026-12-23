@@ -1,0 +1,52 @@
+{
+  "case": "fast-ko",
+  "description": "FLEURS 0-4행을 1.25배속(피치 유지, ffmpeg atempo)",
+  "tempo": 1.25,
+  "samples": [
+    {
+      "id": "fleurs-ko-test-row-0-x125",
+      "source_id": "fleurs-ko-test-row-0",
+      "language": "ko",
+      "reference": "다리 밑 수직 간격은 15미터이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3월까지이다",
+      "audio": "fast-ko/fleurs-ko-test-row-0-x125.wav",
+      "audio_seconds": 9.99625,
+      "sha256": "06cbf2eaceeb59515154d78f95ecf71a516b1f868926684aa9e23b4733cabcae"
+    },
+    {
+      "id": "fleurs-ko-test-row-1-x125",
+      "source_id": "fleurs-ko-test-row-1",
+      "language": "ko",
+      "reference": "델 포트로가 2세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이 브레이크가 필요했다",
+      "audio": "fast-ko/fleurs-ko-test-row-1-x125.wav",
+      "audio_seconds": 8.650875,
+      "sha256": "579adc6ad1a71537f826019c41a8eed47d4074c325a3a2a324de91a6db81e2c4"
+    },
+    {
+      "id": "fleurs-ko-test-row-2-x125",
+      "source_id": "fleurs-ko-test-row-2",
+      "language": "ko",
+      "reference": "염소 사육은 대략 일만 년 전에 이란의 자그로스산맥에서 시작한 것으로 보입니다",
+      "audio": "fast-ko/fleurs-ko-test-row-2-x125.wav",
+      "audio_seconds": 7.16575,
+      "sha256": "670ac1f3d0e6149b56ba0b138db18684aae5c90f7e5f01017663c43a62c41527"
+    },
+    {
+      "id": "fleurs-ko-test-row-3-x125",
+      "source_id": "fleurs-ko-test-row-3",
+      "language": "ko",
+      "reference": "겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다",
+      "audio": "fast-ko/fleurs-ko-test-row-3-x125.wav",
+      "audio_seconds": 10.055125,
+      "sha256": "7377a022dae0f62379ed452bd182e7f858d7e50f13b991b61c98ebaa7d40d322"
+    },
+    {
+      "id": "fleurs-ko-test-row-4-x125",
+      "source_id": "fleurs-ko-test-row-4",
+      "language": "ko",
+      "reference": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프에 비유된다",
+      "audio": "fast-ko/fleurs-ko-test-row-4-x125.wav",
+      "audio_seconds": 9.7245,
+      "sha256": "9524b504b302da75ecfb0cdd16b33f03f16b91363080be48196d79a36c0e695c"
+    }
+  ]
+}

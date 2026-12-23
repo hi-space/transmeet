@@ -1,0 +1,237 @@
+{
+ "label": "whisper-seoul",
+ "provider": "whisper",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-whisper-streaming",
+ "model_chunk_ms": 1000,
+ "case": "nonspeech-ko",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:14:03.364511+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.317768,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.063942,
+   "audio_send_seconds": 10.000432,
+   "total_seconds": 10.381753,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.317768,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.324721,
+     "audio_elapsed_seconds": 10.00691
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.00691,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.31824,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.140881,
+   "audio_send_seconds": 10.000163,
+   "total_seconds": 10.459159,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.31824,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "",
+     "language": "Korean",
+     "elapsed_seconds": 10.399839,
+     "audio_elapsed_seconds": 10.081561
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.399883,
+     "audio_elapsed_seconds": 10.081605
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.081605,
+   "missing_final_caption": true,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-ko",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "아",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.318279,
+   "first_partial_seconds": 1.252326,
+   "final_lag_seconds": 0.171663,
+   "end_to_end_seconds": 10.23067,
+   "audio_send_seconds": 10.000557,
+   "total_seconds": 10.548994,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.318279,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "네, 감사합니다.",
+     "language": "Korean",
+     "elapsed_seconds": 1.570649,
+     "audio_elapsed_seconds": 1.252326
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 시각 세계였습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 2.701872,
+     "audio_elapsed_seconds": 2.383548
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아",
+     "language": "Korean",
+     "elapsed_seconds": 4.93831,
+     "audio_elapsed_seconds": 4.619987
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 시각 세계였습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.083934,
+     "audio_elapsed_seconds": 5.765611
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아",
+     "language": "Korean",
+     "elapsed_seconds": 8.316825,
+     "audio_elapsed_seconds": 7.998502
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 시각 세계였습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 9.464186,
+     "audio_elapsed_seconds": 9.145862
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "아",
+     "language": "Korean",
+     "elapsed_seconds": 10.489987,
+     "audio_elapsed_seconds": 10.171663
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.490041,
+     "audio_elapsed_seconds": 10.171718
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 0,
+   "cer": null,
+   "first_caption_seconds": 1.252326,
+   "caption_update_count": 7,
+   "caption_update_times_seconds": [
+    1.252326,
+    2.383548,
+    4.619987,
+    5.765611,
+    7.998502,
+    9.145862,
+    10.171663
+   ],
+   "caption_update_intervals_seconds": [
+    1.131222,
+    2.236439,
+    1.145624,
+    2.232891,
+    1.14736,
+    1.025801
+   ],
+   "caption_update_interval_median_seconds": 1.1464919999999998,
+   "caption_update_interval_p90_seconds": 2.2346649999999997,
+   "ended_seconds": 10.171718,
+   "missing_final_caption": false,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:14:34.754739+00:00"
+}

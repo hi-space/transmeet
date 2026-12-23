@@ -1,0 +1,628 @@
+{
+ "label": "whisper-seoul",
+ "provider": "whisper",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-whisper-streaming",
+ "model_chunk_ms": 1000,
+ "case": "fast-en",
+ "case_description": "FLEURS 0-4행을 1.25배속(피치 유지, ffmpeg atempo)",
+ "started_at": "2026-10-29T01:10:34.194760+00:00",
+ "results": [
+  {
+   "sample_id": "fleurs-en-test-row-0-x125",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+   "audio_seconds": 8.460625,
+   "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.340637,
+   "first_partial_seconds": 1.242245,
+   "final_lag_seconds": -0.377624,
+   "end_to_end_seconds": 8.533386,
+   "audio_send_seconds": 8.461684,
+   "total_seconds": 8.874064,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.340637,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However,",
+     "language": "English",
+     "elapsed_seconds": 1.582923,
+     "audio_elapsed_seconds": 1.242245
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow",
+     "language": "English",
+     "elapsed_seconds": 2.722402,
+     "audio_elapsed_seconds": 2.381723
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels,",
+     "language": "English",
+     "elapsed_seconds": 3.863311,
+     "audio_elapsed_seconds": 3.522632
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the web",
+     "language": "English",
+     "elapsed_seconds": 5.00675,
+     "audio_elapsed_seconds": 4.666072
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind",
+     "language": "English",
+     "elapsed_seconds": 6.146693,
+     "audio_elapsed_seconds": 5.806015
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30%.",
+     "language": "English",
+     "elapsed_seconds": 7.295548,
+     "audio_elapsed_seconds": 6.954869
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "However, due to the slow communication channels, styles in the West could lag behind by 25 to 30 years.",
+     "language": "English",
+     "elapsed_seconds": 8.423679,
+     "audio_elapsed_seconds": 8.083001
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 2,
+     "text": "",
+     "language": "English",
+     "elapsed_seconds": 8.814741,
+     "audio_elapsed_seconds": 8.474063
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 8.814781,
+     "audio_elapsed_seconds": 8.474103
+    }
+   ],
+   "errors": 1,
+   "reference_chars": 81,
+   "cer": 0.012345679012345678,
+   "word_errors": 1,
+   "reference_words": 19,
+   "wer": 0.05263157894736842,
+   "first_caption_seconds": 1.242245,
+   "caption_update_count": 7,
+   "caption_update_times_seconds": [
+    1.242245,
+    2.381723,
+    3.522632,
+    4.666072,
+    5.806015,
+    6.954869,
+    8.083001
+   ],
+   "caption_update_intervals_seconds": [
+    1.139478,
+    1.140909,
+    1.14344,
+    1.139943,
+    1.148854,
+    1.128132
+   ],
+   "caption_update_interval_median_seconds": 1.140426,
+   "caption_update_interval_p90_seconds": 1.146147,
+   "ended_seconds": 8.474103,
+   "missing_final_caption": false,
+   "sha256": "6c05bf333ee9a7a18a5b2e988e70adaca3d9eed13a97b56e857bbe484364129f",
+   "source_id": "fleurs-en-test-row-0"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-1-x125",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+   "audio_seconds": 7.024,
+   "text": "All nouns alongside the word SAFE for you always begin with a capital letter, even in the middle of a sentence.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.320528,
+   "first_partial_seconds": 1.243593,
+   "final_lag_seconds": 0.249114,
+   "end_to_end_seconds": 7.332342,
+   "audio_send_seconds": 7.024187,
+   "total_seconds": 7.652913,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.320528,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns almost",
+     "language": "English",
+     "elapsed_seconds": 1.564164,
+     "audio_elapsed_seconds": 1.243593
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world safe.",
+     "language": "English",
+     "elapsed_seconds": 2.707704,
+     "audio_elapsed_seconds": 2.387133
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always speak",
+     "language": "English",
+     "elapsed_seconds": 3.849696,
+     "audio_elapsed_seconds": 3.529126
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always begin with a capital letter",
+     "language": "English",
+     "elapsed_seconds": 4.991164,
+     "audio_elapsed_seconds": 4.670593
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the world say for you always begin with a capital letter even in the middle of",
+     "language": "English",
+     "elapsed_seconds": 6.138074,
+     "audio_elapsed_seconds": 5.817504
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the word SAFE for you always begin with a capital letter, even in the middle of a sentence.",
+     "language": "English",
+     "elapsed_seconds": 7.286638,
+     "audio_elapsed_seconds": 6.966068
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "All nouns alongside the word SAFE for you always begin with a capital letter, even in the middle of a sentence.",
+     "language": "English",
+     "elapsed_seconds": 7.593684,
+     "audio_elapsed_seconds": 7.273114
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 7.593738,
+     "audio_elapsed_seconds": 7.273168
+    }
+   ],
+   "errors": 2,
+   "reference_chars": 88,
+   "cer": 0.022727272727272728,
+   "word_errors": 1,
+   "reference_words": 21,
+   "wer": 0.047619047619047616,
+   "first_caption_seconds": 1.243593,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.243593,
+    2.387133,
+    3.529126,
+    4.670593,
+    5.817504,
+    6.966068
+   ],
+   "caption_update_intervals_seconds": [
+    1.14354,
+    1.141993,
+    1.141467,
+    1.146911,
+    1.148564
+   ],
+   "caption_update_interval_median_seconds": 1.14354,
+   "caption_update_interval_p90_seconds": 1.1479028,
+   "ended_seconds": 7.273168,
+   "missing_final_caption": false,
+   "sha256": "adb52cf2720912726500af85506e6420ce9ca2a40ec4c15ce713cf54642d5bc9",
+   "source_id": "fleurs-en-test-row-1"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-2-x125",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendours recorded by Lord Byron.",
+   "audio_seconds": 9.18425,
+   "text": "To the north and within easy reach is the romantic and fascinating town of Cintra and which was made famous to foreigners after a glowing account of its splendorous recorded by Lord Byron.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.337782,
+   "first_partial_seconds": 1.251976,
+   "final_lag_seconds": 0.411789,
+   "end_to_end_seconds": 9.654372,
+   "audio_send_seconds": 9.184706,
+   "total_seconds": 9.992198,
+   "partial_count": 8,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.337782,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "to the north and within",
+     "language": "English",
+     "elapsed_seconds": 1.589803,
+     "audio_elapsed_seconds": 1.251976
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic",
+     "language": "English",
+     "elapsed_seconds": 2.749446,
+     "audio_elapsed_seconds": 2.41162
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of",
+     "language": "English",
+     "elapsed_seconds": 3.891678,
+     "audio_elapsed_seconds": 3.553851
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made",
+     "language": "English",
+     "elapsed_seconds": 5.03931,
+     "audio_elapsed_seconds": 4.701483
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Cintra and which was made famous.",
+     "language": "English",
+     "elapsed_seconds": 6.171983,
+     "audio_elapsed_seconds": 5.834156
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account",
+     "language": "English",
+     "elapsed_seconds": 7.324451,
+     "audio_elapsed_seconds": 6.986625
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Sintra and which was made famous to foreigners after a glowing account of its splendorous recorded",
+     "language": "English",
+     "elapsed_seconds": 8.466709,
+     "audio_elapsed_seconds": 8.128882
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Cintra and which was made famous to foreigners after a glowing account of its splendorist recorded by Lord Byron.",
+     "language": "English",
+     "elapsed_seconds": 9.619486,
+     "audio_elapsed_seconds": 9.281659
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "To the north and within easy reach is the romantic and fascinating town of Cintra and which was made famous to foreigners after a glowing account of its splendorous recorded by Lord Byron.",
+     "language": "English",
+     "elapsed_seconds": 9.933866,
+     "audio_elapsed_seconds": 9.596039
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 9.933914,
+     "audio_elapsed_seconds": 9.596088
+    }
+   ],
+   "errors": 4,
+   "reference_chars": 154,
+   "cer": 0.025974025974025976,
+   "word_errors": 2,
+   "reference_words": 33,
+   "wer": 0.06060606060606061,
+   "first_caption_seconds": 1.251976,
+   "caption_update_count": 9,
+   "caption_update_times_seconds": [
+    1.251976,
+    2.41162,
+    3.553851,
+    4.701483,
+    5.834156,
+    6.986625,
+    8.128882,
+    9.281659,
+    9.596039
+   ],
+   "caption_update_intervals_seconds": [
+    1.159644,
+    1.142231,
+    1.147632,
+    1.132673,
+    1.152469,
+    1.142257,
+    1.152777,
+    0.31438
+   ],
+   "caption_update_interval_median_seconds": 1.1449445,
+   "caption_update_interval_p90_seconds": 1.1548371,
+   "ended_seconds": 9.596088,
+   "missing_final_caption": false,
+   "sha256": "e2eb25bd277262a143f8f453d86080defe8fe8b346e568c1fdf77867ab7e1401",
+   "source_id": "fleurs-en-test-row-2"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-3-x125",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "The cabbage juice changes color depending on how acidic or basic (alkaline) the chemical is.",
+   "audio_seconds": 4.6150625,
+   "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.351118,
+   "first_partial_seconds": 1.245799,
+   "final_lag_seconds": 0.274303,
+   "end_to_end_seconds": 4.949632,
+   "audio_send_seconds": 4.615705,
+   "total_seconds": 5.300796,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.351118,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes",
+     "language": "English",
+     "elapsed_seconds": 1.596964,
+     "audio_elapsed_seconds": 1.245799
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic",
+     "language": "English",
+     "elapsed_seconds": 2.744821,
+     "audio_elapsed_seconds": 2.393656
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline",
+     "language": "English",
+     "elapsed_seconds": 3.893064,
+     "audio_elapsed_seconds": 3.5419
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+     "language": "English",
+     "elapsed_seconds": 5.037743,
+     "audio_elapsed_seconds": 4.686578
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "The cabbage juice changes color depending on how acidic, basic, alkaline the chemical is.",
+     "language": "English",
+     "elapsed_seconds": 5.240529,
+     "audio_elapsed_seconds": 4.889365
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 5.240576,
+     "audio_elapsed_seconds": 4.889412
+    }
+   ],
+   "errors": 2,
+   "reference_chars": 75,
+   "cer": 0.02666666666666667,
+   "word_errors": 1,
+   "reference_words": 15,
+   "wer": 0.06666666666666667,
+   "first_caption_seconds": 1.245799,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.245799,
+    2.393656,
+    3.5419,
+    4.686578
+   ],
+   "caption_update_intervals_seconds": [
+    1.147857,
+    1.148244,
+    1.144678
+   ],
+   "caption_update_interval_median_seconds": 1.147857,
+   "caption_update_interval_p90_seconds": 1.1481666,
+   "ended_seconds": 4.889412,
+   "missing_final_caption": false,
+   "sha256": "9660505ee127009a416086587caed3353c0406e267c350a56dca21629acbeb4c",
+   "source_id": "fleurs-en-test-row-3"
+  },
+  {
+   "sample_id": "fleurs-en-test-row-4-x125",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+   "audio_seconds": 3.46375,
+   "text": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.356198,
+   "first_partial_seconds": 1.265376,
+   "final_lag_seconds": 0.285064,
+   "end_to_end_seconds": 3.80987,
+   "audio_send_seconds": 3.465151,
+   "total_seconds": 4.166112,
+   "partial_count": 3,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.356198,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them.",
+     "language": "English",
+     "elapsed_seconds": 1.621618,
+     "audio_elapsed_seconds": 1.265376
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs because they have",
+     "language": "English",
+     "elapsed_seconds": 2.765549,
+     "audio_elapsed_seconds": 2.409308
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "language": "English",
+     "elapsed_seconds": 3.913071,
+     "audio_elapsed_seconds": 3.55683
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+     "language": "English",
+     "elapsed_seconds": 4.105056,
+     "audio_elapsed_seconds": 3.748814
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 4.105118,
+     "audio_elapsed_seconds": 3.748876
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 71,
+   "cer": 0.0,
+   "word_errors": 0,
+   "reference_words": 15,
+   "wer": 0.0,
+   "first_caption_seconds": 1.265376,
+   "caption_update_count": 3,
+   "caption_update_times_seconds": [
+    1.265376,
+    2.409308,
+    3.55683
+   ],
+   "caption_update_intervals_seconds": [
+    1.143932,
+    1.147522
+   ],
+   "caption_update_interval_median_seconds": 1.145727,
+   "caption_update_interval_p90_seconds": 1.147163,
+   "ended_seconds": 3.748876,
+   "missing_final_caption": false,
+   "sha256": "602159bf5fc5c82920ed72931b4f62fe632c82657f6a629ba565e0b919576e31",
+   "source_id": "fleurs-en-test-row-4"
+  }
+ ],
+ "finished_at": "2026-10-29T01:11:10.185580+00:00"
+}

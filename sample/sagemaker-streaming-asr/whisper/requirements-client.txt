@@ -1,0 +1,6 @@
+-r requirements-deploy.txt
+aws-sdk-sagemaker-runtime-http2[awscrt]==0.12.0
+awscrt==0.32.2
+smithy-aws-core==0.12.0
+smithy-core==0.9.0
+smithy-http==0.6.0

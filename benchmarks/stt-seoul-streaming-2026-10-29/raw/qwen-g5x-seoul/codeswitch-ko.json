@@ -1,0 +1,937 @@
+{
+ "label": "qwen-g5x-seoul",
+ "provider": "qwen3-asr",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-qwen-streaming-g5x",
+ "model_chunk_ms": 1000,
+ "case": "codeswitch-ko",
+ "case_description": "한국어 문장 속 영어 기술 용어 (Amazon Polly 한국어 음성 3종)",
+ "started_at": "2026-10-29T01:13:10.696044+00:00",
+ "results": [
+  {
+   "sample_id": "codeswitch-00",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "이번 스프린트에서는 Kubernetes 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+   "audio_seconds": 7.9,
+   "text": "이번 스프린트에서는 쿠버네티스 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.352136,
+   "first_partial_seconds": 1.327826,
+   "final_lag_seconds": 0.671446,
+   "end_to_end_seconds": 8.62939,
+   "audio_send_seconds": 7.900674,
+   "total_seconds": 8.981572,
+   "partial_count": 6,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.352136,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트.",
+     "language": "Korean",
+     "elapsed_seconds": 1.680007,
+     "audio_elapsed_seconds": 1.327826
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠베.",
+     "language": "Korean",
+     "elapsed_seconds": 2.895761,
+     "audio_elapsed_seconds": 2.543579
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네티 클러스터 버전.",
+     "language": "Korean",
+     "elapsed_seconds": 3.893591,
+     "audio_elapsed_seconds": 3.541409
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네티 클러스터 버전을 올리고.",
+     "language": "Korean",
+     "elapsed_seconds": 4.761262,
+     "audio_elapsed_seconds": 4.40908
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네티 클러스터 버전을 올리고 CCD 파이프",
+     "language": "Korean",
+     "elapsed_seconds": 5.683106,
+     "audio_elapsed_seconds": 5.330924
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠벨네티 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.97463,
+     "audio_elapsed_seconds": 6.622449
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이번 스프린트에서는 쿠버네티스 클러스터 버전을 올리고 CI/CD 파이프라인을 정리할 예정입니다.",
+     "language": "Korean",
+     "elapsed_seconds": 8.923628,
+     "audio_elapsed_seconds": 8.571446
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 8.923681,
+     "audio_elapsed_seconds": 8.571499
+    }
+   ],
+   "errors": 10,
+   "reference_chars": 47,
+   "cer": 0.2127659574468085,
+   "first_caption_seconds": 1.327826,
+   "caption_update_count": 7,
+   "caption_update_times_seconds": [
+    1.327826,
+    2.543579,
+    3.541409,
+    4.40908,
+    5.330924,
+    6.622449,
+    8.571446
+   ],
+   "caption_update_intervals_seconds": [
+    1.215753,
+    0.99783,
+    0.867671,
+    0.921844,
+    1.291525,
+    1.948997
+   ],
+   "caption_update_interval_median_seconds": 1.1067915,
+   "caption_update_interval_p90_seconds": 1.6202610000000002,
+   "ended_seconds": 8.571499,
+   "missing_final_caption": false,
+   "sha256": "8fddac32b3cad6729a5dbc8f3a241df47fea1d30a9138fa1416985826a612b82",
+   "english_terms": [
+    "Kubernetes",
+    "CI/CD"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-01",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "Lambda 함수의 cold start 때문에 API 응답 시간이 2초 넘게 걸렸어요.",
+   "audio_seconds": 6.3125,
+   "text": "렌더 함수의 콜드 스타트 때문에 앞이 응답 시간이 초 넘게 걸렸어요.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.330632,
+   "first_partial_seconds": 1.25507,
+   "final_lag_seconds": 0.343213,
+   "end_to_end_seconds": 6.714563,
+   "audio_send_seconds": 6.314331,
+   "total_seconds": 7.045245,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.330632,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "랜더 함수.",
+     "language": "Korean",
+     "elapsed_seconds": 1.585752,
+     "audio_elapsed_seconds": 1.25507
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "랜더 함수의 콜드 스타트 때.",
+     "language": "Korean",
+     "elapsed_seconds": 2.909418,
+     "audio_elapsed_seconds": 2.578736
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "랜더 함수의 콜드 스타트 때문에 앞이.",
+     "language": "Korean",
+     "elapsed_seconds": 3.758974,
+     "audio_elapsed_seconds": 3.428292
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "랜더 함수의 콜드 스타트 때문에 앞이 응답 시간이 초.",
+     "language": "Korean",
+     "elapsed_seconds": 4.759384,
+     "audio_elapsed_seconds": 4.428702
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "랜더 함수의 콜드 스타트 때문에 앞이 응답 시간이 2초 넘게 걸렸어요.",
+     "language": "Korean",
+     "elapsed_seconds": 5.7385,
+     "audio_elapsed_seconds": 5.407818
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "렌더 함수의 콜드 스타트 때문에 앞이 응답 시간이 초 넘게 걸렸어요.",
+     "language": "Korean",
+     "elapsed_seconds": 6.986395,
+     "audio_elapsed_seconds": 6.655713
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.986455,
+     "audio_elapsed_seconds": 6.655773
+    }
+   ],
+   "errors": 19,
+   "reference_chars": 37,
+   "cer": 0.5135135135135135,
+   "first_caption_seconds": 1.25507,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.25507,
+    2.578736,
+    3.428292,
+    4.428702,
+    5.407818,
+    6.655713
+   ],
+   "caption_update_intervals_seconds": [
+    1.323666,
+    0.849556,
+    1.00041,
+    0.979116,
+    1.247895
+   ],
+   "caption_update_interval_median_seconds": 1.00041,
+   "caption_update_interval_p90_seconds": 1.2933576,
+   "ended_seconds": 6.655773,
+   "missing_final_caption": false,
+   "sha256": "6848acbbf6e9e5bf0f70536278fc149036504638d6fd863348617e538f1f4a15",
+   "english_terms": [
+    "Lambda",
+    "cold start",
+    "API"
+   ],
+   "voice": "Jihye/neural"
+  },
+  {
+   "sample_id": "codeswitch-02",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "다음 주 화요일까지 PRD 초안을 Notion에 올려 주시면 리뷰하겠습니다.",
+   "audio_seconds": 5.682625,
+   "text": "다음 주 화요일까지 피아디 초안을 노션에 올려주시면 리뷰하겠습니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.315468,
+   "first_partial_seconds": 1.328166,
+   "final_lag_seconds": 0.471344,
+   "end_to_end_seconds": 6.214943,
+   "audio_send_seconds": 5.683658,
+   "total_seconds": 6.530451,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.315468,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음 주 화요일.",
+     "language": "Korean",
+     "elapsed_seconds": 1.643674,
+     "audio_elapsed_seconds": 1.328166
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음 주 화요일까지 피아디 초안에.",
+     "language": "Korean",
+     "elapsed_seconds": 2.893954,
+     "audio_elapsed_seconds": 2.578446
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음 주 화요일까지 피아디 초안을 노션에 올려주실.",
+     "language": "Korean",
+     "elapsed_seconds": 3.817664,
+     "audio_elapsed_seconds": 3.502156
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음 주 화요일까지 피아디 초안을 노션에 올려주시면 리뷰하겠습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 4.702051,
+     "audio_elapsed_seconds": 4.386543
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다음 주 화요일까지 피아디 초안을 노션에 올려주시면 리뷰하겠습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.469477,
+     "audio_elapsed_seconds": 6.153969
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.469527,
+     "audio_elapsed_seconds": 6.154019
+    }
+   ],
+   "errors": 9,
+   "reference_chars": 33,
+   "cer": 0.2727272727272727,
+   "first_caption_seconds": 1.328166,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.328166,
+    2.578446,
+    3.502156,
+    4.386543
+   ],
+   "caption_update_intervals_seconds": [
+    1.25028,
+    0.92371,
+    0.884387
+   ],
+   "caption_update_interval_median_seconds": 0.92371,
+   "caption_update_interval_p90_seconds": 1.1849660000000002,
+   "ended_seconds": 6.154019,
+   "missing_final_caption": false,
+   "sha256": "68106160a8e8ec86e72757b8e6b7d31d6b85823f2d9f11946a9dba28a12fa520",
+   "english_terms": [
+    "PRD",
+    "Notion"
+   ],
+   "voice": "Hyunduk/generative"
+  },
+  {
+   "sample_id": "codeswitch-03",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "DynamoDB 테이블에 GSI를 추가해서 쿼리 비용을 줄였습니다.",
+   "audio_seconds": 5.575,
+   "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.32069,
+   "first_partial_seconds": 1.298763,
+   "final_lag_seconds": 0.407036,
+   "end_to_end_seconds": 6.044281,
+   "audio_send_seconds": 5.576465,
+   "total_seconds": 6.365015,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.32069,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너모테.",
+     "language": "Korean",
+     "elapsed_seconds": 1.619497,
+     "audio_elapsed_seconds": 1.298763
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너목 테이블에 글씨를.",
+     "language": "Korean",
+     "elapsed_seconds": 2.861587,
+     "audio_elapsed_seconds": 2.540852
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너목 테이블에 글씨를 추가해서 쿼리.",
+     "language": "Korean",
+     "elapsed_seconds": 3.786213,
+     "audio_elapsed_seconds": 3.465478
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너목 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 4.763266,
+     "audio_elapsed_seconds": 4.442532
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "다이너무 테이블에 글씨를 추가해서 쿼리 비용을 줄였습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.30277,
+     "audio_elapsed_seconds": 5.982036
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.302828,
+     "audio_elapsed_seconds": 5.982094
+    }
+   ],
+   "errors": 11,
+   "reference_chars": 30,
+   "cer": 0.36666666666666664,
+   "first_caption_seconds": 1.298763,
+   "caption_update_count": 5,
+   "caption_update_times_seconds": [
+    1.298763,
+    2.540852,
+    3.465478,
+    4.442532,
+    5.982036
+   ],
+   "caption_update_intervals_seconds": [
+    1.242089,
+    0.924626,
+    0.977054,
+    1.539504
+   ],
+   "caption_update_interval_median_seconds": 1.1095715,
+   "caption_update_interval_p90_seconds": 1.4502795000000002,
+   "ended_seconds": 5.982094,
+   "missing_final_caption": false,
+   "sha256": "8637b78d9e77cf11a0e49b9e7b9fd414e43995f5c76ef164735f9b5820127c7a",
+   "english_terms": [
+    "DynamoDB",
+    "GSI"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-04",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "이 기능은 A/B 테스트 결과를 보고 rollout 여부를 결정하죠.",
+   "audio_seconds": 5.9375,
+   "text": "이 기능은 비분이 A 테스트 결과를 보고 롤로운 여부를 결정하죠.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.31742,
+   "first_partial_seconds": 1.273014,
+   "final_lag_seconds": 0.369212,
+   "end_to_end_seconds": 6.365736,
+   "audio_send_seconds": 5.939353,
+   "total_seconds": 6.683204,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.31742,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은.",
+     "language": "Korean",
+     "elapsed_seconds": 1.590482,
+     "audio_elapsed_seconds": 1.273014
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 A 테스트.",
+     "language": "Korean",
+     "elapsed_seconds": 2.840069,
+     "audio_elapsed_seconds": 2.522601
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 A 테스트 결과를 보고.",
+     "language": "Korean",
+     "elapsed_seconds": 3.747739,
+     "audio_elapsed_seconds": 3.430271
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 A 테스트 결과를 보고 롤러온 여부를.",
+     "language": "Korean",
+     "elapsed_seconds": 4.761399,
+     "audio_elapsed_seconds": 4.443932
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 A 테스트 결과를 보고 롤러온 여부를 결정하죠.",
+     "language": "Korean",
+     "elapsed_seconds": 5.649673,
+     "audio_elapsed_seconds": 5.332205
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "이 기능은 비분이 A 테스트 결과를 보고 롤로운 여부를 결정하죠.",
+     "language": "Korean",
+     "elapsed_seconds": 6.62418,
+     "audio_elapsed_seconds": 6.306712
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.624225,
+     "audio_elapsed_seconds": 6.306757
+    }
+   ],
+   "errors": 11,
+   "reference_chars": 28,
+   "cer": 0.39285714285714285,
+   "first_caption_seconds": 1.273014,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.273014,
+    2.522601,
+    3.430271,
+    4.443932,
+    5.332205,
+    6.306712
+   ],
+   "caption_update_intervals_seconds": [
+    1.249587,
+    0.90767,
+    1.013661,
+    0.888273,
+    0.974507
+   ],
+   "caption_update_interval_median_seconds": 0.974507,
+   "caption_update_interval_p90_seconds": 1.1552166,
+   "ended_seconds": 6.306757,
+   "missing_final_caption": false,
+   "sha256": "aa4e070e3fe41a80da86c829878ff535424c318d02f8fea4ecdfd0a48bd5fd7a",
+   "english_terms": [
+    "A/B",
+    "rollout"
+   ],
+   "voice": "Jihye/neural"
+  },
+  {
+   "sample_id": "codeswitch-05",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "고객사 미팅에서 SLA는 99.9퍼센트로 합의했습니다.",
+   "audio_seconds": 5.457875,
+   "text": "고객사 미팅에서 슬러는 구십구점구퍼센트로 합의했습니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.316489,
+   "first_partial_seconds": 1.291615,
+   "final_lag_seconds": 0.334592,
+   "end_to_end_seconds": 5.852879,
+   "audio_send_seconds": 5.459836,
+   "total_seconds": 6.169416,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.316489,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅.",
+     "language": "Korean",
+     "elapsed_seconds": 1.608152,
+     "audio_elapsed_seconds": 1.291615
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는.",
+     "language": "Korean",
+     "elapsed_seconds": 2.82073,
+     "audio_elapsed_seconds": 2.504193
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구퍼센트.",
+     "language": "Korean",
+     "elapsed_seconds": 3.815178,
+     "audio_elapsed_seconds": 3.498641
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구퍼센트로 합의했습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 4.723095,
+     "audio_elapsed_seconds": 4.406558
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "고객사 미팅에서 슬러는 구십구점구퍼센트로 합의했습니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.109003,
+     "audio_elapsed_seconds": 5.792467
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.109056,
+     "audio_elapsed_seconds": 5.792519
+    }
+   ],
+   "errors": 8,
+   "reference_chars": 24,
+   "cer": 0.3333333333333333,
+   "first_caption_seconds": 1.291615,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.291615,
+    2.504193,
+    3.498641,
+    4.406558
+   ],
+   "caption_update_intervals_seconds": [
+    1.212578,
+    0.994448,
+    0.907917
+   ],
+   "caption_update_interval_median_seconds": 0.994448,
+   "caption_update_interval_p90_seconds": 1.168952,
+   "ended_seconds": 5.792519,
+   "missing_final_caption": false,
+   "sha256": "6a7f529c92a2225182aed0b6f1bac61020b10d804415ea0ae195826373cc975b",
+   "english_terms": [
+    "SLA"
+   ],
+   "voice": "Hyunduk/generative"
+  },
+  {
+   "sample_id": "codeswitch-06",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "Bedrock에서 Claude 모델로 요약을 만들고 Slack으로 공유합니다.",
+   "audio_seconds": 5.7,
+   "text": "베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.322537,
+   "first_partial_seconds": 1.272731,
+   "final_lag_seconds": 0.232045,
+   "end_to_end_seconds": 5.992508,
+   "audio_send_seconds": 5.70057,
+   "total_seconds": 6.315088,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.322537,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서.",
+     "language": "Korean",
+     "elapsed_seconds": 1.595311,
+     "audio_elapsed_seconds": 1.272731
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서 클로드 모델로 유.",
+     "language": "Korean",
+     "elapsed_seconds": 2.855666,
+     "audio_elapsed_seconds": 2.533086
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서 클로드 모델로 요약을 만들고.",
+     "language": "Korean",
+     "elapsed_seconds": 3.75007,
+     "audio_elapsed_seconds": 3.42749
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유하는.",
+     "language": "Korean",
+     "elapsed_seconds": 4.7647,
+     "audio_elapsed_seconds": 4.44212
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+     "language": "Korean",
+     "elapsed_seconds": 5.598173,
+     "audio_elapsed_seconds": 5.275593
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "베드락에서 클로드 모델로 요약을 만들고 슬랙으로 공유합니다.",
+     "language": "Korean",
+     "elapsed_seconds": 6.254625,
+     "audio_elapsed_seconds": 5.932045
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.254667,
+     "audio_elapsed_seconds": 5.932087
+    }
+   ],
+   "errors": 18,
+   "reference_chars": 36,
+   "cer": 0.5,
+   "first_caption_seconds": 1.272731,
+   "caption_update_count": 5,
+   "caption_update_times_seconds": [
+    1.272731,
+    2.533086,
+    3.42749,
+    4.44212,
+    5.275593
+   ],
+   "caption_update_intervals_seconds": [
+    1.260355,
+    0.894404,
+    1.01463,
+    0.833473
+   ],
+   "caption_update_interval_median_seconds": 0.954517,
+   "caption_update_interval_p90_seconds": 1.1866375,
+   "ended_seconds": 5.932087,
+   "missing_final_caption": false,
+   "sha256": "a05397093d62e7db20c7566f821042aefb71eddc34e8c68967090f073509c809",
+   "english_terms": [
+    "Bedrock",
+    "Claude",
+    "Slack"
+   ],
+   "voice": "Seoyeon/neural"
+  },
+  {
+   "sample_id": "codeswitch-07",
+   "language": "ko",
+   "requested_language": "ko-KR",
+   "reference": "온콜 담당자는 PagerDuty 알림을 받으면 15분 안에 확인해야 해요.",
+   "audio_seconds": 6.0125,
+   "text": "온콜 담당자는 페이지어드티 알림을 받으면 십오 분 안에 확인해야 해요.",
+   "detected_languages": [
+    "Korean"
+   ],
+   "startup_seconds": 0.317442,
+   "first_partial_seconds": 1.308247,
+   "final_lag_seconds": 0.291102,
+   "end_to_end_seconds": 6.364147,
+   "audio_send_seconds": 6.012877,
+   "total_seconds": 6.681634,
+   "partial_count": 5,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.317442,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자.",
+     "language": "Korean",
+     "elapsed_seconds": 1.625734,
+     "audio_elapsed_seconds": 1.308247
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자는 페이지어드티.",
+     "language": "Korean",
+     "elapsed_seconds": 2.821864,
+     "audio_elapsed_seconds": 2.504378
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자는 페이지어드티 알림을 받으면.",
+     "language": "Korean",
+     "elapsed_seconds": 3.761202,
+     "audio_elapsed_seconds": 3.443715
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자는 페이지어드티 알림을 받으면 15분 안에 화.",
+     "language": "Korean",
+     "elapsed_seconds": 4.778007,
+     "audio_elapsed_seconds": 4.46052
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자는 페이지어드티 알림을 받으면 15분 안에 확인해야 해요.",
+     "language": "Korean",
+     "elapsed_seconds": 5.631177,
+     "audio_elapsed_seconds": 5.31369
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "온콜 담당자는 페이지어드티 알림을 받으면 십오 분 안에 확인해야 해요.",
+     "language": "Korean",
+     "elapsed_seconds": 6.621088,
+     "audio_elapsed_seconds": 6.303602
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 6.621143,
+     "audio_elapsed_seconds": 6.303657
+    }
+   ],
+   "errors": 11,
+   "reference_chars": 32,
+   "cer": 0.34375,
+   "first_caption_seconds": 1.308247,
+   "caption_update_count": 6,
+   "caption_update_times_seconds": [
+    1.308247,
+    2.504378,
+    3.443715,
+    4.46052,
+    5.31369,
+    6.303602
+   ],
+   "caption_update_intervals_seconds": [
+    1.196131,
+    0.939337,
+    1.016805,
+    0.85317,
+    0.989912
+   ],
+   "caption_update_interval_median_seconds": 0.989912,
+   "caption_update_interval_p90_seconds": 1.1244006,
+   "ended_seconds": 6.303657,
+   "missing_final_caption": false,
+   "sha256": "de1b80d680c89fdd9d55220009eda1e84f0611d8834f40716fb4adc60be5c11d",
+   "english_terms": [
+    "PagerDuty"
+   ],
+   "voice": "Jihye/neural"
+  }
+ ],
+ "finished_at": "2026-10-29T01:14:05.469542+00:00"
+}

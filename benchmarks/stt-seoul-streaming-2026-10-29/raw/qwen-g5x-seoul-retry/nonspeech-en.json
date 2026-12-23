@@ -1,0 +1,247 @@
+{
+ "label": "qwen-g5x-seoul-retry",
+ "provider": "qwen3-asr",
+ "region": "ap-northeast-2",
+ "endpoint": "transmeet-qwen-streaming-g5x",
+ "model_chunk_ms": 1000,
+ "case": "nonspeech-en",
+ "case_description": "말소리가 없는 10초 (무음 / -50 dBFS 룸톤 / -30 dBFS 역재생 babble). 출력 = 환각",
+ "started_at": "2026-10-29T01:27:50.249495+00:00",
+ "results": [
+  {
+   "sample_id": "digital-silence-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "",
+   "detected_languages": [],
+   "startup_seconds": 0.316056,
+   "first_partial_seconds": null,
+   "final_lag_seconds": null,
+   "end_to_end_seconds": 10.065318,
+   "audio_send_seconds": 10.000225,
+   "total_seconds": 10.381424,
+   "partial_count": 0,
+   "final_count": 0,
+   "partial_before_audio_end": false,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.316056,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.320852,
+     "audio_elapsed_seconds": 10.004747
+    }
+   ],
+   "errors": 0,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 0,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": null,
+   "caption_update_count": 0,
+   "caption_update_times_seconds": [],
+   "caption_update_intervals_seconds": [],
+   "caption_update_interval_median_seconds": null,
+   "caption_update_interval_p90_seconds": null,
+   "ended_seconds": 10.004747,
+   "missing_final_caption": true,
+   "sha256": "ee7bea4232762775f8fce9b3e27e4d3948c8ac6a45a87ca769f703d6eed0b448"
+  },
+  {
+   "sample_id": "room-tone-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "I'm sorry.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.318869,
+   "first_partial_seconds": 2.865592,
+   "final_lag_seconds": 0.120711,
+   "end_to_end_seconds": 10.181576,
+   "audio_send_seconds": 10.000298,
+   "total_seconds": 10.500478,
+   "partial_count": 2,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.318869,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Okay.",
+     "language": "English",
+     "elapsed_seconds": 3.184494,
+     "audio_elapsed_seconds": 2.865592
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "I'm sorry.",
+     "language": "English",
+     "elapsed_seconds": 10.439562,
+     "audio_elapsed_seconds": 10.120659
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "I'm sorry.",
+     "language": "English",
+     "elapsed_seconds": 10.439614,
+     "audio_elapsed_seconds": 10.120711
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.439633,
+     "audio_elapsed_seconds": 10.120731
+    }
+   ],
+   "errors": 7,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 2,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": 2.865592,
+   "caption_update_count": 2,
+   "caption_update_times_seconds": [
+    2.865592,
+    10.120659
+   ],
+   "caption_update_intervals_seconds": [
+    7.255067
+   ],
+   "caption_update_interval_median_seconds": 7.255067,
+   "caption_update_interval_p90_seconds": 7.255067,
+   "ended_seconds": 10.120731,
+   "missing_final_caption": false,
+   "sha256": "6c453d9313c008dd7d985f66a982c089f14fd956517b4e14be8c6c590d7a8f1d"
+  },
+  {
+   "sample_id": "reversed-babble-en",
+   "language": "en",
+   "requested_language": "en-US",
+   "reference": "",
+   "audio_seconds": 10.0,
+   "text": "We're going to be able to get a good look at the whole thing.",
+   "detected_languages": [
+    "English"
+   ],
+   "startup_seconds": 0.344746,
+   "first_partial_seconds": 1.202802,
+   "final_lag_seconds": 0.140946,
+   "end_to_end_seconds": 10.204147,
+   "audio_send_seconds": 10.000344,
+   "total_seconds": 10.548943,
+   "partial_count": 4,
+   "final_count": 1,
+   "partial_before_audio_end": true,
+   "error_count": 0,
+   "events": [
+    {
+     "type": "ready",
+     "stream_id": 1,
+     "elapsed_seconds": 0.344746,
+     "audio_elapsed_seconds": null
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "Yeah.",
+     "language": "English",
+     "elapsed_seconds": 1.547598,
+     "audio_elapsed_seconds": 1.202802
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "I'm sorry.",
+     "language": "English",
+     "elapsed_seconds": 2.544534,
+     "audio_elapsed_seconds": 2.199739
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "We can't do this.",
+     "language": "English",
+     "elapsed_seconds": 3.540923,
+     "audio_elapsed_seconds": 3.196128
+    },
+    {
+     "type": "partial",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "We're going to be able to get a good look at the whole thing.",
+     "language": "English",
+     "elapsed_seconds": 4.667895,
+     "audio_elapsed_seconds": 4.3231
+    },
+    {
+     "type": "final",
+     "stream_id": 1,
+     "utterance_id": 1,
+     "text": "We're going to be able to get a good look at the whole thing.",
+     "language": "English",
+     "elapsed_seconds": 10.485741,
+     "audio_elapsed_seconds": 10.140946
+    },
+    {
+     "type": "ended",
+     "stream_id": 1,
+     "elapsed_seconds": 10.485782,
+     "audio_elapsed_seconds": 10.140987
+    }
+   ],
+   "errors": 46,
+   "reference_chars": 0,
+   "cer": null,
+   "word_errors": 14,
+   "reference_words": 0,
+   "wer": null,
+   "first_caption_seconds": 1.202802,
+   "caption_update_count": 4,
+   "caption_update_times_seconds": [
+    1.202802,
+    2.199739,
+    3.196128,
+    4.3231
+   ],
+   "caption_update_intervals_seconds": [
+    0.996937,
+    0.996389,
+    1.126972
+   ],
+   "caption_update_interval_median_seconds": 0.996937,
+   "caption_update_interval_p90_seconds": 1.100965,
+   "ended_seconds": 10.140987,
+   "missing_final_caption": false,
+   "sha256": "b18031a3f9ebebf042bcc5a0c08c10dad0ce9dfa98e121622f32d40c65630a55"
+  }
+ ],
+ "finished_at": "2026-10-29T01:28:21.680658+00:00"
+}

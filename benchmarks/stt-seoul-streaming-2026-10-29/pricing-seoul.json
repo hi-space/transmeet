@@ -1,0 +1,16 @@
+{
+ "ml.g5.xlarge": [
+  "1.7318000000",
+  "$1.7318 per Hosting ml.g5.xlarge hour in Asia Pacific (Seoul)"
+ ],
+ "ml.g6.xlarge": [
+  "1.3854000000",
+  "$1.3854 per ml.g6.xlarge hour in Asia Pacific (Seoul)"
+ ],
+ "transcribe": [
+  [
+   "$0.0001667 per second for StreamingAudio in Asia Pacific (Seoul)",
+   "0.0001667000"
+  ]
+ ]
+}

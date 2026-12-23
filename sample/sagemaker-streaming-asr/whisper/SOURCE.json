@@ -1,0 +1,133 @@
+{
+  "source_repository": "https://github.com/hi-space/transmeet",
+  "source_commit": "70335463872b4c2d65452ca5338af5ed08b21ee2",
+  "packaged_on": "2026-10-29",
+  "model": "whisper",
+  "source_files": [
+    {
+      "source": "backend/scripts/deploy_whisper_streaming.py",
+      "sample": "deploy.py",
+      "source_sha256": "8124d853d3f900cdf98b7be9ae620ec4370ed378c3552af560052e1d92f6672b",
+      "sample_sha256": "d03d9caf4e6a43e732a179d608dff88dd8bcb773c26587f0aa577d14509b6788"
+    },
+    {
+      "source": "backend/tests/test_whisper_server.py",
+      "sample": "tests/test_server.py",
+      "source_sha256": "68befa09b4ee65775f449f0f8d9eb34af49b775e91c87269837625c2dfdfba26",
+      "sample_sha256": "86986ab4c1368d489905007556b4327880c90ba8c634e90cd7d64f1914905d2a"
+    },
+    {
+      "source": "inference/__init__.py",
+      "sample": "inference/__init__.py",
+      "source_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7",
+      "sample_sha256": "5e4117009faeecadb15d9c8fbbc909577a2b45b9d4719ce30f4966d87e0decc7"
+    },
+    {
+      "source": "inference/whisper_streaming/Dockerfile",
+      "sample": "inference/whisper_streaming/Dockerfile",
+      "source_sha256": "658172b6e80f8bf37ad1e444bcee532a2d475bb391181c732c494b419ca85f6b",
+      "sample_sha256": "658172b6e80f8bf37ad1e444bcee532a2d475bb391181c732c494b419ca85f6b"
+    },
+    {
+      "source": "inference/whisper_streaming/Dockerfile.dockerignore",
+      "sample": "inference/whisper_streaming/Dockerfile.dockerignore",
+      "source_sha256": "4335fed56ad7f11c672a38e0f276d6f779d31b052360eff34e692a23e431432b",
+      "sample_sha256": "4335fed56ad7f11c672a38e0f276d6f779d31b052360eff34e692a23e431432b"
+    },
+    {
+      "source": "inference/whisper_streaming/__init__.py",
+      "sample": "inference/whisper_streaming/__init__.py",
+      "source_sha256": "ace145c195aff20bb117ab07b242be608ec59fab5dd24725021b7243fdc86828",
+      "sample_sha256": "ace145c195aff20bb117ab07b242be608ec59fab5dd24725021b7243fdc86828"
+    },
+    {
+      "source": "inference/whisper_streaming/bootstrap.py",
+      "sample": "inference/whisper_streaming/bootstrap.py",
+      "source_sha256": "92a629c442f7044a80583eeab029f978779ffc2aaa1f00a4766e0e591db74970",
+      "sample_sha256": "92a629c442f7044a80583eeab029f978779ffc2aaa1f00a4766e0e591db74970"
+    },
+    {
+      "source": "inference/whisper_streaming/endpoint_policy.py",
+      "sample": "inference/whisper_streaming/endpoint_policy.py",
+      "source_sha256": "2f917370c5edb6228a7f362ed794244fb8d98bd1d64e4b894f4116a01bf30ea6",
+      "sample_sha256": "2f917370c5edb6228a7f362ed794244fb8d98bd1d64e4b894f4116a01bf30ea6"
+    },
+    {
+      "source": "inference/whisper_streaming/engine.py",
+      "sample": "inference/whisper_streaming/engine.py",
+      "source_sha256": "736c18c7418f9a88df773c98ab3aa7e1056d914be64dc03fa6dac840c7b9ba42",
+      "sample_sha256": "736c18c7418f9a88df773c98ab3aa7e1056d914be64dc03fa6dac840c7b9ba42"
+    },
+    {
+      "source": "inference/whisper_streaming/model_runtime.py",
+      "sample": "inference/whisper_streaming/model_runtime.py",
+      "source_sha256": "204a220692bb6f5012e2a6e8d36c08d081b00b1a415d3593a1c87b3a1412725b",
+      "sample_sha256": "204a220692bb6f5012e2a6e8d36c08d081b00b1a415d3593a1c87b3a1412725b"
+    },
+    {
+      "source": "inference/whisper_streaming/requirements.txt",
+      "sample": "inference/whisper_streaming/requirements.txt",
+      "source_sha256": "c7e5005c211151fe2f42d372c5020f4a44d6bdf0d25e25e04a693b99e35dbdb5",
+      "sample_sha256": "c7e5005c211151fe2f42d372c5020f4a44d6bdf0d25e25e04a693b99e35dbdb5"
+    },
+    {
+      "source": "inference/whisper_streaming/server.py",
+      "sample": "inference/whisper_streaming/server.py",
+      "source_sha256": "1450662421597eeee6118beefd0df7b86edf1a13e0146944e814795139803716",
+      "sample_sha256": "1450662421597eeee6118beefd0df7b86edf1a13e0146944e814795139803716"
+    },
+    {
+      "source": "inference/whisper_streaming/vad.py",
+      "sample": "inference/whisper_streaming/vad.py",
+      "source_sha256": "17b9bb672189929510df3846963d6fda5f37b63518a9db26c99895f364f4fdd1",
+      "sample_sha256": "17b9bb672189929510df3846963d6fda5f37b63518a9db26c99895f364f4fdd1"
+    }
+  ],
+  "adaptations": [
+    "Deployment entry point renamed to deploy.py.",
+    "Resource names use sample-*; Application tag is StreamingASRSample.",
+    "Each Docker build context includes only this model's inference package.",
+    "Whisper production-endpoint exception removed; Nemotron names restricted to sample endpoints.",
+    "Model inference Python code, model artifacts, GPU AMIs, and runtime dependencies preserved.",
+    "Copied server tests use local package imports; only streaming protocol tests are included.",
+    "Optional --on-demand prepares model/configuration without creating an endpoint and records mode/region.",
+    "An exclusive on-demand session creates the endpoint, waits for readiness, and verifies session ownership before deleting it.",
+    "README examples validate WAV before provisioning and resolve streaming credentials after endpoint readiness.",
+    "Native inference-component scale-to-zero compatibility is documented as unverified and is not implemented by this mode."
+  ],
+  "not_included": [
+    "model weights",
+    "container images",
+    "credentials",
+    "recordings",
+    "live deployment records"
+  ],
+  "updated_on": "2026-10-29",
+  "delivery_format": "folder",
+  "generated_files": [
+    {
+      "sample": "endpoint_lifecycle.py",
+      "sample_sha256": "db76f8e7cfffd88891776746dd30ca54f8ea7c6c2124d9d671ce2ce1a051ccb7"
+    },
+    {
+      "sample": "tests/test_on_demand.py",
+      "sample_sha256": "5285c2f62da16672d656ad0a1e73ae9a18c72165959b489edd641a26bad3c428"
+    },
+    {
+      "sample": "tests/test_readme_stream.py",
+      "sample_sha256": "c3985c39d3965e5eefff73dd274c4f4ba01f999aee12eb8a5bca83c43a5fb8df"
+    },
+    {
+      "sample": "settings.example.env",
+      "sample_sha256": "73cc4e3efd66a1c84bf5f72ebc040360828eb3a83717b7f36518a5bfeb9d3e6a"
+    },
+    {
+      "sample": "README.md",
+      "sample_sha256": "7caa9205789ebdead6c559295e91624f217b77009a11d931ad02fced73744589"
+    },
+    {
+      "sample": "VERIFICATION.md",
+      "sample_sha256": "7a5f00825fd7fe4c0a4fd2c70e9fbe1f7aae069e1b7e986849c8b03fa7c08c63"
+    }
+  ]
+}

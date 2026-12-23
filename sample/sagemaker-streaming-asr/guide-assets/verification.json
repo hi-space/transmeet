@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "Offline file-URL startup and bundled fonts",
+    "Exact source parity for all 57 code blocks",
+    "All six document routes and exclusive page visibility",
+    "Section deep links and sticky-header offset",
+    "Browser back navigation",
+    "Keyboard search, results, no-match feedback and Escape",
+    "Deployment-mode preview and keyboard tabs",
+    "Clipboard copy preserves exact command text",
+    "File-URL clipboard fallback with the full Python snippet",
+    "All documents fit 768px, 390px and 360px viewports",
+    "Mobile drawer focus containment and Escape restoration",
+    "Mobile model navigation closes the drawer",
+    "Print layout removes navigation and code-height limits",
+    "No JavaScript errors or external network requests"
+  ],
+  "passed": 14,
+  "code_blocks_verified": 57,
+  "javascript_errors": [],
+  "external_requests": [],
+  "verified_on": "2026-10-29"
+}

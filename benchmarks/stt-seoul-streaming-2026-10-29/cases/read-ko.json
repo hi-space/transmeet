@@ -1,0 +1,97 @@
+{
+  "case": "read-ko",
+  "description": "FLEURS 낭독 원본 10개 (실제 사람 음성)",
+  "source": "google/fleurs test rows 0-9",
+  "samples": [
+    {
+      "id": "fleurs-ko-test-row-0-read",
+      "source_id": "fleurs-ko-test-row-0",
+      "language": "ko",
+      "reference": "다리 밑 수직 간격은 15미터이며 공사는 2011년 8월에 마무리되었으며 해당 다리의 통행금지는 2017년 3월까지이다",
+      "audio": "read-ko/fleurs-ko-test-row-0-read.wav",
+      "audio_seconds": 12.48,
+      "sha256": "f36e43754a39b20b04c6fd591ad9cd9366dd84defc41c28a4b7345f9e16152f5"
+    },
+    {
+      "id": "fleurs-ko-test-row-1-read",
+      "source_id": "fleurs-ko-test-row-1",
+      "language": "ko",
+      "reference": "델 포트로가 2세트에서 먼저 어드밴티지를 얻었지만 6 대 6이 된 후 다시 타이 브레이크가 필요했다",
+      "audio": "read-ko/fleurs-ko-test-row-1-read.wav",
+      "audio_seconds": 10.8,
+      "sha256": "88f4a71c38db41d29663d73297b75fc83a7aced82ee88c202c4be9d1518cb4bf"
+    },
+    {
+      "id": "fleurs-ko-test-row-2-read",
+      "source_id": "fleurs-ko-test-row-2",
+      "language": "ko",
+      "reference": "염소 사육은 대략 일만 년 전에 이란의 자그로스산맥에서 시작한 것으로 보입니다",
+      "audio": "read-ko/fleurs-ko-test-row-2-read.wav",
+      "audio_seconds": 8.94,
+      "sha256": "c7af4b29f9fbe4099daf1cfccec70e141f75f49ecd3f9eb08ff347db0b650ef8"
+    },
+    {
+      "id": "fleurs-ko-test-row-3-read",
+      "source_id": "fleurs-ko-test-row-3",
+      "language": "ko",
+      "reference": "겨울에 북발트해를 건널 경우에는 빙판을 통과하면서 꽤 끔찍한 소음이 발생하기 때문에 객실의 위치를 확인하는 것이 좋다",
+      "audio": "read-ko/fleurs-ko-test-row-3-read.wav",
+      "audio_seconds": 12.54,
+      "sha256": "d25e86da7bf3fd12105bb1a570e889bc11c85641018de42c9b6e1caab13b5d13"
+    },
+    {
+      "id": "fleurs-ko-test-row-4-read",
+      "source_id": "fleurs-ko-test-row-4",
+      "language": "ko",
+      "reference": "홍콩의 스카이라인을 이루는 빌딩 행렬은 빅토리아 항구의 수면에 선명히 비치는 모습 때문에 반짝이는 막대그래프에 비유된다",
+      "audio": "read-ko/fleurs-ko-test-row-4-read.wav",
+      "audio_seconds": 12.12,
+      "sha256": "05b2e9d1e8353fbaf7fc1028c83e9bfdd0a6c528bbeedb826202b3a5e3d1b930"
+    },
+    {
+      "id": "fleurs-ko-test-row-5-read",
+      "source_id": "fleurs-ko-test-row-5",
+      "language": "ko",
+      "reference": "합금은 기본적으로 금속 두 개 이상의 혼합물이다 주기율표 상에 원소가 많이 있다는 것을 잊지 마라",
+      "audio": "read-ko/fleurs-ko-test-row-5-read.wav",
+      "audio_seconds": 9.9,
+      "sha256": "5efabdcc59f023a0fcfc226e5446d181a42a9f7e9489eda7239dcb102d2322fd"
+    },
+    {
+      "id": "fleurs-ko-test-row-6-read",
+      "source_id": "fleurs-ko-test-row-6",
+      "language": "ko",
+      "reference": "\"1940년 8월 15일 연합군은 프랑스 남부를 침략했고 이 침략은 \"드래군 작전\"\"이라 불렸다. ",
+      "audio": "read-ko/fleurs-ko-test-row-6-read.wav",
+      "audio_seconds": 13.62,
+      "sha256": "bb122587665ab40e4bf2b6fe0e485494f8c39e1975b2b6f7ee11a71558a8534e"
+    },
+    {
+      "id": "fleurs-ko-test-row-7-read",
+      "source_id": "fleurs-ko-test-row-7",
+      "language": "ko",
+      "reference": "그래도 관계자의 조언을 듣고 모든 표지판을 지키고 안전 경고에 세심한 주의를 기울여야 합니다",
+      "audio": "read-ko/fleurs-ko-test-row-7-read.wav",
+      "audio_seconds": 7.02,
+      "sha256": "7c96124f3b31ad4ab71bc80befdb0fda12ebcfeb5178ec712f5396f5c9b9f390"
+    },
+    {
+      "id": "fleurs-ko-test-row-8-read",
+      "source_id": "fleurs-ko-test-row-8",
+      "language": "ko",
+      "reference": "지하철의 정규 안내 방송은 카탈로니아어로만 제공되나 계획에 없던 운행 중단 시에는 자동 시스템을 통해 스페인어 영어 프랑스어 아라비아어 일본어를 포함한 다양한 언어로 방송됩니다",
+      "audio": "read-ko/fleurs-ko-test-row-8-read.wav",
+      "audio_seconds": 18.9,
+      "sha256": "45eeb586bfe7aba53d958feca7c68bd13f2bc2b88b92a1966107050188a8f31c"
+    },
+    {
+      "id": "fleurs-ko-test-row-9-read",
+      "source_id": "fleurs-ko-test-row-9",
+      "language": "ko",
+      "reference": "교전이 발발한 직후 영국은 독일에 대한 해상 봉쇄를 시작한다",
+      "audio": "read-ko/fleurs-ko-test-row-9-read.wav",
+      "audio_seconds": 4.8,
+      "sha256": "2366367c1b12bdb036e1ee7abe608bf9ab8ac715a0e32ddd9d577808d007aee0"
+    }
+  ]
+}
