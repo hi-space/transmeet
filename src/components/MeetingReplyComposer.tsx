@@ -1,13 +1,17 @@
 'use client'
 
-import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import CopyButton from '@/components/CopyButton'
 import Icon from '@/components/ui/Icon'
 import Switch from '@/components/ui/Switch'
 import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
 import type { DeviceModel } from '@/lib/localTranslationModels'
-import { translateOnDevice } from '@/lib/deviceTranslation'
+import {
+  releaseDeviceTranslation,
+  translateOnDevice,
+  translateWhileTyping,
+} from '@/lib/deviceTranslation'
 import {
   REPLY_TRANSLATION_PREFIX,
   type MeetingReplyMessage,
@@ -107,7 +111,6 @@ export default function MeetingReplyComposer({
   const [editedTranslation, setEditedTranslation] = useState<string | null>(null)
   const [editedAi, setEditedAi] = useState<string | null>(null)
   const [previous, setPrevious] = useState({ translation: '', ai: '' })
-  const [composing, setComposing] = useState(false)
   const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
@@ -119,7 +122,7 @@ export default function MeetingReplyComposer({
         ? null
         : (id: string, signal: AbortSignal) =>
             deviceTranslation
-              ? translateOnDevice(intent, 'ko', 'en', deviceModel, signal)
+              ? translateWhileTyping(intent, deviceModel, signal)
               : onTranslate(id, intent),
     [suggestions.enabled, intent, editedTranslation, deviceTranslation, deviceModel, onTranslate]
   )
@@ -130,14 +133,25 @@ export default function MeetingReplyComposer({
         : (id: string) => onRequest(id, context, intent),
     [suggestions.enabled, context, intent, editedAi, onRequest]
   )
-  const active = visible && !composing
+
+  // 첫 글자부터 바로 번역되도록 입력 전에 언어팩을 열어 둔다
+  const typingPack = deviceTranslation && !suggestions.enabled
+  useEffect(() => {
+    if (!typingPack) return
+    void translateOnDevice('안녕하세요.', 'ko', 'en', 'bergamot').catch(() => {})
+    return () => {
+      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
+    }
+  }, [typingPack, deviceModel])
+
+  // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
   const translation = useReplyResult(
     translate,
-    active && (deviceTranslation || connected),
-    deviceTranslation ? 180 : 250,
+    visible && (deviceTranslation || connected),
+    deviceTranslation ? 30 : 250,
     REPLY_TRANSLATION_PREFIX
   )
-  const ai = useReplyResult(prepare, active && connected, 350)
+  const ai = useReplyResult(prepare, visible && connected, 350)
   const { receive: receiveTranslation } = translation
   const { receive: receiveAi } = ai
   useImperativeHandle(
@@ -269,8 +283,6 @@ export default function MeetingReplyComposer({
             placeholder={suggestions.enabled ? '한국어 문장이나 키워드 입력' : '한국어 입력'}
             value={korean}
             onChange={(event) => editIntent(event.target.value)}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
             onKeyDown={(event) => {
               if (
                 event.nativeEvent.isComposing ||

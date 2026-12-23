@@ -175,6 +175,20 @@ async def scenario(ctx, device, name):
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply' && r.intent === '다음 주 가능')")
         assert await page.locator(".voice-translation").count() == 1
 
+        async def leave_composing(text):
+            """Type like a Korean IME that has not committed the last syllable."""
+            await section.get_by_role("button", name="새 답변").click()
+            cdp = await ctx.new_cdp_session(page)
+            await cdp.send("Input.imeSetComposition", {"text": text, "selectionStart": len(text), "selectionEnd": len(text)})
+            await expect(input_ko).to_have_value(text)
+
+        chromium = not name.startswith("iPhone")
+        if chromium:
+            await leave_composing("내일 오전에 봐요")
+            await translated(await translation_request("내일 오전에 봐요"), "See you tomorrow morning.")
+            await expect(literal).to_have_value("See you tomorrow morning.")
+            await input_ko.blur()
+
         await open_settings()
         prepare_pack = page.get_by_role("button", name="받아서 사용")
         if device.get("is_mobile"):
@@ -198,6 +212,13 @@ async def scenario(ctx, device, name):
         count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
+        # The small language pack keeps up with typing, even mid-composition.
+        await input_ko.fill("월요일 오전에 가능합니다.")
+        await expect(literal).to_have_value(re.compile("Monday"), timeout=1500)
+        if chromium:
+            await leave_composing("화요일 오후")
+            await expect(literal).to_have_value(re.compile("Tuesday"), timeout=1500)
+            await input_ko.blur()
         assert count == await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()

@@ -196,6 +196,19 @@ export async function translateOnDevice(
   return engine.translate(text, from, to)
 }
 
+/**
+ * 입력하는 동안 바로 보여 줄 번역. 생성형 모델은 문장마다 몇 초가 걸리므로(2026-12-23 측정: Kanana 3~6초,
+ * 언어팩 0.01~0.04초) 작은 언어팩을 쓰고, 언어팩을 못 받으면 선택한 모델로 번역한다.
+ */
+export async function translateWhileTyping(text: string, id: DeviceModel, signal?: AbortSignal) {
+  try {
+    return await translateOnDevice(text, 'ko', 'en', 'bergamot')
+  } catch (error) {
+    if (id === 'bergamot' || signal?.aborted) throw error
+    return translateOnDevice(text, 'ko', 'en', id, signal)
+  }
+}
+
 export async function prepareDeviceTranslation(
   id: DeviceModel,
   options?: { download?: boolean; signal?: AbortSignal; onProgress?: (percent: number) => void }
