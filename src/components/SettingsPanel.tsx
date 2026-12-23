@@ -257,7 +257,8 @@ export default function SettingsPanel({
                     <div>
                       <span className="ui-setting-label">영어 답변 제안</span>
                       <p className="mt-1 text-xs text-muted">
-                        대화 아래에 입력칸을 띄워 영어로 답할 문장을 제안합니다.
+                        대화 아래 입력칸에 쓰는 대로 번역하고, 문장이 완성되면 AI 제안으로 바꿉니다.
+                        처음에 언어팩(약 37MB)을 받습니다.
                       </p>
                     </div>
                     <Switch

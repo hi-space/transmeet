@@ -1,7 +1,7 @@
 // Bergamot's worker and Mozilla's pinned, memory-optimised EN/KO models run on this device.
 import models from './deviceTranslationModels.json'
 
-import type { DeviceModel, GenerativeModel } from './localTranslationModels'
+import type { DeviceModel } from './localTranslationModels'
 
 type Language = 'ko' | 'en'
 type ModelFile = { file: string; integrity: string }
@@ -38,6 +38,33 @@ function cacheFile(db: IDBDatabase, key: string, bytes: ArrayBuffer) {
     write.oncomplete = () => resolve()
     write.onabort = () => reject(write.error)
     write.objectStore('files').put(bytes, key)
+  })
+}
+
+const packKeys = Object.values(models).flatMap(({ files }) =>
+  Object.values(files).map((file) => file.integrity)
+)
+
+async function isPackStored() {
+  const db = await openModelDatabase()
+  if (!db) return false
+  const count = await new Promise<number>((resolve, reject) => {
+    const read = db.transaction('files').objectStore('files').getAllKeys()
+    read.onsuccess = () => resolve(packKeys.filter((key) => read.result.includes(key)).length)
+    read.onerror = () => reject(read.error)
+  })
+  return count === packKeys.length
+}
+
+async function removePack() {
+  engine?.close()
+  const db = await openModelDatabase()
+  if (!db) return
+  await new Promise<void>((resolve, reject) => {
+    const write = db.transaction('files', 'readwrite')
+    write.oncomplete = () => resolve()
+    write.onabort = () => reject(write.error)
+    packKeys.forEach((key) => write.objectStore('files').delete(key))
   })
 }
 
@@ -173,11 +200,13 @@ function getGenerative(): Promise<GenerativeRuntime> {
   return generative!
 }
 
-export async function isDeviceModelStored(id: GenerativeModel) {
+export async function isDeviceModelStored(id: DeviceModel) {
+  if (id === 'bergamot') return isPackStored()
   return (await getGenerative()).isStored(id)
 }
 
-export async function removeDeviceModel(id: GenerativeModel) {
+export async function removeDeviceModel(id: DeviceModel) {
+  if (id === 'bergamot') return removePack()
   await (await getGenerative()).remove(id)
 }
 
@@ -198,14 +227,18 @@ export async function translateOnDevice(
 
 /**
  * 입력하는 동안 바로 보여 줄 번역. 생성형 모델은 문장마다 몇 초가 걸리므로(2026-12-23 측정: Kanana 3~6초,
- * 언어팩 0.01~0.04초) 작은 언어팩을 쓰고, 언어팩을 못 받으면 선택한 모델로 번역한다.
+ * 언어팩 0.01~0.04초) 작은 언어팩을 쓴다. 언어팩을 못 받으면 fallback 모델로 번역한다.
  */
-export async function translateWhileTyping(text: string, id: DeviceModel, signal?: AbortSignal) {
+export async function translateWhileTyping(
+  text: string,
+  fallback?: DeviceModel,
+  signal?: AbortSignal
+) {
   try {
     return await translateOnDevice(text, 'ko', 'en', 'bergamot')
   } catch (error) {
-    if (id === 'bergamot' || signal?.aborted) throw error
-    return translateOnDevice(text, 'ko', 'en', id, signal)
+    if (!fallback || fallback === 'bergamot' || signal?.aborted) throw error
+    return translateOnDevice(text, 'ko', 'en', fallback, signal)
   }
 }
 

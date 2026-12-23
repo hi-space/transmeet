@@ -7,11 +7,8 @@ import Switch from '@/components/ui/Switch'
 import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
 import type { DeviceModel } from '@/lib/localTranslationModels'
-import {
-  releaseDeviceTranslation,
-  translateOnDevice,
-  translateWhileTyping,
-} from '@/lib/deviceTranslation'
+import { releaseDeviceTranslation, translateWhileTyping } from '@/lib/deviceTranslation'
+import { suggestionDelay } from '@/lib/replyTiming'
 import {
   REPLY_TRANSLATION_PREFIX,
   type MeetingReplyMessage,
@@ -21,13 +18,17 @@ import {
 interface Props {
   deviceTranslation: boolean
   deviceModel: DeviceModel
-  suggestions: { enabled: boolean; onChange: (enabled: boolean) => void }
   utterance: string
   connected: boolean
   visible: boolean
   onRequest: (id: string, utterance: string, intent: string) => boolean
   onTranslate: (id: string, text: string) => boolean
   streamHandlerRef: Ref<(message: MeetingReplyMessage) => void>
+}
+
+interface Reply {
+  text: string
+  ai: boolean
 }
 
 interface OutputProps {
@@ -39,9 +40,20 @@ interface OutputProps {
   failed: boolean
   onRetry: () => void
   onEdit: (text: string) => void
+  onCopied: () => void
 }
 
-function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdit }: OutputProps) {
+function ReplyOutput({
+  ai,
+  text,
+  editable,
+  stale,
+  status,
+  failed,
+  onRetry,
+  onEdit,
+  onCopied,
+}: OutputProps) {
   const label = ai ? '제안 답변' : '일반 번역'
   return (
     <div role="group" aria-label={label} className="flex h-full min-h-0 items-start gap-1.5">
@@ -53,7 +65,7 @@ function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdi
           {ai ? '제안' : '번역'}
         </span>
         <textarea
-          id={ai ? 'meeting-reply-ai' : 'meeting-reply-english'}
+          id="meeting-reply-english"
           aria-label={label}
           lang="en"
           rows={2}
@@ -65,27 +77,31 @@ function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdi
           className={`ui-input block h-full resize-none py-1 pl-10 leading-snug ${stale ? 'text-muted' : ''}`}
         />
       </div>
-      <div className="flex w-16 shrink-0 justify-center">
-        {failed ? (
-          <button
-            type="button"
-            onClick={onRetry}
-            aria-label={label + ' 다시 시도'}
-            title="다시 시도"
-            className="ui-icon-button"
-          >
-            <Icon name="refresh" />
-          </button>
-        ) : editable ? (
+      <div className="flex w-16 shrink-0 flex-col items-center">
+        {editable && (
           <CopyButton
             compact
             label="복사"
             title={label + ' 복사'}
             disabled={!text.trim()}
-            onCopy={() => copyText(text)}
+            onCopy={async () => {
+              await copyText(text)
+              onCopied()
+            }}
           />
+        )}
+        {failed ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            aria-label="다시 시도"
+            title="다시 시도"
+            className="ui-icon-button"
+          >
+            <Icon name="refresh" />
+          </button>
         ) : status && text ? (
-          <Icon name="loader" className="mt-3 h-4 w-4 animate-spin text-muted" />
+          <Icon name="loader" className="mt-2 h-4 w-4 animate-spin text-muted" />
         ) : null}
       </div>
       <span role="status" className="sr-only">
@@ -98,7 +114,6 @@ function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdi
 export default function MeetingReplyComposer({
   deviceTranslation,
   deviceModel,
-  suggestions,
   utterance,
   connected,
   visible,
@@ -106,91 +121,86 @@ export default function MeetingReplyComposer({
   onTranslate,
   streamHandlerRef,
 }: Props) {
+  // 이 회의에서만 끈다. 입력칸 자체는 설정에서 켜고 끈다
+  const [suggesting, setSuggesting] = useState(true)
   const [korean, setKorean] = useState('')
   const [draftContext, setDraftContext] = useState('')
-  const [editedTranslation, setEditedTranslation] = useState<string | null>(null)
-  const [editedAi, setEditedAi] = useState<string | null>(null)
-  const [previous, setPrevious] = useState({ translation: '', ai: '' })
+  // 직접 고쳤거나 복사한 문장은 뒤늦게 온 결과로 바꾸지 않는다
+  const [pinned, setPinned] = useState<Reply | null>(null)
+  const [previous, setPrevious] = useState<Reply | null>(null)
   const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
   const context = intent ? draftContext : utterance
 
-  const translate = useMemo(
-    () =>
-      suggestions.enabled || !intent || editedTranslation !== null
-        ? null
-        : (id: string, signal: AbortSignal) =>
-            deviceTranslation
-              ? translateWhileTyping(intent, deviceModel, signal)
-              : onTranslate(id, intent),
-    [suggestions.enabled, intent, editedTranslation, deviceTranslation, deviceModel, onTranslate]
-  )
-  const prepare = useMemo(
-    () =>
-      !suggestions.enabled || !(context || intent) || editedAi !== null
-        ? null
-        : (id: string) => onRequest(id, context, intent),
-    [suggestions.enabled, context, intent, editedAi, onRequest]
-  )
-
   // 첫 글자부터 바로 번역되도록 입력 전에 언어팩을 열어 둔다
-  const typingPack = deviceTranslation && !suggestions.enabled
+  const packInUse = deviceTranslation && deviceModel === 'bergamot'
   useEffect(() => {
-    if (!typingPack) return
-    void translateOnDevice('안녕하세요.', 'ko', 'en', 'bergamot').catch(() => {})
+    void translateWhileTyping('안녕하세요.').catch(() => {})
     return () => {
-      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
+      if (!packInUse) releaseDeviceTranslation('bergamot')
     }
-  }, [typingPack, deviceModel])
+  }, [packInUse])
 
+  // 1) 쓰는 동안: 기기의 언어팩으로 바로 번역한다
+  const fallbackModel = deviceTranslation ? deviceModel : undefined
+  const translateDraft = useMemo(
+    () =>
+      !intent || pinned
+        ? null
+        : (_id: string, signal: AbortSignal) => translateWhileTyping(intent, fallbackModel, signal),
+    [intent, pinned, fallbackModel]
+  )
+  // 2) 문장이 어느 정도 완성되면: 제안(끄면 서버 번역)으로 바꾼다. 기기 번역이면 1)로 끝난다
+  const requestFinal = useMemo(() => {
+    if (pinned) return null
+    if (suggesting) return context || intent ? (id: string) => onRequest(id, context, intent) : null
+    return intent && !deviceTranslation ? (id: string) => onTranslate(id, intent) : null
+  }, [suggesting, context, intent, pinned, deviceTranslation, onRequest, onTranslate])
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
-  const translation = useReplyResult(
-    translate,
-    visible && (deviceTranslation || connected),
-    deviceTranslation ? 30 : 250,
-    REPLY_TRANSLATION_PREFIX
+  const draft = useReplyResult(translateDraft, visible, 30)
+  const final = useReplyResult(
+    requestFinal,
+    visible && connected,
+    suggesting ? suggestionDelay(intent) : 250,
+    suggesting ? '' : REPLY_TRANSLATION_PREFIX
   )
-  const ai = useReplyResult(prepare, visible && connected, 350)
-  const { receive: receiveTranslation } = translation
-  const { receive: receiveAi } = ai
-  useImperativeHandle(
-    streamHandlerRef,
-    () => (message) => {
-      if (message.messageId.startsWith(REPLY_TRANSLATION_PREFIX)) receiveTranslation(message)
-      else receiveAi(message)
-    },
-    [receiveTranslation, receiveAi]
-  )
+  const { receive } = final
+  useImperativeHandle(streamHandlerRef, () => receive, [receive])
 
-  const literalText = editedTranslation ?? translation.result?.text
-  const aiText = editedAi ?? ai.result?.text
-  const choices = ai.result?.choices ?? []
-  const literalFailed = translation.result?.phase === 'error'
-  const aiFailed = ai.result?.phase === 'error'
+  const choices = final.result?.choices ?? []
+  const finalFailed = final.result?.phase === 'error'
+  const draftFailed = draft.result?.phase === 'error'
+  const finalText = final.result?.text
+  const draftText = draft.result?.text
+  // 완성된 제안 > 언어팩 번역 > 쓰는 중인 제안. 번역이 보이면 제안은 다 됐을 때 한 번에 바꾼다
+  const current: Reply | null =
+    pinned ??
+    (final.result?.phase === 'done' && finalText
+      ? { text: finalText, ai: suggesting }
+      : draftText
+        ? { text: draftText, ai: false }
+        : finalText
+          ? { text: finalText, ai: suggesting }
+          : null)
+  const waiting = !pinned && requestFinal !== null && final.result?.phase !== 'done'
+  const failed = !pinned && (requestFinal ? finalFailed : draftFailed)
+  const shown = current ?? (failed ? null : previous)
 
   function editIntent(text: string) {
     if (!intent) setDraftContext(utterance)
-    setPrevious(
-      text.trim() && intent
-        ? {
-            translation: literalText ?? previous.translation,
-            ai: suggestions.enabled ? (aiText ?? previous.ai) : '',
-          }
-        : { translation: '', ai: '' }
-    )
+    setPrevious(text.trim() && intent ? shown : null)
     setKorean(text)
-    setEditedTranslation(null)
-    setEditedAi(null)
+    setPinned(null)
   }
 
   function selectReply(choice: ReplyChoice) {
     editIntent(choice.ko)
-    setEditedAi(choice.en)
+    setPinned({ text: choice.en, ai: true })
   }
 
   const showOutputs = Boolean(
-    intent || focused || choices.length || aiFailed || ai.result?.phase === 'pending'
+    intent || focused || choices.length || finalFailed || final.result?.phase === 'pending'
   )
   return (
     <section
@@ -204,45 +214,32 @@ export default function MeetingReplyComposer({
       {showOutputs && (
         <div className="mb-1 h-20 min-w-0">
           {intent ? (
-            suggestions.enabled ? (
-              <ReplyOutput
-                ai
-                text={aiText ?? (aiFailed ? '' : previous.ai)}
-                editable={editedAi !== null || ai.result?.phase === 'done'}
-                stale={aiText === undefined}
-                failed={aiFailed}
-                status={
-                  aiFailed
-                    ? '답변을 준비하지 못했습니다.'
-                    : aiText !== undefined
-                      ? ''
-                      : !connected
-                        ? '서버 연결 대기 중…'
-                        : '작성 중…'
-                }
-                onRetry={ai.runNow}
-                onEdit={setEditedAi}
-              />
-            ) : (
-              <ReplyOutput
-                text={literalText ?? (literalFailed ? '' : previous.translation)}
-                editable={editedTranslation !== null || translation.result?.phase === 'done'}
-                stale={literalText === undefined}
-                failed={literalFailed}
-                status={
-                  literalFailed
-                    ? '번역에 실패했습니다.'
-                    : literalText !== undefined
-                      ? ''
-                      : !deviceTranslation && !connected
-                        ? '서버 연결 대기 중…'
+            <ReplyOutput
+              ai={shown?.ai ?? suggesting}
+              text={shown?.text ?? ''}
+              editable={
+                current !== null && (pinned !== null || !waiting || current.text === draftText)
+              }
+              stale={current === null || (waiting && !failed)}
+              failed={failed}
+              status={
+                failed
+                  ? suggesting
+                    ? '제안을 준비하지 못했습니다.'
+                    : '번역에 실패했습니다.'
+                  : current && !waiting
+                    ? ''
+                    : requestFinal && !connected
+                      ? '서버 연결 대기 중…'
+                      : suggesting
+                        ? '제안 작성 중…'
                         : '번역 중…'
-                }
-                onRetry={translation.runNow}
-                onEdit={setEditedTranslation}
-              />
-            )
-          ) : choices.length > 0 && suggestions.enabled ? (
+              }
+              onRetry={requestFinal ? final.runNow : draft.runNow}
+              onEdit={(text) => setPinned({ text, ai: shown?.ai ?? false })}
+              onCopied={() => setPinned(current)}
+            />
+          ) : choices.length > 0 ? (
             <div
               role="group"
               aria-label="상대 발언에 맞는 답변"
@@ -259,11 +256,11 @@ export default function MeetingReplyComposer({
                 </button>
               ))}
             </div>
-          ) : suggestions.enabled && (aiFailed || ai.result?.phase === 'pending') ? (
+          ) : suggesting && (finalFailed || final.result?.phase === 'pending') ? (
             <div role="status" className="flex h-full items-end gap-2 text-xs text-muted">
-              {aiFailed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
-              {aiFailed && connected && (
-                <button type="button" onClick={ai.runNow} className="ui-button px-2">
+              {finalFailed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
+              {finalFailed && connected && (
+                <button type="button" onClick={final.runNow} className="ui-button px-2">
                   다시 시도
                 </button>
               )}
@@ -280,7 +277,7 @@ export default function MeetingReplyComposer({
             lang="ko"
             rows={1}
             maxLength={2000}
-            placeholder={suggestions.enabled ? '한국어 문장이나 키워드 입력' : '한국어 입력'}
+            placeholder={suggesting ? '한국어 문장이나 키워드 입력' : '한국어 입력'}
             value={korean}
             onChange={(event) => editIntent(event.target.value)}
             onKeyDown={(event) => {
@@ -292,10 +289,7 @@ export default function MeetingReplyComposer({
               )
                 return
               event.preventDefault()
-              if (intent) {
-                if (!translation.result || literalFailed) translation.runNow()
-                if (!ai.result || aiFailed) ai.runNow()
-              }
+              if (intent && (!final.result || finalFailed)) final.runNow()
             }}
             className="ui-input block h-full resize-none pr-11"
           />
@@ -318,8 +312,7 @@ export default function MeetingReplyComposer({
           className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-xs font-medium text-muted"
           title="답변 제안 · 켜면 상대 발언과 키워드를 서버로 보냅니다"
         >
-          제안{' '}
-          <Switch label="답변 제안" checked={suggestions.enabled} onChange={suggestions.onChange} />
+          제안 <Switch label="답변 제안" checked={suggesting} onChange={setSuggesting} />
         </label>
       </div>
     </section>

@@ -241,11 +241,6 @@ export default function Home() {
   const [mobileBriefOpen, setMobileBriefOpen] = useState(false)
   const [desktopLayout, setDesktopLayout] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(true)
-  const [replyPreference, setReplyPreference] = useState<{
-    meetingId: string
-    deviceTranslation: boolean
-    enabled: boolean
-  } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const openSettings = useCallback((tab: SettingsTab) => {
@@ -450,19 +445,6 @@ export default function Home() {
   const deletedMeetingIdsRef = useRef(new Set<string>())
 
   const activeMeeting = meetings.find((m) => m.id === activeMeetingId)
-  const replySuggestions = {
-    enabled:
-      replyPreference?.meetingId === activeMeetingId &&
-      replyPreference.deviceTranslation === settings.deviceTranslation
-        ? replyPreference.enabled
-        : !settings.deviceTranslation,
-    onChange: (enabled: boolean) =>
-      setReplyPreference({
-        meetingId: activeMeetingId,
-        deviceTranslation: settings.deviceTranslation,
-        enabled,
-      }),
-  }
   // An STT bubble already contains committed speech. Speculative partials live in pendingTranscript.
   const replyUtterance = useMemo(() => {
     const messages = activeMeeting?.messages ?? []
@@ -2190,7 +2172,6 @@ export default function Home() {
   useEffect(() => {
     // 미팅을 바꾸면 그 미팅의 생성 상태를 복원한다 (생성 중이던 미팅으로 돌아오면 "생성 중")
     setPageGen(pageGenByMeetingRef.current.get(activeMeetingId) ?? PAGE_GEN_IDLE)
-    setReplyPreference(null)
   }, [activeMeetingId])
 
   // 마이크를 끄고 화면의 진행 중 자막 상태를 정리한다 (서버에 보내는 정지 신호는 호출부가 고른다)
@@ -3422,7 +3403,6 @@ export default function Home() {
                       deviceTranslation={settings.deviceTranslation}
                       deviceModel={settings.deviceModel}
                       onTranslate={translateReply}
-                      suggestions={replySuggestions}
                       connected={wsStatus === 'connected'}
                       onRequest={prepareReply}
                       streamHandlerRef={replyStreamRef}

@@ -9,11 +9,7 @@ import {
   removeDeviceModel,
   supportsDeviceTranslation,
 } from '@/lib/deviceTranslation'
-import {
-  DEFAULT_DEVICE_MODEL,
-  generativeModels,
-  type GenerativeModel,
-} from '@/lib/localTranslationModels'
+import { DEFAULT_DEVICE_MODEL, deviceModels, type DeviceModel } from '@/lib/localTranslationModels'
 
 export default function DeviceModelSetting({
   settings,
@@ -22,15 +18,11 @@ export default function DeviceModelSetting({
   settings: Settings
   onUpdate: (patch: Partial<Settings>) => void
 }) {
-  const [selection, setChoice] = useState<GenerativeModel>()
+  const [selection, setChoice] = useState<DeviceModel>()
   // Older versions also saved LFM2 for people who never installed a model.
   const oldDefault = settings.deviceModel === 'lfm2' && !settings.deviceTranslation
   const [hasLfm2, setHasLfm2] = useState(false)
-  const choice =
-    selection ??
-    (settings.deviceModel === 'bergamot' || (oldDefault && !hasLfm2)
-      ? DEFAULT_DEVICE_MODEL
-      : settings.deviceModel)
+  const choice = selection ?? (oldDefault && !hasLfm2 ? DEFAULT_DEVICE_MODEL : settings.deviceModel)
   const [supported, setSupported] = useState(false)
   const [stored, setStored] = useState(false)
   const [actionInProgress, setActionInProgress] = useState<'use' | 'remove' | null>(null)
@@ -38,13 +30,10 @@ export default function DeviceModelSetting({
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
   const operation = useRef<AbortController | null>(null)
-  const model = generativeModels[choice]
+  const model = deviceModels[choice]
   const googleOnIOS = choice === 'translategemma' && isIOS()
   const current = settings.deviceTranslation && settings.deviceModel === choice
-  const currentName =
-    settings.deviceModel === 'bergamot'
-      ? '기존 언어팩'
-      : generativeModels[settings.deviceModel].name
+  const currentName = deviceModels[settings.deviceModel].name
 
   useEffect(() => {
     setSupported(supportsDeviceTranslation())
@@ -94,7 +83,13 @@ export default function DeviceModelSetting({
         if (current) onUpdate({ deviceTranslation: false })
         setNotice('기기에서 모델을 삭제했습니다.')
       } else {
-        setNotice(stored ? '저장된 모델 여는 중…' : '다운로드 연결 중…')
+        setNotice(
+          stored
+            ? '저장된 모델 여는 중…'
+            : choice === 'bergamot'
+              ? '언어팩 받는 중…'
+              : '다운로드 연결 중…'
+        )
         await prepareDeviceTranslation(choice, {
           signal: controller.signal,
           download: true,
@@ -137,18 +132,18 @@ export default function DeviceModelSetting({
         onChange={(event) => {
           setStored(false)
           setNotice('')
-          setChoice(event.target.value as GenerativeModel)
+          setChoice(event.target.value as DeviceModel)
         }}
       >
-        {Object.entries(generativeModels).map(([id, item]) => (
+        {Object.entries(deviceModels).map(([id, item]) => (
           <option key={id} value={id}>
             {item.name} · {item.size}
           </option>
         ))}
       </select>
       <p className="ui-setting-hint">
-        자막과 문장을 기기에서 번역합니다. 답변 입력칸은 입력하는 대로 보이도록 작은 언어팩(약
-        37MB)을 씁니다. 음성 인식과 답변 제안은 서버를 사용합니다.{' '}
+        자막과 문장을 기기에서 번역합니다. 음성 인식과 답변 제안은 서버를 사용합니다.{' '}
+        {choice !== 'bergamot' && '이 모델은 문장마다 몇 초가 걸릴 수 있습니다. '}
         {choice === 'kanana' && 'Powered by Kanana · '}
         <a href={model.terms} target="_blank" rel="noopener noreferrer" className="underline">
           모델 이용 조건
