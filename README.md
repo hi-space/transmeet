@@ -227,7 +227,7 @@ AWS에서 SES 샌드박스가 해제되면 수신 주소 인증 단계는 자동
 미팅 기록으로 공유용 HTML 미팅록 페이지를 만드는 에이전트입니다. 설계: [`docs/superpowers/specs/2026-10-09-meeting-page-langgraph-runtime-design.md`](docs/superpowers/specs/2026-10-09-meeting-page-langgraph-runtime-design.md) (초기 하네스 설계는 [2026-10-08 문서](docs/superpowers/specs/2026-10-08-meeting-page-agent-design.md))
 
 - **구성**: `agent/runtime/`의 LangGraph 그래프를 AgentCore Runtime(`transmeet_meeting_page`, ARM64 컨테이너)에서 실행 · Claude Opus 5.5(폴백 Opus 5) · Web Search(AgentCore Gateway 커넥터). 백엔드 `page_agent.py`는 Runtime 스트림을 WebSocket `page_stream`으로 전달합니다
-- **페이지 구성**: 먼저 열리는 **간결판**(`<pageId>.html`)과 전체 내용을 담은 **시각 회의록**(`<pageId>-full.html`)을 함께 발행합니다. 두 페이지는 같은 그림을 쓰고 위쪽의 `간결히`·`자세히` 링크로 오갑니다. 간결판은 검토가 끝난 본문을 모델 호출 한 번으로 줄여 만들며, 실패하면 시각 회의록만 발행합니다. 페이지 복사와 Markdown 내보내기에는 간결판이 쓰입니다
+- **페이지 구성**: 먼저 열리는 **간결판**(`<pageId>.html`)과 전체 내용을 담은 **시각 회의록**(`<pageId>-full.html`)을 함께 발행합니다. 두 페이지는 같은 그림을 쓰고 위쪽의 `간결히`·`자세히` 링크로 오갑니다. 간결판은 검토가 끝난 본문을 모델 호출 한 번으로 줄여 만들며, 실패하면 시각 회의록만 발행합니다. 페이지 복사와 내보내기(Markdown·Notion)에는 시각 회의록 전체가 쓰입니다(`fullUrl`)
 - **발행**: 에이전트가 `publish_page`를 호출하면 백엔드가 검증 후 S3에 올리고 `https://transmeet.hi-yoo.com/p/<meetingId>/<pageId>.html`로 공개
 - **UI**: 우측 패널 `회의 페이지` 탭 → 생성 · 미리보기 · 공유 · 재생성 · 공유 해제
 - **자동 생성**: `회의 종료`를 누르면 마지막 발언 저장과 제목 준비 후 회의 페이지를 자동 생성하고 페이지 패널에 진행 상황과 결과를 표시합니다. 오디오 정리·요약 완료를 기다리지 않으며, 메일 발송 설정과 무관하게 동작합니다. 이미 생성 중이거나 발행된 페이지는 재사용합니다. 내용을 갱신하거나 이전 형식의 페이지를 지금 형식으로 바꾸려면 `다시 만들기`를 누르세요.

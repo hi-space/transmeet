@@ -104,7 +104,7 @@ export default function MeetingPagePanel({
     error?: string
   } | null>(null)
   const [mdRetry, setMdRetry] = useState(0)
-  const pageUrl = page?.url
+  const pageUrl = page?.fullUrl ?? page?.url // 복사는 간결판이 아니라 전체 내용으로
   useEffect(() => {
     if (!pageUrl) {
       setMarkdown(null)

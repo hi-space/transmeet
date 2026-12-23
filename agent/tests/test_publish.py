@@ -82,6 +82,7 @@ def test_publish_uploads_html_and_records_page():
     assert stored["url"]["S"] == page.url and stored["title"]["S"] == "배포 파이프라인"
     assert stored["shareSummary"]["S"].startswith("파이프라인") and stored["generatedAt"]["S"] == page.generated_at
     assert page.to_item()["pageId"] == page.page_id and "meetingId" not in page.to_item()
+    assert "fullUrl" not in stored and "fullUrl" not in page.to_item()
     assert ddb.meetings["m1"] == {"meetingId": {"S": "m1"}}  # 미팅 항목은 그대로
 
 
@@ -167,6 +168,7 @@ def test_publish_puts_brief_first_and_links_the_two_pages():
     assert set(s3.objects) == {brief_key, full_key} and full_key == f"p/m1/{page.page_id}-full.html"
     full_url = f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}-full.html"
     assert page.url == f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}.html"
+    assert ddb.pages["m1"]["fullUrl"]["S"] == full_url == page.to_item()["fullUrl"]
     assert f'href="{full_url}"' in s3.objects[brief_key]["Body"].decode()
     assert f'href="{page.url}"' in s3.objects[full_key]["Body"].decode()
     assert {"p/m1/old.html", "p/m1/old-full.html"} <= set(s3.deleted)  # 이전 페이지는 둘 다 지운다

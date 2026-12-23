@@ -23,7 +23,7 @@ interface Props {
 
 /** 요약·회의 페이지·대화를 Markdown 파일이나 Notion 에 저장한다. */
 export default function ExportDialog({ meeting, onClose }: Props) {
-  const pageUrl = meeting.page?.url
+  const pageUrl = meeting.page?.fullUrl ?? meeting.page?.url // 간결판이 아니라 전체 내용을 저장한다
   const [includeTranscript, setIncludeTranscript] = useState(false)
   // 저장 창은 클릭 직후에만 열 수 있어(사용자 제스처) 페이지는 미리 받아 둔다
   const [page, setPage] = useState<{ text?: string; failed?: boolean }>({})

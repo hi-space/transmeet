@@ -57,7 +57,7 @@ MEETING = {
     ],
     "summary": SUMMARY,
     "page": {
-        "pageId": "copy-page", "url": BASE + "/p/copy-page/",
+        "pageId": "copy-page", "url": BASE + "/p/copy-page/brief", "fullUrl": BASE + "/p/copy-page/",
         "generatedAt": "2026-10-28T10:04:00Z", "title": "제품 출시 회의",
     },
 }
@@ -113,6 +113,8 @@ async def main():
                 result = {"templates": []}
             elif method == "GET" and path == "/meetings/copy-meeting":
                 result = MEETING
+            elif method == "GET" and path == "/meetings/copy-meeting/messages":
+                result = {"messages": MEETING["messages"]}
             elif method == "POST" and path == "/meetings":
                 result = {"meetingId": "empty", "title": "빈 회의", "createdAt": MEETING["createdAt"],
                           "messageCount": 0, "messages": []}
@@ -126,6 +128,9 @@ async def main():
         await page.route("**/__ui_api/**", route_api)
         await page.route("**/p/copy-page/", lambda route: route.fulfill(
             content_type="text/html", body=PAGE_HTML))
+        # 미리보기는 간결판, 복사는 전체 내용(fullUrl)
+        await page.route("**/p/copy-page/brief", lambda route: route.fulfill(
+            content_type="text/html", body="<!doctype html><p>간결판 미리보기</p>"))
         try:
             await page.goto(BASE + "/?meeting=copy-meeting", wait_until="domcontentloaded")
             await page.get_by_role("navigation", name="회의 기록").get_by_text(
@@ -160,9 +165,11 @@ async def main():
             await page.get_by_role("tablist", name="회의 도구").get_by_role(
                 "tab", name="회의 페이지", exact=True).click()
             meeting_page = page.get_by_role("tabpanel", name="회의 페이지", exact=True)
+            await expect(meeting_page.locator("iframe")).to_have_attribute("src", MEETING["page"]["url"])
             await meeting_page.get_by_role("button", name="서식 복사", exact=True).click()
             await expect(meeting_page.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
             copied = await clipboard(page)
+            assert "간결판 미리보기" not in copied["text/plain"]
             assert "<strong>다음 주 출시</strong>" in copied["text/html"]
             assert "출시 흐름" in copied["text/plain"]
             assert "목차는 복사하지 않음" not in copied["text/plain"]

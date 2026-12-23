@@ -45,6 +45,7 @@ class PublishedPage:
     generated_at: str
     title: str
     share_summary: str
+    full_url: Optional[str] = None  # 간결판과 함께 발행한 시각판. 앱의 복사·내보내기가 읽는다
 
     def to_item(self) -> Dict[str, Any]:
         """The wire shape (`done.page`, frontend `MeetingPage`) — without the table key."""
@@ -54,6 +55,7 @@ class PublishedPage:
             "generatedAt": self.generated_at,
             "title": self.title,
             "shareSummary": self.share_summary,
+            **({"fullUrl": self.full_url} if self.full_url else {}),
         }
 
 
@@ -155,6 +157,7 @@ def publish_html(
         generated_at=datetime.now(timezone.utc).isoformat(),
         title=title,
         share_summary=(share_summary or "").strip(),
+        full_url=full_url if full_html is not None else None,
     )
     try:
         # 미팅 항목은 읽기(존재 확인)만 한다 — 400 KB 에 닿은 항목도 ConditionCheck 는 통과한다.

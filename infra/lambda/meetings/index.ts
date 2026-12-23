@@ -77,6 +77,7 @@ interface PageRecord {
   url: string
   title?: string
   shareSummary?: string
+  fullUrl?: string
   generatedAt?: string
   updatedAt?: string
 }
@@ -87,7 +88,7 @@ async function loadPage(meetingId: string): Promise<PageRecord | undefined> {
   return item?.pageId ? item : undefined
 }
 
-// 응답의 `page` 는 프런트의 MeetingPage 모양(pageId·url·title·shareSummary·generatedAt)이다.
+// 응답의 `page` 는 프런트의 MeetingPage 모양(pageId·url·fullUrl·title·shareSummary·generatedAt)이다.
 function toMeetingPage(page: PageRecord) {
   const { meetingId: _meetingId, updatedAt: _updatedAt, ...rest } = page
   return rest

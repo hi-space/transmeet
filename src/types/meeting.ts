@@ -50,7 +50,8 @@ export interface Meeting extends Partial<MeetingBrief> {
 
 export interface MeetingPage {
   pageId: string
-  url: string
+  url: string // 먼저 열리는 페이지(간결판) — 미리보기·공유·새 탭
+  fullUrl?: string // 전체 내용(시각 회의록) — 복사·내보내기. 간결판이 없는 페이지에는 없다
   generatedAt: string
   title?: string
   shareSummary?: string
