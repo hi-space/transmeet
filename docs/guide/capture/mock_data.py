@@ -18,7 +18,7 @@ _LINES = [
      "모두 참석해 주셔서 감사합니다. 오늘은 한국 시장 출시 일정을 확정하고 싶습니다.", "en", 5),
     ("speaker2", "From the engineering side, the localized build is ready, but we still need final QA on the payment flow.",
      "엔지니어링 쪽에서는 현지화 빌드가 준비됐지만, 결제 흐름에 대한 최종 QA가 아직 남아 있습니다.", "en", 32),
-    ("me", "결제 QA는 저희 팀이 다음 주 수요일까지 마무리할 수 있습니다.",
+    ("speaker4", "결제 QA는 저희 팀이 다음 주 수요일까지 마무리할 수 있습니다.",
      "Our team can finish the payment QA by next Wednesday.", "ko", 58),
     ("speaker1", "That works. Then can we lock in November 18th as the launch date?",
      "좋습니다. 그럼 출시일을 11월 18일로 확정해도 될까요?", "en", 81),
@@ -28,12 +28,20 @@ _LINES = [
      "좋은 지적이에요. 18일을 목표일로, 25일을 예비일로 잡읍시다.", "en", 131),
     ("speaker3", "Marketing will need the final copy by November 4th to prepare the launch campaign.",
      "마케팅팀은 출시 캠페인을 준비하려면 11월 4일까지 최종 카피가 필요합니다.", "en", 158),
-    ("me", "카피 초안은 이번 주 금요일까지 공유드리겠습니다.",
+    ("speaker4", "카피 초안은 이번 주 금요일까지 공유드리겠습니다.",
      "I'll share the draft copy by this Friday.", "ko", 185),
     ("speaker1", "Perfect. Let's also schedule a go/no-go review on November 14th with all leads.",
      "좋아요. 11월 14일에 리드 전원이 참석하는 출시 여부 최종 검토 회의도 잡읍시다.", "en", 207),
     ("speaker2", "Sounds good. I'll send out the calendar invite right after this call.",
      "좋습니다. 이 통화가 끝나면 바로 일정 초대를 보내겠습니다.", "en", 236),
+]
+
+# 내 메모는 요약에 들어가지 않는다. 번역한 글은 서버처럼 원문=영어, 번역=한글로 둔다.
+_NOTES = [
+    {"id": "note-1", "originalText": "예비일로 밀리면 연말 프로모션과 겹치는지 확인", "translatedText": "",
+     "detectedLanguage": "", "noteOnly": True, "sec": 112},
+    {"id": "note-2", "originalText": "Please include our QA lead in the calendar invite.",
+     "translatedText": "일정 초대에 저희 QA 담당자도 넣어 주세요.", "detectedLanguage": "ko", "sec": 240},
 ]
 
 MAIN_ID = "mtg-launch"
@@ -51,7 +59,10 @@ def main_messages():
             "targetLanguage": "en" if lang == "ko" else "ko",
             "timestamp": iso(START + timedelta(seconds=sec)),
         })
-    return out
+    for note in _NOTES:
+        fields = {k: v for k, v in note.items() if k != "sec"}
+        out.append({**fields, "speaker": "me", "timestamp": iso(START + timedelta(seconds=note["sec"]))})
+    return sorted(out, key=lambda m: m["timestamp"])
 
 
 SUMMARY = """## 핵심 요약

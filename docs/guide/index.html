@@ -242,7 +242,7 @@
     <li><span class="m">4</span><b>설정</b>(톱니바퀴) — 오디오 입력, 번역 모델, 테마, 요약 양식, 계정. 옆의 달 아이콘은 다크 모드, 그 옆은 로그아웃입니다. <a href="#settings-general">자세히</a></li>
     <li><span class="m">5</span><b>대화</b> — 인식된 발언과 번역이 말풍선으로 쌓입니다. <a href="#conversation">자세히</a></li>
     <li><span class="m">6</span><b>회의 도구</b> — <b>내 메모</b> · <b>요약</b> · <b>회의 페이지</b> 탭. <a href="#notes">메모</a> · <a href="#summary">요약</a> · <a href="#page">페이지</a></li>
-    <li><span class="m">7</span><b>녹음 버튼</b> — <span class="btn primary round">🎙 녹음 시작</span>과 <span class="btn round">⋯</span> 더보기(회의 종료·녹음 다운로드). <a href="#recording">자세히</a></li>
+    <li><span class="m">7</span><b>녹음 버튼</b> — <span class="btn primary round">🎙 녹음 시작</span>과 <span class="btn round">⋯</span> 더보기(회의 종료·파일 올리기·녹음 다운로드·회의록 내보내기). <a href="#recording">자세히</a></li>
   </ol>
   <h4>헤더의 연결 상태</h4>
   <div class="table-wrap"><table>
@@ -334,7 +334,7 @@
   <figure><img src="images/13a-record-start.png" width="628" height="644" alt="녹음 시작 버튼" loading="lazy"><figcaption><span class="m">1</span> <span class="btn primary round">🎙 녹음 시작</span> — 누르면 바로 듣기 시작합니다</figcaption></figure>
   <figure><img src="images/13b-recording.png" width="1280" height="800" alt="녹음 중 전체 화면과 버튼" loading="lazy"><figcaption>녹음 중 — 헤더에 <b>● 녹음 중</b>, 대화 맨 아래 "듣는 중" 말풍선에 인식 중인 문장이 실시간으로 보입니다</figcaption></figure>
   <ol class="legend">
-    <li><span class="m">1</span><span class="btn round">⋯</span> <b>더보기</b> — 현재 오디오 입력(마이크/시스템)을 보여 주고, <b>녹음 다운로드</b>를 할 수 있습니다. 녹음 전에는 여기에 <b>회의 종료</b>도 있습니다.</li>
+    <li><span class="m">1</span><span class="btn round">⋯</span> <b>더보기</b> — 현재 오디오 입력(마이크/시스템)을 보여 주고, <b>파일 올리기 · 대화 비우기 · 녹음 다운로드 · 회의록 내보내기</b>를 할 수 있습니다. <a href="#more-menu">자세히</a>. 녹음 전에는 여기에 <b>회의 종료</b>도 있습니다.</li>
     <li><span class="m">2</span><span class="btn round">⏸ 일시정지</span> — 녹음만 잠시 멈춥니다. <b>회의는 계속</b>됩니다. 쉬는 시간, 사적인 대화, 입력 장치를 바꿀 때 쓰세요.</li>
     <li><span class="m">3</span><span class="btn danger round">■ 회의 종료</span> — 녹음을 마무리하고 회의를 정리합니다. <a href="#end">종료하면 일어나는 일</a></li>
   </ol>
@@ -358,12 +358,17 @@
   </ol>
   <div class="warn">"오디오 공유"를 켜지 않으면 화면만 공유되고 소리가 들어오지 않아 자막이 나오지 않습니다. 녹음 중에 입력 장치를 바꾸려면 먼저 일시정지한 뒤 바꾸고 녹음 재개를 누르세요.</div>
 
-  <h3>녹음 다운로드</h3>
+  <h3 id="more-menu">더보기 메뉴</h3>
   <div class="side">
     <figure><img src="images/14-more-menu.png" width="628" height="644" alt="더보기 메뉴" loading="lazy" style="max-width:600px"></figure>
     <div>
       <p>회의 중이든 끝난 뒤든 <span class="btn round">⋯</span> → <b>녹음 다운로드</b>를 누르면 지금까지 녹음된 소리를 <b>MP3 파일</b>로 받습니다. 파일을 준비하는 동안 "파일 준비 중…"이 표시되고, 끝나면 브라우저가 내려받습니다.</p>
       <p>준비에 실패하면 알림 내용을 확인하고 다시 누르세요. 서버 연결과 저장된 녹음이 있어야 합니다.</p>
+      <ul>
+        <li><b>파일 올리기</b> — 텍스트(txt·md·srt·vtt)나 오디오 파일을 대화로 등록합니다. 오디오는 길이에 따라 몇 분 걸립니다.</li>
+        <li><b>대화 비우기</b> — 이 회의의 대화와 요약을 모두 지웁니다. 제목과 녹음은 남습니다.</li>
+        <li><b>회의록 내보내기</b> — 요약·회의 페이지·대화를 Markdown 파일이나 Notion에 저장합니다. Notion은 <a href="#settings-general">설정</a>에서 먼저 연결하세요.</li>
+      </ul>
     </div>
   </div>
 
@@ -412,16 +417,21 @@
     <li>내 메모는 <b>요약·회의 페이지·자동 제목에 들어가지 않습니다</b>. Markdown으로 내보낼 때는 "내 메모"로 표시됩니다.</li>
     <li>대화 글자를 키우면 상대에게 화면을 보여 주는 상황일 수 있어 메모 내용은 숨기고 표식만 보여 줍니다.</li>
   </ul>
+  <figure><img src="images/09c-notes-anchor.png" width="1040" height="664" alt="발언 옆에 붙은 메모" loading="lazy"><figcaption><span class="m">1</span> 대화의 노란 표식 — 누르면 메모로 이동 · <span class="m">2</span> 메모 위의 발언 — 누르면 대화의 그 자리로 이동</figcaption></figure>
   <div class="side">
     <figure><img src="images/09-notes.png" width="392" height="676" alt="내 메모" loading="lazy" style="max-width:480px"></figure>
     <div>
       <ol class="legend">
-        <li><span class="m">1</span><b>입력창</b> — <kbd>Enter</kbd>로 보내고, <kbd>Shift</kbd>+<kbd>Enter</kbd>로 줄을 바꿉니다.</li>
-        <li><span class="m">2</span><b>보내기</b>(종이비행기) — <b>영어로 번역</b>을 켰으면 <b>영어 음성이 자동 재생</b>됩니다. 재생 중에는 ■ 버튼으로 멈출 수 있습니다.</li>
+        <li><span class="m">1</span><b>수정</b>(연필) — 메모 내용을 고칩니다.</li>
+        <li><span class="m">2</span><b>삭제</b>(휴지통) — 메모를 지웁니다.</li>
+        <li><span class="m">3</span><b>영어로 번역</b> — 상대에게 할 말을 적을 때 켭니다. 처음에는 꺼져 있습니다.</li>
+        <li><span class="m">4</span><b>답변받기</b> — AI 답변이 필요 없으면 끕니다. 처음에는 켜져 있습니다.</li>
+        <li><span class="m">5</span><b>입력창</b> — <kbd>Enter</kbd>로 보내고, <kbd>Shift</kbd>+<kbd>Enter</kbd>로 줄을 바꿉니다.</li>
+        <li><span class="m">6</span><b>보내기</b>(종이비행기) — <b>영어로 번역</b>을 켰으면 <b>영어 음성이 자동 재생</b>됩니다. 재생 중에는 ■ 버튼으로 멈출 수 있습니다.</li>
       </ol>
       <ul>
-        <li>보낸 메모 카드에는 영어 번역과 내가 쓴 한글이 함께 보입니다.</li>
-        <li>카드의 文A 아이콘은 <b>다시 번역</b>, 스피커 아이콘은 <b>번역 음성 재생</b>입니다.</li>
+        <li>번역한 메모 카드에는 내가 쓴 한글과 영어 번역이 함께 보입니다.</li>
+        <li>번역한 카드의 文A 아이콘은 <b>다시 번역</b>, 스피커 아이콘은 <b>번역 음성 재생</b>입니다.</li>
         <li>음성을 먼저 확인하고 싶다면 <a href="#settings-general">설정 → 번역 음성 자동 재생</a>을 끄세요. 꺼도 카드의 스피커로 재생할 수 있습니다.</li>
       </ul>
       <div class="tip">음성은 내 기기에서 재생됩니다. 화상회의 참석자에게 들려주려면 회의 앱에서 <b>컴퓨터 소리 공유</b>를 켜거나 스피커 소리가 마이크에 들어가게 하세요.</div>
@@ -568,20 +578,22 @@
   <p class="path">헤더 ⚙️ 설정 → 음성 · 번역</p>
   <p class="lead">탭은 <b>음성 · 번역</b>, <b>테마</b>, <b>요약 양식</b>, <b>계정</b> 네 가지입니다. 이 탭의 설정은 고르는 즉시 적용되고 이 브라우저에 저장됩니다(저장 버튼 없음).</p>
   <div class="tip">처음에는 <b>① 오디오 입력 → ② 헤더의 언어 → ③ 번역 음성 자동 재생</b>만 확인하세요. 나머지는 기본값으로 시작해도 충분합니다.</div>
-  <div class="side">
     <figure><img src="images/17-settings-general.png" width="544" height="704" alt="음성·번역 설정" loading="lazy" style="max-width:560px"></figure>
     <div class="table-wrap"><table>
       <tr><th>항목</th><th>선택지와 설명</th></tr>
+      <tr><td>대화 표시</td><td>켜짐(기본) / 꺼짐<br>대화를 화면에 보일지. 꺼도 녹음과 대화 저장은 계속됩니다.</td></tr>
       <tr><td>오디오 입력</td><td><span class="opt def">마이크</span><span class="opt">시스템 오디오</span><span class="opt">둘 다</span><br>어떤 소리를 받을지. <a href="#system-audio">상황별 설명</a>. 모바일 등 일부 브라우저는 마이크만 됩니다.</td></tr>
-      <tr><td>번역 모델</td><td><span class="opt def">Haiku 5.5</span><span class="opt">GPT-6 Luna</span><br>인식된 문장을 번역하는 AI. 음성 인식 엔진·요약과는 별개입니다.</td></tr>
+      <tr><td>한↔영 기기 번역</td><td>꺼짐(기본)<br>모델을 고르고 <b>받아서 사용</b>을 누르면 자막과 문장을 서버 대신 이 기기에서 번역합니다. 처음 한 번 모델을 내려받으며(Kanana 약 946MB, Mozilla 언어팩 약 75MB), 음성 인식은 계속 서버를 씁니다. 가장 빠른 것은 Mozilla 언어팩입니다.</td></tr>
+      <tr><td>영어 답변 제안</td><td>꺼짐(기본) / 켜짐<br>대화 아래에 답변 입력칸을 띄웁니다. 쓰는 대로 영어로 번역하고, 문장이 완성되면 AI 제안으로 바꿉니다. 처음에 언어팩(약 37MB)을 받습니다. <b>대화 표시</b>가 켜져 있을 때만 보입니다.</td></tr>
+      <tr><td>번역 모델</td><td><span class="opt def">GPT-6 Luna</span><span class="opt">Haiku 5.5</span><br>인식된 문장을 번역하는 AI. 음성 인식 엔진·요약과는 별개입니다.</td></tr>
       <tr><td>번역 시점</td><td><span class="opt">문장 완료 후</span><span class="opt def">실시간</span><span class="opt">직접 번역</span><br><b>실시간</b>: 말하는 도중에도 번역 갱신. <b>문장 완료 후</b>: 문장이 끝나면 한 번 번역해 덜 흔들림. <b>직접 번역</b>: 말풍선의 번역 버튼을 누를 때만.</td></tr>
       <tr><td>번역 음성 자동 재생</td><td>켜짐(기본) / 꺼짐<br>내 메모를 보낼 때 영어 음성을 자동 재생할지. 꺼도 카드에서 재생 가능.</td></tr>
       <tr><td>목소리</td><td><span class="opt def">Ruth</span><span class="opt">Joanna</span><span class="opt">Tiffany</span><br>음성을 읽어 줄 목소리. 한국어로 읽을 때는 Seoyeon.</td></tr>
       <tr><td>자동 요약 주기</td><td><span class="opt">끄기</span><span class="opt">5개</span><span class="opt def">10개</span><span class="opt">20개</span><br>시간이 아니라 <b>새 대화 개수</b> 기준으로 요약을 자동 갱신합니다.</td></tr>
       <tr><td>회의 종료 시 메일로 받기</td><td>꺼짐(기본) / 켜짐 — <a href="#settings-email">인증 절차</a></td></tr>
+      <tr><td>Notion에 저장</td><td>Notion 토큰과 저장할 위치를 등록하면 <a href="#more-menu">회의록 내보내기</a>에서 내 Notion에 넣을 수 있습니다. 토큰은 암호화해 보관하고 다시 보여 주지 않습니다.</td></tr>
       <tr><td>고급 설정</td><td>맨 아래 <b>고급 설정 ▾</b>를 눌러 펼칩니다. <a href="#settings-advanced">항목 설명</a></td></tr>
     </table></div>
-  </div>
   <div class="note">녹음에 쓰는 입력·인식 옵션은 새로 녹음할 때 확실히 반영됩니다. 녹음 중에 크게 바꾸기보다는 일시정지 → 변경 → 녹음 재개 순서로 하세요.</div>
 </section>
 
@@ -609,7 +621,7 @@
   <p class="path">설정 → 음성 · 번역 → 회의 종료 시 메일로 받기</p>
   <p class="lead">켜 두면 회의를 종료할 때 <b>요약과 녹음 링크</b>를 로그인 이메일로 보내 줍니다. 처음 한 번 인증이 필요하며, 이미 끝난 단계는 건너뜁니다.</p>
   <div class="side">
-    <figure><img src="images/17-settings-general.png" width="544" height="704" alt="메일 설정 인증 완료" loading="lazy" style="max-width:460px"><figcaption>설정 화면 아래쪽 — 인증이 끝나면 이메일 주소와 "인증 완료" 표시</figcaption></figure>
+    <figure><img src="images/17b-settings-email.png" width="544" height="704" alt="메일 설정 인증 완료" loading="lazy" style="max-width:460px"><figcaption>설정 화면을 아래로 내린 모습 — 인증이 끝나면 이메일 주소와 "인증 완료" 표시</figcaption></figure>
     <div>
       <ol class="steps">
         <li><b class="t">스위치 켜기</b><b>회의 종료 시 메일로 받기</b>를 켭니다.</li>
@@ -629,10 +641,11 @@
 <section id="settings-theme">
   <h2><span class="num">17</span>설정 — 테마 · 글자 크기</h2>
   <p class="path">설정 → 테마</p>
-  <p class="lead">화면의 색, 글꼴, 크기를 취향에 맞게 바꿉니다. 아래쪽 <b>미리보기</b>로 결과를 바로 확인할 수 있습니다.</p>
-  <div class="side">
-    <figure><img src="images/19-settings-theme.png" width="544" height="652" alt="테마 설정" loading="lazy" style="max-width:560px"></figure>
-    <div>
+  <p class="lead"><b>테마 스타일</b>로 전체 분위기를 고르고, 색·글꼴·크기를 따로 조절합니다. 아래쪽 <b>미리보기</b>로 결과를 바로 확인할 수 있습니다.</p>
+  <div class="row">
+    <figure><img src="images/19-settings-theme.png" width="544" height="704" alt="테마 스타일" loading="lazy"><figcaption>위쪽 — 테마 스타일 고르기</figcaption></figure>
+    <figure><img src="images/19b-settings-theme-detail.png" width="544" height="704" alt="테마 세부 설정" loading="lazy"><figcaption>아래쪽 — 색·글꼴·크기 세부 조절</figcaption></figure>
+  </div>
       <h4>글자를 크게 보는 세 가지 방법</h4>
       <ul>
         <li>화면 전체 → <b>화면 크기</b> (90~120%)</li>
@@ -640,13 +653,12 @@
         <li>줄 사이 여백 → <b>줄 간격</b></li>
       </ul>
       <p>밝기만 빠르게 바꾸려면 헤더의 🌙/☀️ 아이콘을 누르세요. 기기 설정을 따르게 하려면 화면 모드를 <b>시스템</b>으로 다시 고르면 됩니다.</p>
-    </div>
-  </div>
   <div class="table-wrap"><table>
     <tr><th>항목</th><th>선택지</th><th>설명</th></tr>
+    <tr><td>테마 스타일</td><td><span class="opt def">기본 스타일</span><span class="opt">Paper Atelier</span><span class="opt">Midnight Studio</span><span class="opt">Blue Slate</span><span class="opt">Navy Note</span><span class="opt">Clear Focus</span></td><td>배경·글꼴·카드 모양을 함께 바꿉니다. 고른 뒤에도 아래 항목을 조절할 수 있습니다.</td></tr>
     <tr><td>화면 모드</td><td><span class="opt def">시스템</span><span class="opt">라이트</span><span class="opt">다크</span></td><td>시스템은 PC의 다크 모드 설정을 따릅니다.</td></tr>
-    <tr><td>포인트 색상</td><td><span class="opt def">청록</span><span class="opt">오렌지</span><span class="opt">블루</span><span class="opt">라벤더</span><span class="opt">세이지</span><span class="opt">로즈</span></td><td>버튼, 선택 표시, 요약 제목 등의 강조 색.</td></tr>
-    <tr><td>글꼴</td><td><span class="opt def">Inter</span><span class="opt">Noto Sans</span><span class="opt">IBM Plex Sans KR</span><span class="opt">JetBrains Mono</span></td><td>화면 전체의 글꼴.</td></tr>
+    <tr><td>포인트 색상</td><td><span class="opt">테마 기본</span><span class="opt def">청록</span><span class="opt">오렌지</span><span class="opt">블루</span><span class="opt">라벤더</span><span class="opt">세이지</span><span class="opt">로즈</span></td><td>버튼, 선택 표시, 요약 제목 등의 강조 색.</td></tr>
+    <tr><td>글꼴</td><td><span class="opt def">기본(테마 글꼴)</span><span class="opt">Noto Sans</span><span class="opt">IBM Plex Sans KR</span><span class="opt">JetBrains Mono</span></td><td>화면 전체의 글꼴.</td></tr>
     <tr><td>화면 크기</td><td><span class="opt">90%</span><span class="opt def">100%</span><span class="opt">110%</span><span class="opt">120%</span></td><td>전체 화면 배율. 큰 모니터나 발표할 때 키워 보세요.</td></tr>
     <tr><td>말풍선 크기</td><td><span class="opt def">작게</span><span class="opt">보통</span><span class="opt">크게</span><span class="opt">아주 크게</span></td><td>대화 원문·번역 글자 크기.</td></tr>
     <tr><td>줄 간격</td><td><span class="opt">촘촘하게</span><span class="opt def">기본</span><span class="opt">여유롭게</span></td><td>본문 줄 간격.</td></tr>

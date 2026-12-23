@@ -1,18 +1,21 @@
 """TransMeet 사용 가이드 스크린샷 캡처.
 
 실제 백엔드 대신 Playwright 로 REST·WebSocket·Cognito 를 가로채 샘플 데이터를 돌려준다.
-개발 서버를 가짜 엔드포인트로 띄운 뒤 실행한다:
+가짜 엔드포인트로 빌드해 3311 포트에 띄운 뒤 실행한다. 운영용 out/ 을 덮지 않도록 사본에서 빌드한다:
 
   NEXT_PUBLIC_API_ENDPOINT=https://api.guide.test NEXT_PUBLIC_WS_ENDPOINT=wss://ws.guide.test \
   NEXT_PUBLIC_COGNITO_USER_POOL_ID=us-east-1_GUIDE0000 NEXT_PUBLIC_COGNITO_CLIENT_ID=guideclient000 \
-  NEXT_PUBLIC_COGNITO_REGION=us-east-1 npx next dev -p 3311
+  NEXT_PUBLIC_COGNITO_REGION=us-east-1 npx next build
+  python3 -m http.server 3311 -d out
   python3 docs/guide/capture/capture.py            # 전체
   python3 docs/guide/capture/capture.py main       # 이름에 main 이 들어간 것만
+  GUIDE_OUT=/tmp/shots python3 docs/guide/capture/capture.py   # images/ 대신 다른 폴더에 저장
 """
 
 import asyncio
 import base64
 import json
+import os
 import re
 import sys
 import time
@@ -25,7 +28,7 @@ import mock_data as D  # noqa: E402
 
 APP = "http://localhost:3311"
 API = "https://api.guide.test"
-OUT = Path(__file__).resolve().parent.parent / "images"
+OUT = Path(os.environ.get("GUIDE_OUT") or Path(__file__).resolve().parent.parent / "images")
 MOCK_PAGE = (Path(__file__).parent / "mock-page.html").read_text()
 CLIENT_ID = "guideclient000"
 USER = "guide-user"
@@ -93,6 +96,8 @@ class Mock:
             body = D.meeting_list()
         elif path == "/meetings" and req.method == "POST":
             body = {"meetingId": "mtg-new", "title": "새 회의", "createdAt": D.iso(D.NOW), "messages": []}
+        elif m := re.fullmatch(r"/meetings/([^/]+)/messages", path):
+            body = {"messages": D.main_messages() if m.group(1) == D.MAIN_ID else D.main_messages()[:4]}
         elif m := re.fullmatch(r"/meetings/([^/]+)", path):
             if req.method == "DELETE":
                 return await route.fulfill(status=204, headers=CORS)
@@ -187,6 +192,7 @@ async def new_page(browser, mock: Mock, *, width=1280, height=800, mobile=False,
         timezone_id="Asia/Seoul",
         color_scheme="dark" if dark else "light",
         permissions=["microphone"],
+        service_workers="block",  # 정적 빌드의 서비스 워커가 가짜 API 요청을 가로채지 않게
     )
     await ctx.clock.install(time=D.NOW.timestamp())
     await ctx.clock.resume()
@@ -323,6 +329,23 @@ async def s_memo_qa(browser):
     await shot(page, "09b-notes-qa", clip_selector=tools)
 
 
+async def s_memo_anchor(browser):
+    # 메모 카드의 발언을 눌러 대화의 그 자리로 간 화면 — 표식과 카드가 함께 보인다
+    page = await new_page(browser, Mock())
+    await open_app(page)
+    await open_main_meeting(page)
+    tools = 'aside[aria-label="회의 도구"]'
+    await page.locator(f'{tools} [role="tab"]', has_text="내 메모").click()
+    await page.wait_for_timeout(400)
+    await page.locator(f'{tools} [data-message-id="note-1"] button[title="대화에서 보기"]').click()
+    await page.wait_for_timeout(2500)
+    await annotate(page, [
+        ('#meeting-voice-panel [data-message-id="note-1"]', "1", "tl"),
+        (f'{tools} [data-message-id="note-1"] button[title="대화에서 보기"]', "2", "tr"),
+    ])
+    await shot(page, "09c-notes-anchor", clip_selector="div:has(> #meeting-voice-panel)")
+
+
 async def s_paused(browser):
     page = await new_page(browser, Mock())
     await open_app(page)
@@ -435,8 +458,12 @@ async def s_tools(browser):
     await page.wait_for_timeout(500)
     await page.fill('textarea[aria-label="내 메모 입력"]', "일정 초대 받으면 QA 담당자도 포함해 달라고 요청하기")
     await annotate(page, [
-        ('textarea[aria-label="내 메모 입력"]', "1"),
-        ('button[aria-label="메모 보내기"]', "2", "tr"),
+        (f'{tools} button[aria-label="메모 수정"]', "1", "tl"),
+        (f'{tools} button[aria-label="메모 삭제"]', "2", "tr"),
+        (f'{tools} [role="switch"][aria-label="영어로 번역"]', "3", "tl"),
+        (f'{tools} [role="switch"][aria-label="답변받기"]', "4", "tr"),
+        ('textarea[aria-label="내 메모 입력"]', "5", "bl"),
+        ('button[aria-label="메모 보내기"]', "6", "br"),
     ])
     await shot(page, "09-notes", clip_selector=tools, pad=16)
     await clear_marks(page)
@@ -527,6 +554,12 @@ async def s_settings(browser):
     await page.wait_for_timeout(800)
     dlg = 'dialog[open]'
     await shot(page, "17-settings-general", clip_selector=dlg)
+    # 메일 받기 — 스위치가 위쪽에 오도록 맞춘다
+    await page.locator(f'{dlg} [role="switch"][aria-label="회의 종료 시 메일로 받기"]').evaluate(
+        """e => { const box = document.querySelector('#settings-content')
+        box.scrollTop += e.getBoundingClientRect().top - box.getBoundingClientRect().top - 150 }""")
+    await page.wait_for_timeout(300)
+    await shot(page, "17b-settings-email", clip_selector=dlg)
     await page.locator(f'{dlg} summary', has_text="고급 설정").click()
     await page.wait_for_timeout(400)
     await page.locator(f'{dlg} details').scroll_into_view_if_needed()
@@ -538,6 +571,7 @@ async def s_settings(browser):
     await shot(page, "19-settings-theme", clip_selector=dlg)
     await page.locator('#settings-content').evaluate("e => e.scrollTo(0, e.scrollHeight)")
     await page.wait_for_timeout(300)
+    await shot(page, "19b-settings-theme-detail", clip_selector=dlg)
     await page.locator(f'{dlg} [role="tab"]', has_text="요약 양식").click()
     await page.wait_for_timeout(500)
     await shot(page, "20-settings-templates", clip_selector=dlg)
@@ -597,7 +631,6 @@ SCENARIOS = {name[2:]: fn for name, fn in list(globals().items()) if name.starts
 async def main():
     only = sys.argv[1:] or None
     async with async_playwright() as p:
-        import os
         env = {**os.environ, "FONTCONFIG_FILE": str(Path(__file__).parent / "fonts.conf")}
         browser = await p.chromium.launch(env=env, args=["--use-fake-ui-for-media-stream",
                                                          "--use-fake-device-for-media-stream",
