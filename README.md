@@ -227,10 +227,10 @@ AWS에서 SES 샌드박스가 해제되면 수신 주소 인증 단계는 자동
 미팅 기록으로 공유용 HTML 미팅록 페이지를 만드는 에이전트입니다. 설계: [`docs/superpowers/specs/2026-10-09-meeting-page-langgraph-runtime-design.md`](docs/superpowers/specs/2026-10-09-meeting-page-langgraph-runtime-design.md) (초기 하네스 설계는 [2026-10-08 문서](docs/superpowers/specs/2026-10-08-meeting-page-agent-design.md))
 
 - **구성**: `agent/runtime/`의 LangGraph 그래프를 AgentCore Runtime(`transmeet_meeting_page`, ARM64 컨테이너)에서 실행 · Claude Opus 5.5(폴백 Opus 5) · Web Search(AgentCore Gateway 커넥터). 백엔드 `page_agent.py`는 Runtime 스트림을 WebSocket `page_stream`으로 전달합니다
-- **페이지 모양**: 시각 회의록(`visual`, 기본)과 상세 회의록(`detailed`)
+- **페이지 구성**: 먼저 열리는 **간결판**(`<pageId>.html`)과 전체 내용을 담은 **시각 회의록**(`<pageId>-full.html`)을 함께 발행합니다. 두 페이지는 같은 그림을 쓰고 위쪽의 `간결히`·`자세히` 링크로 오갑니다. 간결판은 검토가 끝난 본문을 모델 호출 한 번으로 줄여 만들며, 실패하면 시각 회의록만 발행합니다. 페이지 복사와 Markdown 내보내기에는 간결판이 쓰입니다
 - **발행**: 에이전트가 `publish_page`를 호출하면 백엔드가 검증 후 S3에 올리고 `https://transmeet.hi-yoo.com/p/<meetingId>/<pageId>.html`로 공개
 - **UI**: 우측 패널 `회의 페이지` 탭 → 생성 · 미리보기 · 공유 · 재생성 · 공유 해제
-- **자동 생성**: `회의 종료`를 누르면 마지막 발언 저장과 제목 준비 후 **시각 회의록**을 기본으로 자동 생성하고 페이지 패널에 진행 상황과 결과를 표시합니다. 오디오 정리·요약 완료를 기다리지 않으며, 메일 발송 설정과 무관하게 동작합니다. 이미 생성 중이거나 발행된 페이지는 재사용합니다. 내용을 갱신하거나 이전 형식을 시각 회의록으로 바꾸려면 `다시 만들기`를 누르세요.
+- **자동 생성**: `회의 종료`를 누르면 마지막 발언 저장과 제목 준비 후 회의 페이지를 자동 생성하고 페이지 패널에 진행 상황과 결과를 표시합니다. 오디오 정리·요약 완료를 기다리지 않으며, 메일 발송 설정과 무관하게 동작합니다. 이미 생성 중이거나 발행된 페이지는 재사용합니다. 내용을 갱신하거나 이전 형식의 페이지를 지금 형식으로 바꾸려면 `다시 만들기`를 누르세요.
 
 최근 14일의 기존 미팅을 시각 회의록으로 일괄 생성하려면 저장소 루트에서 아래 명령을 실행합니다. 기간은 미팅 생성 시각을 기준으로 하며, 이미 시각 회의록인 페이지와 대화가 없는 미팅은 건너뜁니다. 기존 페이지와 링크 기록은 `agent/.page-backup/`에 백업하고 결과를 JSON으로 남깁니다. 재생성한 페이지는 새 공유 링크를 사용합니다.
 
@@ -243,9 +243,9 @@ python3 backend/scripts/backfill_visual_pages.py --user-id <계정-ID> --apply  
 
 ```
 agent/
-  runtime/             LangGraph 그래프(graph.py)·단계별 프롬프트(prompts/)·시각 회의록(visual.py)·발행(publish.py)
-  skills/              단계에서 참고하는 미팅록·리서치·인사이트·도해 지침
-  samples/, evals/     평가용 샘플과 프롬프트
+  runtime/             LangGraph 그래프(graph.py)·단계별 프롬프트(prompts/)·시각 회의록(visual.py)·간결판(brief.py)·발행(publish.py)
+  skills/              단계에서 참고하는 리서치·인사이트·도해 지침과 페이지 스타일·검증기
+  samples/             확인용 샘플 미팅
   scripts/             invoke_local.py(--direct 로컬 실행 / --runtime 배포본 호출) · invoke_batch.py(일괄 재생성)
   Dockerfile           Runtime 이미지 (cdk deploy 가 빌드·푸시)
 ```

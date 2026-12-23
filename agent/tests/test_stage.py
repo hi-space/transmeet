@@ -64,7 +64,6 @@ async def test_stage_without_tools_is_single_call():
 
 def test_describe_tool_start():
     assert describe_tool_start("web_search", {"query": "AgentCore quotas"}) == "웹 검색: AgentCore quotas"
-    assert describe_tool_start("bash", {"command": "python3 x.py\necho"}) == "명령 실행: python3 x.py"
     assert describe_tool_start("write_file", {"path": "page.html"}) == "파일 작성: page.html"
     assert describe_tool_start("load_skill", {"name": "meeting-research"}) == "스킬 로드: meeting-research"
     assert describe_tool_start("read_file", {"path": "x"}) is None

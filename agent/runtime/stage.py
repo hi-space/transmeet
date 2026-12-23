@@ -63,9 +63,7 @@ def describe_tool_start(name: str, args: Dict[str, Any]) -> Optional[str]:
     args = args or {}
     if name == "web_search":
         return f"웹 검색: {str(args.get('query', ''))[:80]}"
-    if name == "bash":
-        return f"명령 실행: {str(args.get('command', '')).strip().splitlines()[0][:60] if args.get('command') else ''}"
-    if name in ("write_file", "edit_file"):
+    if name == "write_file":
         return f"파일 작성: {args.get('path', '')}"
     if name == "load_skill":
         return f"스킬 로드: {args.get('name', '')}"

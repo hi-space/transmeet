@@ -1,0 +1,40 @@
+/* 시각 회의록 간결판 — visual.css 뒤에 붙는다 */
+.brief{max-width:1240px;margin:0 auto;padding:20px 28px 64px}
+.brief h1{margin:0 0 6px}
+.meta{color:var(--muted);font-size:15px;margin:0 0 22px}
+.brief>section{margin-top:36px}
+.brief>.block{margin-top:20px}
+.brief h2{font-size:22px;font-weight:800;margin:0 0 14px}
+.lead{font-size:clamp(21px,2.4vw,27px);font-weight:800;line-height:1.5;margin:0 0 14px}
+.take{margin:0;padding-left:1.15em}
+.take li{margin:5px 0}
+.brief .overview{background:var(--panel);margin:0}
+.pts{list-style:none;margin:16px 0 0;padding:0;columns:2 420px;column-gap:40px}
+.pts li{break-inside:avoid;display:grid;grid-template-columns:1.7em minmax(0,1fr);padding:7px 0;line-height:1.5}
+.pts .num{color:var(--new);font-weight:800}
+.pts b{display:block}
+.pts .ln{color:var(--muted);font-size:15.5px}
+.brief .rows>li:last-child{border:0}
+.bg>li{grid-template-columns:7em minmax(0,1fr)!important}
+.bg .bul{list-style:disc}
+.bg .bul>li{margin:2px 0}
+.fold>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary h2{margin:0}
+.fold[open]>summary{margin-bottom:14px}
+.fold>summary::after{content:"";flex:none;width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg)}
+.fold[open]>summary::after{transform:rotate(-135deg)}
+.cards{columns:2;column-gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:0 0 20px;break-inside:avoid}
+.card h3{margin:0 0 8px;font-size:19px}
+.card .bul>li{margin:4px 0}
+.card figure{margin-top:16px}
+@media (max-width:760px){
+  .brief{padding:14px 14px 48px}
+  .cards{columns:1}
+  .card{padding:16px}
+  .bg>li{grid-template-columns:minmax(0,1fr)!important}
+}
+@media print{
+  .fold::details-content{content-visibility:visible;height:auto}
+}

@@ -525,11 +525,10 @@ async def run_capture(base, only=None):
                          (3, page.get_by_role("button", name="요약 복사", exact=True), "서식 복사"),
                          (4, page.get_by_role("button", name="마크다운 복사", exact=True), "마크다운 복사")])
         await page.get_by_role("tab", name="회의 페이지", exact=True).click()
-        await shot(page, "page-create", "페이지 모양을 고르고 만들기",
-                   "회의 페이지 탭. 시각 회의록과 상세 회의록 선택 및 페이지 만들기 버튼.",
+        await shot(page, "page-create", "회의 페이지 만들기",
+                   "회의 페이지 탭. 페이지 만들기 버튼.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
-                   pins=[(1, page.get_by_role("group", name="페이지 모양", exact=True), "페이지 모양"),
-                         (2, page.get_by_role("button", name="페이지 만들기", exact=True), "페이지 만들기")])
+                   pins=[(1, page.get_by_role("button", name="페이지 만들기", exact=True), "페이지 만들기")])
         await page.get_by_role("button", name="페이지 만들기", exact=True).click()
         await page.evaluate("""() => window.__guideSockets.findLast(s => s.readyState === 1).emit({
           type:'page_stream',phase:'status',started:true,meetingId:'guide-meeting',
@@ -557,7 +556,7 @@ async def run_capture(base, only=None):
                          (4, page.get_by_role("button", name="공유 해제", exact=True), "공유 링크 해제")])
         await page.get_by_role("button", name="다시 만들기", exact=True).click()
         await shot(page, "page-regenerate", "다시 만들면 기존 공유 링크가 만료",
-                   "페이지 다시 만들기 확인 화면의 페이지 모양, 기존 링크 만료 안내, 취소와 다시 만들기.",
+                   "페이지 다시 만들기 확인 화면의 기존 링크 만료 안내, 취소와 다시 만들기.",
                    scope=page.get_by_role("group", name="회의 페이지 작업", exact=True))
         await page.get_by_role("button", name="취소", exact=True).click()
         await page.get_by_role("button", name="설정", exact=True).click()

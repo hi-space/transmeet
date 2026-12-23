@@ -149,11 +149,11 @@ def _clients(region: str):
 def build_deps(settings: Settings, web_search: Optional[WebSearchClient]) -> GraphDeps:
     s3, ddb = _clients(settings.region)
 
-    async def publisher(meeting_id: str, html: str, title: str, share_summary: str):
+    async def publisher(meeting_id: str, html: str, title: str, share_summary: str, full_html: Optional[str] = None):
         return await asyncio.to_thread(
             publish_html, meeting_id, html, title, share_summary, s3=s3, ddb=ddb,
             bucket=settings.pages_bucket, base_url=settings.pages_base_url, table=settings.meetings_table,
-            pages_table=settings.pages_table, max_bytes=settings.page_max_bytes,
+            pages_table=settings.pages_table, max_bytes=settings.page_max_bytes, full_html=full_html,
         )
 
     def llm_factory(model_id: str, stage: str):

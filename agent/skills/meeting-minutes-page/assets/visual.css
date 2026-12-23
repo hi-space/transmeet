@@ -199,3 +199,10 @@ table.actions td:nth-child(3){color:var(--muted)}
   .out::details-content{content-visibility:visible;height:auto}
   a{color:inherit}
 }
+
+/* 간결판 ↔ 시각판 전환 링크 */
+.switch{display:flex;justify-content:flex-end;gap:4px;margin:0 0 12px;font-size:14.5px}
+.switch a,.switch span{padding:6px 14px;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:var(--ink);background:var(--panel)}
+.switch a:hover{border-color:var(--new);color:var(--new)}
+.switch [aria-current]{background:var(--ink);border-color:var(--ink);color:var(--panel);font-weight:700}
+@media print{.switch{display:none}}

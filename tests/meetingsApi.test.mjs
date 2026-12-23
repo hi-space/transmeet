@@ -17,6 +17,7 @@ class Command {
 class GetCommand extends Command {}
 class PutCommand extends Command {}
 class DeleteCommand extends Command {}
+class DeleteObjectCommand extends Command {}
 class QueryCommand extends Command {}
 class UpdateCommand extends Command {}
 class BatchGetCommand extends Command {}
@@ -65,8 +66,8 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
     },
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, InvokeModelCommand: Command },
     '@aws-sdk/client-s3': {
-      S3Client: class { async send() { return {} } },
-      DeleteObjectCommand: Command, DeleteObjectsCommand: Command, ListObjectsV2Command: Command,
+      S3Client: class { async send(command) { sent.push(command); return {} } },
+      DeleteObjectCommand,  DeleteObjectsCommand: Command, ListObjectsV2Command: Command,
     },
     crypto: { randomUUID: () => 'new-meeting' },
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
@@ -223,6 +224,18 @@ test('DELETE deletes messages before the meeting item', async () => {
   const keyQuery = sent.find((c) => c instanceof QueryCommand && c.input.ProjectionExpression === 'meetingId, sk')
   assert.equal(keyQuery?.input.TableName, 'transmeet-messages')
   assert.deepEqual(Object.keys(sent[lastBatch].input.RequestItems), ['transmeet-messages'])
+})
+
+test('DELETE removes both the brief and the full meeting page', async () => {
+  process.env.PAGES_BUCKET = 'pages'
+  try {
+    const { call, sent } = setup({ meetingItem: ownedMeeting(), existingNote: { meetingId: 'm1', pageId: 'pg' } })
+    assert.equal((await call('DELETE', '/meetings/{id}')).statusCode, 204)
+    const keys = sent.filter((c) => c instanceof DeleteObjectCommand && c.input.Bucket === 'pages').map((c) => c.input.Key)
+    assert.deepEqual(keys, ['p/m1/pg-full.html', 'p/m1/pg.html'])
+  } finally {
+    delete process.env.PAGES_BUCKET
+  }
 })
 
 test('DELETE keeps the meeting when message deletion fails', async () => {

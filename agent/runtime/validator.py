@@ -1,9 +1,8 @@
 """Strict page validator used by the publish node.
 
 The single source of truth is the skill script
-`skills/meeting-minutes-page/scripts/validate_page.py` — the same file the model runs
-with `bash` before handing the page over — so a page that passes the agent's own check
-also passes here. We load that script as a module instead of copying its code.
+`skills/meeting-minutes-page/scripts/validate_page.py`, which can also be run by hand on a
+saved page. We load that script as a module instead of copying its code.
 """
 from __future__ import annotations
 

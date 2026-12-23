@@ -25,6 +25,8 @@ REQUIRED_SECTIONS_BY_STYLE = {
     "detailed": REQUIRED_SECTIONS,
     # 시각 회의록(runtime/visual.py): 코드가 고정 레이아웃을 렌더한다 — 바닥글 없음
     "visual": ["header", "tldr", "summary", "decisions", "action-items", "open-questions", "discussion", "references"],
+    # 간결판(runtime/brief.py): 내용이 없는 섹션은 아예 빼므로 늘 있는 것만 요구한다
+    "visual-brief": ["header", "tldr", "discussion"],
 }
 REQUIRED_META = ["transmeet:meeting-id", "transmeet:generated-at", "transmeet:model"]
 

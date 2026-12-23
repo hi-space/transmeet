@@ -15,13 +15,17 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 
 from .validator import validate_html
 
 logger = logging.getLogger(__name__)
+
+# 간결판·시각판이 서로를 가리키는 링크의 자리표시 주소. 페이지 ID 는 발행할 때 정해지므로 그때 실제 주소로 바꾼다.
+BRIEF_URL = "https://transmeet.invalid/brief"
+FULL_URL = "https://transmeet.invalid/full"
 
 _serializer = TypeSerializer()
 _deserializer = TypeDeserializer()
@@ -57,6 +61,11 @@ def page_key(meeting_id: str, page_id: str) -> str:
     return f"p/{meeting_id}/{page_id}.html"
 
 
+def page_keys(meeting_id: str, page_id: str) -> List[str]:
+    """한 페이지가 차지할 수 있는 객체 전부. 간결판이 없던 페이지는 `-full` 이 없지만 S3 삭제는 없는 키도 성공한다."""
+    return [page_key(meeting_id, page_id), page_key(meeting_id, f"{page_id}-full")]
+
+
 def page_record(meeting_id: str, page: PublishedPage) -> Dict[str, Any]:
     """DynamoDB item (plain dict) for the pages table."""
     return {"meetingId": meeting_id, **page.to_item(), "updatedAt": page.generated_at}
@@ -87,6 +96,7 @@ def publish_html(
     title: str,
     share_summary: str,
     *,
+    full_html: Optional[str] = None,
     s3,
     ddb,
     bucket: str,
@@ -96,7 +106,10 @@ def publish_html(
     max_bytes: int,
 ) -> PublishedPage:
     """Upload `html` and record the page. `table` is the meetings table (existence check only),
-    `pages_table` holds the record. Replaces and deletes the meeting's previous page."""
+    `pages_table` holds the record. Replaces and deletes the meeting's previous page.
+
+    With `full_html`, `html` is the brief page and opens first; the full page sits next to it at
+    `<pageId>-full.html` and the two link to each other (BRIEF_URL/FULL_URL become real addresses)."""
     errors: List[str] = []
     title = (title or "").strip()
     if not isinstance(html, str) or not html.strip():
@@ -105,7 +118,7 @@ def publish_html(
         errors.append("title is required")
     if errors:
         raise PublishError(errors)
-    errors = validate_html(html, max_bytes)
+    errors = [e for h in (html, full_html) if h is not None for e in validate_html(h, max_bytes)]
     if errors:
         raise PublishError(errors)
 
@@ -113,17 +126,32 @@ def publish_html(
     previous_page_id = previous.get("pageId") if isinstance(previous.get("pageId"), str) else None
 
     page_id = secrets.token_urlsafe(16)
-    key = page_key(meeting_id, page_id)
-    s3.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=html.encode("utf-8"),
-        ContentType="text/html; charset=utf-8",
-        CacheControl="no-cache",
-    )
+    keys = page_keys(meeting_id, page_id)
+    url, full_url = (f"{base_url.rstrip('/')}/{k.removeprefix('p/')}" for k in keys)
+
+    def remove(targets: List[str], what: str) -> None:
+        for key in targets:
+            try:
+                s3.delete_object(Bucket=bucket, Key=key)
+            except Exception:
+                logger.warning("[publish] failed to delete %s %s", what, key, exc_info=True)
+
+    try:
+        for key, body in zip(keys, (html, full_html)):
+            if body is not None:
+                s3.put_object(
+                    Bucket=bucket,
+                    Key=key,
+                    Body=body.replace(BRIEF_URL, url).replace(FULL_URL, full_url).encode("utf-8"),
+                    ContentType="text/html; charset=utf-8",
+                    CacheControl="no-cache",
+                )
+    except Exception:
+        remove(keys, "partial upload")
+        raise
     page = PublishedPage(
         page_id=page_id,
-        url=f"{base_url.rstrip('/')}/{meeting_id}/{page_id}.html",
+        url=url,
         generated_at=datetime.now(timezone.utc).isoformat(),
         title=title,
         share_summary=(share_summary or "").strip(),
@@ -142,17 +170,11 @@ def publish_html(
             }},
         ])
     except Exception as e:
-        try:
-            s3.delete_object(Bucket=bucket, Key=key)
-        except Exception:
-            logger.warning("[publish] failed to roll back upload %s", key, exc_info=True)
+        remove(keys, "rolled back upload")
         code = (getattr(e, "response", None) or {}).get("Error", {}).get("Code")
         if code == "TransactionCanceledException" and _cancellation_codes(e)[:1] == ["ConditionalCheckFailed"]:
             raise PublishError(["meeting not found"]) from e
         raise
     if previous_page_id and previous_page_id != page_id:
-        try:
-            s3.delete_object(Bucket=bucket, Key=page_key(meeting_id, previous_page_id))
-        except Exception:
-            logger.warning("[publish] failed to delete previous page %s/%s", meeting_id, previous_page_id, exc_info=True)
+        remove(page_keys(meeting_id, previous_page_id), "previous page")
     return page

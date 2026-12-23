@@ -308,6 +308,8 @@ def apply_fixes(written: Dict[str, Any], fixes: List[Dict[str, Any]]) -> int:
 # ─── render ─────────────────────────────────────────────────────────────────
 
 EMPTY = '<p class="hint">해당 없음</p>'
+LEGEND = ('<ul class="legend"><li><span class="sw ok"></span>정해진 것</li><li><span class="sw new"></span>새로 추가</li>'
+          '<li><span class="sw risk"></span>미확인·위험</li><li><span class="sw prop"></span>조건부 제안</li></ul>')
 OVERVIEW_HINT = '<p class="ov-hint">번호가 붙은 항목을 누르면 아래 설명으로 이동합니다.</p>'
 
 
@@ -368,12 +370,19 @@ def share_summary(written: Dict[str, Any]) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()[:300]
 
 
-def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css: str) -> str:
-    m, e = inp.meta, html_lib.escape
-    point_titles = {int(p["n"]): re.sub(r"<[^>]+>", "", str(p.get("title") or "")) for p in _dicts(w.get("points")) if str(p.get("n", "")).isdigit()}
-    ov_svg = "".join(link_points(svgs.get(k) or "", point_titles, e) for k in ("overview-wide", "overview-tall"))
+def overview_svg(w: Dict[str, Any], svgs: Dict[str, str]) -> str:
+    """개요 그림 두 판(넓은 판·세로 판)에 `#point-N` 링크를 얹어 이어 붙인다."""
+    titles = {int(p["n"]): re.sub(r"<[^>]+>", "", str(p.get("title") or "")) for p in _dicts(w.get("points")) if str(p.get("n", "")).isdigit()}
+    svg = "".join(link_points(svgs.get(k) or "", titles, html_lib.escape) for k in ("overview-wide", "overview-tall"))
     if not svgs.get("overview-tall"):  # 세로 판이 없으면 넓은 판을 모바일에서도 그대로 보여준다
-        ov_svg = ov_svg.replace('class="ov-wide"', "", 1)
+        svg = svg.replace('class="ov-wide"', "", 1)
+    return svg
+
+
+def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css: str, switch: str = "") -> str:
+    """`switch` 는 간결판과 함께 발행할 때 위쪽에 넣는 전환 링크(brief.switch_nav)."""
+    m, e = inp.meta, html_lib.escape
+    ov_svg = overview_svg(w, svgs)
     decisions, actions, opens, topics_in = _dicts(w.get("decisions")), _dicts(w.get("actions")), _dicts(w.get("opens")), _dicts(w.get("topics"))
 
     points = "".join(f'<li id="point-{e(str(p.get("n", "")))}"><span class="num">{circled(p.get("n"))}</span><div><h4>{t(p.get("title"))}</h4>{ul(p.get("bullets"))}</div></li>'
@@ -395,8 +404,7 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
                    f'<div>{t(r.get("note"))}</div></li>' for r in refs_in)
     impl = "".join(f'<div><h4>{t(x.get("title"))}</h4>{ul(x.get("bullets") or [x.get("body")])}</div>' for x in _dicts(w.get("implications")))
     overview = (f'<h3>전체 구조</h3><figure class="overview">{OVERVIEW_HINT if "#point-" in ov_svg else ""}{ov_svg}'
-                '<ul class="legend"><li><span class="sw ok"></span>정해진 것</li><li><span class="sw new"></span>새로 추가</li>'
-                '<li><span class="sw risk"></span>미확인·위험</li><li><span class="sw prop"></span>조건부 제안</li></ul>'
+                f'{LEGEND}'
                 f'<figcaption>{t(w.get("overview_caption"))}</figcaption></figure>') if ov_svg else ""
     wrapup = lead_list(w.get("wrapup"), "bul cols")
     actions_table = ('<table class="actions"><thead><tr><th>할 일</th><th>담당</th><th>기한</th></tr></thead>'
@@ -441,7 +449,7 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
 <div class="shell">
 {toc}
 <main class="page">
-<header data-section="header" class="hero">
+{switch}<header data-section="header" class="hero">
   <h1>{e(m['TITLE'])}</h1>
   <div class="hero-grid">
     <section class="block meeting" id="meeting"><h2 class="label">회의 개요</h2>

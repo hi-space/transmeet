@@ -1,21 +1,19 @@
 """The meeting-page LangGraph.
 
-prepare → analyze → [research → insights ∥ diagrams] → assemble → validate → (publish | assemble | fail)
+prepare → analyze → sources → assemble → validate → (brief → publish | assemble | fail)
 
-research 와 insights 는 한 노드(`sources`) 안에서 차례로 돈다 — LangGraph 는 같은 단계의 노드가 모두 끝나야
-다음 단계로 넘어가므로, 두 노드로 나누면 insights 가 그림(diagrams)이 끝날 때까지 기다린다.
-
-The page style (`meeting.style`) picks how `assemble` builds the page and which optional stages
-(research/diagrams/insights) run; skipped stages are no-ops.
-- visual (default): `sources` plans the page as soon as research is done (in parallel with insights),
-  then `assemble` writes the text while drawing every figure, and reviews it (`runtime/visual.py`);
-  code renders a fixed layout. The plan is a separate call on purpose — folding it into analyze
-  cut the collected facts by 22% and dropped the research findings from the body.
-- detailed: the template + `assemble` tool loop that fills placeholders.
+- sources: research, then (insights ∥ page plan) inside one node, so nothing waits on an
+  unrelated branch. The plan is a separate call on purpose — folding it into analyze cut the
+  collected facts by 22% and dropped the research findings from the body.
+- assemble: writes the text while drawing every figure, reviews it, and code renders a fixed
+  layout (`runtime/visual.py`).
+- brief: shortens the reviewed text with one more call and renders it with the same figures
+  (`runtime/brief.py`). It never blocks publishing: on failure or timeout only the full page
+  goes out.
 
 Every model-using node sends the transcript once and runs a short tool loop
-(`stage.run_stage`). Deterministic work (header/footer values, inlining
-diagram SVGs, validation, publishing) is done in code, not by the model.
+(`stage.run_stage`). Deterministic work (header values, layout, validation, publishing) is
+done in code, not by the model.
 """
 from __future__ import annotations
 
@@ -28,15 +26,16 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Awaitable, Callable, Dict, List, Literal, Optional, TypedDict
+from typing import Annotated, Any, Awaitable, Callable, Dict, List, Optional, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from . import brief as brief_page
 from . import events, visual
 from .meta import derive_meta, render_transcript
-from .model import ALLOWED_MODEL_IDS, astream_with_retry, is_transient_error
+from .model import ALLOWED_MODEL_IDS, astream_with_retry
 from .publish import PublishedPage
 from .stage import run_stage
 from .tools import make_tools
@@ -48,33 +47,10 @@ logger = logging.getLogger(__name__)
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 ASSETS_REL = "skills/meeting-minutes-page/assets"
-STAGE_ITERATIONS = {"research": 20, "insights": 6, "diagrams": 12, "assemble": 25}
-
-
-@dataclass(frozen=True)
-class PageStyle:
-    template: str                 # ASSETS_REL 안의 파일 (visual 은 CSS)
-    prompt: str                   # runtime/prompts/<prompt>.md (템플릿 조립 스타일만)
-    stages: frozenset             # 이 스타일에서 실제로 도는 선택 단계
-    placeholders: tuple = ()      # 모델이 채우는 자리표시자 (템플릿 조립 스타일만)
-    staged: bool = False          # True 면 assemble 이 visual 파이프라인을 돈다
-
-
-STYLES: Dict[str, PageStyle] = {
-    # 시각 회의록: 회의 개요·핵심 메시지 → 개요 그림 → 회의 결과 → 주제별 서술 + 그림. 그림은 visual 단계가 직접 그린다.
-    "visual": PageStyle("visual.css", "", frozenset({"research", "insights"}), staged=True),
-    # 상세 회의록: 템플릿 + 모든 섹션 + 리서치·인사이트·용어 사전
-    "detailed": PageStyle("template.html", "assemble", frozenset({"research", "diagrams", "insights"}),
-                          ("TLDR_ITEMS", "DECISIONS", "ACTION_ROWS", "TOPIC_BLOCKS", "OPEN_QUESTIONS")),
-}
+STAGE_ITERATIONS = {"research": 20, "insights": 6}
+STYLES = ("visual",)
 DEFAULT_STYLE = "visual"
-TOC_SECTIONS = [("sec-tldr", "한눈에 보기"), ("sec-summary", "회의 요약"), ("sec-decisions", "결정 사항"), ("sec-actions", "액션 아이템"),
-                ("sec-discussion", "논의 흐름"), ("sec-open", "미결 사항"), ("sec-references", "관련 공식 자료"),
-                ("sec-insights", "인사이트 보고서"), ("sec-glossary", "용어 사전")]
-NO_TERMS_ROW = '<tr><td colspan="3" class="time">해당 없음</td></tr>'
-NO_SUMMARY_TEXT = '<p class="time">요약 없음</p>'
-DIAGRAM_MARKER_RE = re.compile(r"\{\{DIAGRAM:([A-Za-z0-9_.-]+)\}\}")
-PLACEHOLDER_RE = re.compile(r"\{\{[A-Z_]+\}\}")
+BRIEF_TIMEOUT_S = 240.0  # 간결판 호출이 멈춰도 시각판 발행을 붙잡지 않는다
 HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})")
 NO_RESEARCH_TEXT = '<p class="time">리서치 대상이 되는 외부 사실이 없었습니다.</p>'
 NO_INSIGHTS_TEXT = '<p class="time">추가 인사이트 없음 — 결정과 액션 아이템이 논의를 충분히 반영합니다.</p>'
@@ -95,12 +71,6 @@ class ResearchTarget(BaseModel):
     query: str = Field(description="영어 검색어, 200자 이내")
 
 
-class DiagramPlan(BaseModel):
-    kind: Literal["timeline", "flow", "relations"]  # timeline 은 과거 산출물 호환용 — 더 그리지 않는다
-    title: str
-    rationale: str
-
-
 class Term(BaseModel):
     term: str = Field(description="정식 표기 (예: MACC, Databricks, EDP)")
     variants: List[str] = Field(default_factory=list, description="녹취에 나온 다른/잘못된 표기 (예: MSCC, 데이터베이스)")
@@ -118,7 +88,6 @@ class Analysis(BaseModel):
     terms: List[Term] = Field(default_factory=list)
     topics: List[Topic] = Field(default_factory=list)
     research_targets: List[ResearchTarget] = Field(default_factory=list)
-    diagram_plan: List[DiagramPlan] = Field(default_factory=list)
 
 
 # ─── State ───────────────────────────────────────────────────────────────────
@@ -140,18 +109,18 @@ class PageState(TypedDict, total=False):
     analysis: Dict[str, Any]
     research_html: str
     insights_html: str
-    diagram_manifest: List[Dict[str, Any]]
     visual_plan: Optional[Dict[str, Any]]
     page_path: str
     validation_errors: List[str]
     assemble_attempts: int
+    brief_ready: bool
     published: Optional[Dict[str, Any]]
     failed: bool
     usage: Annotated[Dict[str, int], merge_usage]
     stage_errors: Annotated[List[str], operator.add]
 
 
-Publisher = Callable[[str, str, str, str], Awaitable[PublishedPage]]
+Publisher = Callable[..., Awaitable[PublishedPage]]  # (meeting_id, html, title, summary, full_html=None)
 LlmFactory = Callable[[str, str], Any]  # (model_id, stage) -> chat model
 
 
@@ -164,6 +133,7 @@ class GraphDeps:
     work_base: Path = DEFAULT_WORK_BASE
     max_iterations: Dict[str, int] = field(default_factory=lambda: dict(STAGE_ITERATIONS))
     max_assemble_attempts: int = 3
+    brief_timeout_s: float = BRIEF_TIMEOUT_S
     max_bytes: int = 1_500_000
     tz_name: str = "Asia/Seoul"
 
@@ -235,70 +205,13 @@ def _terms_block(analysis: Dict[str, Any]) -> str:
             "인용 원문에 있으면 정식 표기로 바로잡습니다.\n" + "\n".join(lines))
 
 
-_escape_keep_highlight = visual.escape_keep_highlight
-
-
-def _style(state: PageState) -> PageStyle:
-    return STYLES[state.get("style") or DEFAULT_STYLE]
-
-
-def _points_html(points: Any) -> str:
-    items = [p.strip() for p in (points or []) if isinstance(p, str) and p.strip()]
-    return '<ul class="points">' + "".join(f"<li>{_escape_keep_highlight(p)}</li>" for p in items) + "</ul>" if items else ""
-
-
-def _summary_html(analysis: Dict[str, Any]) -> str:
-    """`summary` 는 소제목 그룹 목록. 과거 산출물(문단 문자열 목록)은 소제목 없는 불릿으로 보여준다."""
-    raw = analysis.get("summary") or []
-    legacy = _points_html([p for p in raw if isinstance(p, str)])
-    groups = []
-    for g in raw:
-        if not isinstance(g, dict):
-            continue
-        points = _points_html(g.get("points"))
-        if points:
-            groups.append(f"<h4>{_escape(str(g.get('heading') or ''))}</h4>{points}")
-    return legacy + "".join(groups) or NO_SUMMARY_TEXT
-
-
-def _glossary_rows(analysis: Dict[str, Any]) -> str:
-    rows = []
-    for t in sorted(analysis.get("terms") or [], key=lambda x: -int(x.get("count") or 0)):
-        term = (t.get("term") or "").strip()
-        if not term:
-            continue
-        variants = ", ".join(_escape(v) for v in (t.get("variants") or []) if v and v != term)
-        rows.append(f'<tr><td><span class="term">{_escape(term)}</span></td><td>{_escape(t.get("meaning") or "")}</td>'
-                    f'<td class="time">{variants or "—"}</td></tr>')
-    return "".join(rows) or NO_TERMS_ROW
-
-
-def _toc_html(analysis: Dict[str, Any]) -> str:
-    items = []
-    for n, (sec_id, label) in enumerate(TOC_SECTIONS, start=1):
-        sub = ""
-        if sec_id == "sec-discussion":
-            topics = analysis.get("topics") or []
-            sub = "<ol>" + "".join(
-                f'<li><a href="#topic-{i}">{_escape(t.get("title") or "")}<span class="time">{_escape(t.get("start") or "")}</span></a></li>'
-                for i, t in enumerate(topics, start=1)) + "</ol>" if topics else ""
-        items.append(f'<li><a href="#{sec_id}"><span class="n">{n}</span>{label}</a>{sub}</li>')
-    return "<ol>" + "".join(items) + "</ol>"
-
-
-def _section_body(html: str, section: str) -> str:
-    m = re.search(rf'<section[^>]*data-section="{section}"[^>]*>(.*?)</section>', html, re.S)
-    return m.group(1) if m else ""
-
-
 def _hhmm(value: str, fallback: str) -> str:
     m = HHMM_RE.match((value or "").strip())
     return f"{int(m.group(1)):02d}:{m.group(2)}" if m else fallback
 
 
-def _figure(svg: str, caption: str) -> str:
-    cap = f"<figcaption>{html_lib.escape(caption)}</figcaption>" if caption else ""
-    return f"<figure>{svg.strip()}{cap}</figure>"
+def _css(ws: Workspace, name: str) -> str:
+    return ws.read_text(f"{ASSETS_REL}/{name}").strip()
 
 
 def _visual_inputs(ws: Workspace, state: PageState) -> visual.VisualInputs:
@@ -359,8 +272,6 @@ def build_graph(deps: GraphDeps):
         ws = _ws(state, deps)
         targets = state["analysis"].get("research_targets") or []
         meta = state["meta"]
-        if "research" not in _style(state).stages:
-            return {"research_html": ""}
         if not targets:
             ws.write_text("research.html", NO_RESEARCH_TEXT)
             events.emit(events.status("리서치 대상이 되는 외부 사실이 없습니다"))
@@ -387,36 +298,8 @@ def build_graph(deps: GraphDeps):
             ws.write_text("research.html", html)
         return {"research_html": html, "usage": res.usage}
 
-    async def diagrams(state: PageState) -> PageState:
-        ws = _ws(state, deps)
-        plan = [d for d in (state["analysis"].get("diagram_plan") or []) if d.get("kind") in ("flow", "relations")]
-        if "diagrams" not in _style(state).stages:
-            plan = []
-        usage: Dict[str, int] = {}
-        if plan:
-            events.emit(events.status(f"다이어그램 {len(plan)}개를 그립니다"))
-            tools = make_tools(ws, ["load_skill", "bash", "read_file", "write_file"])
-            user = (f"{_transcript_block(ws, state)}\n\n{_terms_block(state['analysis'])}\n\n{_topics_block(state['analysis'])}\n\n### 다이어그램 계획\n"
-                    f"```json\n{json.dumps(plan, ensure_ascii=False, indent=1)}\n```")
-            res = await run_stage(name="diagrams", llm=llm(state, "diagrams"), system_prompt=system_prompt("diagrams"),
-                                  user_prompt=user, tools=tools, max_iterations=deps.max_iterations["diagrams"])
-            usage = res.usage
-        manifest: List[Dict[str, Any]] = []
-        if ws.exists("diagrams/manifest.json"):
-            try:
-                raw = ws.read_json("diagrams/manifest.json")
-                manifest = [m for m in raw if isinstance(m, dict) and m.get("file")] if isinstance(raw, list) else []
-            except (ValueError, OSError):
-                logger.warning("[diagrams] manifest.json unreadable")
-        manifest = [m for m in manifest if m.get("kind") != "timeline" and ws.exists(f"diagrams/{Path(str(m['file'])).name}")]
-        if plan:
-            events.emit(events.status(f"다이어그램 {len(manifest)}개를 만들었습니다"))
-        return {"diagram_manifest": manifest, "usage": usage}
-
     async def insights(state: PageState) -> PageState:
         ws = _ws(state, deps)
-        if "insights" not in _style(state).stages:
-            return {"insights_html": ""}
         events.emit(events.status("인사이트를 정리합니다"))
         tools = make_tools(ws, ["load_skill", "read_file", "write_file"])
         user = (f"{_transcript_block(ws, state)}\n\n{_terms_block(state['analysis'])}\n\n{_topics_block(state['analysis'])}\n\n"
@@ -431,40 +314,12 @@ def build_graph(deps: GraphDeps):
             ws.write_text("insights.html", html)
         return {"insights_html": html, "usage": res.usage}
 
-    def _seed_page(ws: Workspace, state: PageState) -> None:
-        meta = state["meta"]
-        html = ws.read_text(f"{ASSETS_REL}/{_style(state).template}")
-        html = html.replace("{{CSS}}", ws.read_text(f"{ASSETS_REL}/page.css").strip())
-        for key, value in meta.items():
-            html = html.replace(f"{{{{{key}}}}}", _escape(value))
-        analysis = state.get("analysis") or {}
-        html = html.replace("{{REFERENCES}}", state.get("research_html") or NO_RESEARCH_TEXT)
-        html = html.replace("{{INSIGHTS}}", state.get("insights_html") or NO_INSIGHTS_TEXT)
-        html = html.replace("{{SUMMARY}}", _summary_html(analysis))
-        html = html.replace("{{GLOSSARY_ROWS}}", _glossary_rows(analysis))
-        html = html.replace("{{TOC}}", _toc_html(analysis))
-        ws.write_text("page.html", html)
-
-    def _finalize_page(ws: Workspace, state: PageState) -> None:
-        """모델 조립 뒤 코드 마무리: 다이어그램 마커를 <figure> 로 바꾼다."""
-        html = ws.read_text("page.html")
-        by_file = {m["file"]: m for m in state.get("diagram_manifest") or []}
-
-        def repl(m: re.Match) -> str:
-            name = Path(m.group(1)).name
-            if not ws.exists(f"diagrams/{name}"):
-                return ""
-            return _figure(ws.read_text(f"diagrams/{name}"), (by_file.get(name) or {}).get("caption", ""))
-
-        html = DIAGRAM_MARKER_RE.sub(repl, html)
-        ws.write_text("page.html", html)
-
-    async def assemble_visual(state: PageState) -> PageState:
-        """visual 스타일: 첫 시도는 단계별 파이프라인, 검증 실패 뒤 재시도는 모델 없이 그림을 빼고 다시 렌더한다."""
+    async def assemble(state: PageState) -> PageState:
+        """첫 시도는 단계별 파이프라인, 검증 실패 뒤 재시도는 모델 없이 그림을 빼고 다시 렌더한다."""
         ws = _ws(state, deps)
         attempts = state.get("assemble_attempts", 0)
         inp = _visual_inputs(ws, state)
-        css = ws.read_text(f"{ASSETS_REL}/{_style(state).template}").strip()
+        css = _css(ws, "visual.css")
         usage: Dict[str, int] = {}
         if attempts == 0 or not ws.exists("visual/final.json"):
             result = await visual.build_visual_page(lambda stage: llm(state, stage), inp, css, save=ws.write_json,
@@ -478,35 +333,6 @@ def build_graph(deps: GraphDeps):
         ws.write_json("page.meta.json", {"title": state["meta"]["TITLE"], "share_summary": visual.share_summary(written)})
         return {"page_path": "page.html", "assemble_attempts": attempts + 1, "usage": usage}
 
-    async def assemble(state: PageState) -> PageState:
-        if _style(state).staged:
-            return await assemble_visual(state)
-        ws = _ws(state, deps)
-        attempts = state.get("assemble_attempts", 0)
-        errors = state.get("validation_errors") or []
-        if attempts == 0 or not ws.exists("page.html"):
-            _seed_page(ws, state)
-        events.emit(events.status("페이지를 조립합니다" if attempts == 0 else f"검증 오류를 고칩니다 ({attempts}/{deps.max_assemble_attempts - 1})"))
-        tools = make_tools(ws, ["load_skill", "read_file", "write_file", "edit_file", "bash"])
-        style = _style(state)
-        extra = [m for m in state.get("diagram_manifest") or [] if m.get("kind") != "timeline"]
-        user = (f"{_transcript_block(ws, state)}\n\n{_topics_block(state['analysis'])}\n\n"
-                f"{_terms_block(state['analysis'])}\n\n"
-                f"### 채울 자리표시자\n{', '.join('{{' + p + '}}' for p in style.placeholders)}\n"
-                f"(`{{{{DIAGRAM:...}}}}` 는 코드가 채우니 건드리지 않습니다)\n\n"
-                f"### 다이어그램 manifest (flow/relations)\n```json\n{json.dumps(extra, ensure_ascii=False)}\n```\n\n"
-                f"페이지 제목: {state['meta']['TITLE']}")
-        if errors:
-            user += ("\n\n### 이전 시도의 검증 오류 — `page.html` 은 그대로 있으니 `edit_file` 로 고치세요\n"
-                     + "\n".join(f"- {e}" for e in errors[:12]))
-        res = await run_stage(name="assemble", llm=llm(state, "assemble"), system_prompt=system_prompt(style.prompt),
-                              user_prompt=user, tools=tools, max_iterations=deps.max_iterations["assemble"])
-        if ws.exists("page.html"):
-            _finalize_page(ws, state)
-        if not ws.exists("page.meta.json"):
-            ws.write_json("page.meta.json", {"title": state["meta"]["TITLE"], "share_summary": ""})
-        return {"page_path": "page.html", "assemble_attempts": attempts + 1, "usage": res.usage}
-
     async def validate(state: PageState) -> PageState:
         ws = _ws(state, deps)
         if not ws.exists("page.html"):
@@ -514,30 +340,56 @@ def build_graph(deps: GraphDeps):
         else:
             html = ws.read_text("page.html")
             errors = validate_html(html, deps.max_bytes)
-            leftover = sorted(set(PLACEHOLDER_RE.findall(html)))
-            if leftover:
-                errors.append("unfilled placeholders: " + ", ".join(leftover))
         if errors:
-            events.emit(events.status("검증 실패, 에이전트가 수정합니다"))
+            events.emit(events.status("검증 실패, 다시 조립합니다"))
         else:
             events.emit(events.status("검증을 통과했습니다"))
         return {"validation_errors": errors}
 
     def after_validate(state: PageState) -> str:
         if not state.get("validation_errors"):
-            return "publish"
+            return "brief"
         if state.get("assemble_attempts", 0) >= deps.max_assemble_attempts:
             return "fail"
         return "assemble"
 
+    async def brief(state: PageState) -> PageState:
+        """시각판이 검증을 통과한 뒤 간결판을 만든다. 실패하면 시각판만 발행한다."""
+        ws = _ws(state, deps)
+        usage: Dict[str, int] = {}
+        events.emit(events.status("한눈에 보는 간결판을 만듭니다"))
+        try:
+            inp = _visual_inputs(ws, state)
+            final = ws.read_json("visual/final.json")
+            # 두 번째 조립부터는 그림을 뺐다 — 거절된 그림을 간결판에 다시 넣지 않는다.
+            svgs = ws.read_json("visual/svgs.json") if state.get("assemble_attempts", 0) <= 1 else {}
+            async with asyncio.timeout(deps.brief_timeout_s):
+                short = await brief_page.write_brief(llm(state, "brief"), inp, final, usage)
+            ws.write_json("visual/brief.json", short)
+            css = _css(ws, "visual.css")
+            pages = {"page.brief.html": brief_page.render_brief(inp, short, svgs, css + "\n" + _css(ws, "brief.css")),
+                     "page.full.html": visual.render_page(inp, final, svgs, css, brief_page.switch_nav("full"))}
+            errors = [e for html in pages.values() for e in validate_html(html, deps.max_bytes)]
+            if errors:
+                raise ValueError("; ".join(errors[:3]))
+        except Exception as e:
+            logger.warning("[brief] publishing the full page only: %s", e or type(e).__name__)
+            events.emit(events.status("간결판을 만들지 못해 전체 페이지만 발행합니다"))
+            return {"brief_ready": False, "usage": usage}
+        for name, html in pages.items():
+            ws.write_text(name, html)
+        return {"brief_ready": True, "usage": usage}
+
     async def publish(state: PageState) -> PageState:
         ws = _ws(state, deps)
-        html = ws.read_text("page.html")
+        ready = state.get("brief_ready")
+        html = ws.read_text("page.brief.html" if ready else "page.html")
+        full_html = ws.read_text("page.full.html") if ready else None
         meta_json = ws.read_json("page.meta.json") if ws.exists("page.meta.json") else {}
         title = (meta_json.get("title") or state["meta"]["TITLE"]).strip() if isinstance(meta_json, dict) else state["meta"]["TITLE"]
         summary = (meta_json.get("share_summary") or "") if isinstance(meta_json, dict) else ""
         events.emit(events.status("페이지를 발행합니다"))
-        page = await deps.publisher(state["meeting"]["meetingId"], html, title, summary)
+        page = await deps.publisher(state["meeting"]["meetingId"], html, title, summary, full_html=full_html)
         events.emit(events.status("페이지가 발행되었습니다"))
         return {"published": page.to_item()}
 
@@ -557,27 +409,24 @@ def build_graph(deps: GraphDeps):
         return {"visual_plan": plan, "usage": usage}
 
     async def sources(state: PageState) -> PageState:
-        """리서치 → (인사이트 ∥ 시각 회의록 기획). 한 노드로 묶어 그림 단계와 기다림 없이 이어진다."""
+        """리서치 → (인사이트 ∥ 시각 회의록 기획). 한 노드 안에서 차례로 돈다."""
         found = await research(state)
         merged: PageState = {**state, **found}
-        if _style(state).staged:
-            thought, planned = await asyncio.gather(insights(merged), plan_visual(merged))
-        else:
-            thought, planned = await insights(merged), {}
+        thought, planned = await asyncio.gather(insights(merged), plan_visual(merged))
         usage = merge_usage(merge_usage(found.get("usage"), thought.get("usage")), planned.get("usage"))
         return {**found, **thought, **planned, "usage": usage}
 
     g = StateGraph(PageState)
-    for name, fn in [("prepare", prepare), ("analyze", analyze), ("sources", sources), ("diagrams", diagrams),
-                     ("assemble", assemble), ("validate", validate), ("publish", publish), ("fail", fail)]:
+    for name, fn in [("prepare", prepare), ("analyze", analyze), ("sources", sources),
+                     ("assemble", assemble), ("validate", validate), ("brief", brief), ("publish", publish), ("fail", fail)]:
         g.add_node(name, fn)
     g.add_edge(START, "prepare")
     g.add_edge("prepare", "analyze")
     g.add_edge("analyze", "sources")
-    g.add_edge("analyze", "diagrams")
-    g.add_edge(["sources", "diagrams"], "assemble")
+    g.add_edge("sources", "assemble")
     g.add_edge("assemble", "validate")
-    g.add_conditional_edges("validate", after_validate, {"publish": "publish", "assemble": "assemble", "fail": "fail"})
+    g.add_conditional_edges("validate", after_validate, {"brief": "brief", "assemble": "assemble", "fail": "fail"})
+    g.add_edge("brief", "publish")
     g.add_edge("publish", END)
     g.add_edge("fail", END)
     return g.compile()

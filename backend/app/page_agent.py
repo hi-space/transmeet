@@ -33,8 +33,9 @@ MERGE_WINDOW_SECONDS = 10
 PAGE_AGENT_MODEL_ID = "global.anthropic.claude-opus-5-5"
 PAGE_AGENT_FALLBACK_MODEL_ID = "global.anthropic.claude-opus-5"
 
-# 페이지 스타일 — agent/runtime/graph.py 의 STYLES 키와 같다 (visual: 시각 회의록, detailed: 상세 회의록)
-PAGE_STYLES = ("visual", "detailed")
+# 페이지 스타일 — agent/runtime/graph.py 의 STYLES 키와 같다 (visual: 시각 회의록)
+PAGE_STYLES = ("visual",)
+RETIRED_PAGE_STYLES = ("detailed",)  # 새로고침하지 않은 탭이 아직 보낼 수 있다 — 기본 스타일로 만든다
 DEFAULT_PAGE_STYLE = "visual"
 
 
@@ -148,7 +149,9 @@ def page_key(meeting_id: str, page_id: str) -> str:
 
 async def unpublish_page(meeting_id: str, *, s3, ddb, bucket: str, pages_table: str, page_id: str) -> None:
     # S3 삭제가 실패하면 DynamoDB 는 건드리지 않는다 — 링크가 살아 있는데 "해제됨"으로 보이면 안 된다.
-    await s3.delete_object(Bucket=bucket, Key=page_key(meeting_id, page_id))
+    # 간결판과 함께 발행한 시각판은 `<pageId>-full.html` 에 있다. 없던 페이지여도 S3 삭제는 성공한다.
+    for key in (page_key(meeting_id, f"{page_id}-full"), page_key(meeting_id, page_id)):
+        await s3.delete_object(Bucket=bucket, Key=key)
     await ddb.delete_item(TableName=pages_table, Key={"meetingId": {"S": meeting_id}})
 
 
@@ -174,7 +177,7 @@ class PageRequestError(Exception):
 
 def check_page_style(style: Any) -> str:
     """페이지 스타일(agent/runtime/graph.py STYLES 와 같은 값). 없으면 기본(시각 회의록)."""
-    if style is None or style == "":
+    if style is None or style == "" or style in RETIRED_PAGE_STYLES:
         return DEFAULT_PAGE_STYLE
     if style not in PAGE_STYLES:
         raise PageRequestError("알 수 없는 페이지 스타일입니다")

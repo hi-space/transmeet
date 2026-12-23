@@ -2,10 +2,10 @@
 """Generate a meeting page with the real model but save it locally instead of publishing.
 
 Usage (from agent/, using the venv):
-  .venv/bin/python scripts/preview_page.py <meetingId> --style visual [--out /tmp/preview]
+  .venv/bin/python scripts/preview_page.py <meetingId> [--out /tmp/preview]
 
 Reads the meeting from DynamoDB (read-only), runs the full graph in this process with real
-Bedrock and Web Search, and writes `<out>/<meetingId>-<style>.html`. Nothing is written to S3 or
+Bedrock and Web Search, and writes `<out>/<meetingId>.html` (brief) and `<meetingId>-full.html`. Nothing is written to S3 or
 DynamoDB, so it is safe to run on a meeting whose published page must not change.
 """
 from __future__ import annotations
@@ -23,24 +23,25 @@ sys.path.insert(0, str(AGENT / "scripts"))
 
 from invoke_local import apply_defaults, load_outputs, payload_from_meeting, print_event  # noqa: E402
 from runtime.app import build_deps, run_page_graph  # noqa: E402
-from runtime.graph import STYLES  # noqa: E402
-from runtime.publish import PublishedPage  # noqa: E402
+from runtime.publish import BRIEF_URL, FULL_URL, PublishedPage  # noqa: E402
 from runtime.settings import Settings  # noqa: E402
 from runtime.web_search import WebSearchClient  # noqa: E402
 
 
-async def main_async(meeting_id: str, style: str, out: Path) -> int:
+async def main_async(meeting_id: str, out: Path) -> int:
     apply_defaults(load_outputs())
     payload = payload_from_meeting(meeting_id)
-    payload["meeting"]["style"] = style
     settings = Settings.from_env()
     web_search = WebSearchClient(settings.gateway_url, settings.region) if settings.gateway_url else None
     deps = build_deps(settings, web_search)
     out.mkdir(parents=True, exist_ok=True)
-    target = out / f"{meeting_id}-{style}.html"
+    target = out / f"{meeting_id}.html"
 
-    async def save(mid: str, html: str, title: str, summary: str) -> PublishedPage:
-        target.write_text(html, encoding="utf-8")
+    async def save(mid: str, html: str, title: str, summary: str, full_html: str | None = None) -> PublishedPage:
+        full = target.with_name(f"{target.stem}-full.html")
+        for path, body in ((target, html), (full, full_html)):
+            if body is not None:
+                path.write_text(body.replace(BRIEF_URL, target.name).replace(FULL_URL, full.name), encoding="utf-8")
         return PublishedPage("preview", target.as_uri(), "", title, summary)
 
     deps.publisher = save
@@ -60,10 +61,9 @@ async def main_async(meeting_id: str, style: str, out: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("meeting_id")
-    ap.add_argument("--style", choices=sorted(STYLES), default="visual")
     ap.add_argument("--out", type=Path, default=Path("/tmp/transmeet-preview"))
     args = ap.parse_args()
-    return asyncio.run(main_async(args.meeting_id, args.style, args.out))
+    return asyncio.run(main_async(args.meeting_id, args.out))
 
 
 if __name__ == "__main__":

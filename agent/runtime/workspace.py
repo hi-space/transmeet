@@ -2,7 +2,7 @@
 
 Every tool resolves paths through `Workspace.resolve`, which refuses anything that
 escapes the session root. Skills are exposed read-only through a `skills` symlink so
-the model can `read_file skills/<name>/...` and `bash python3 skills/<name>/scripts/...`.
+the model can `read_file skills/<name>/...`.
 """
 from __future__ import annotations
 
@@ -68,7 +68,6 @@ def create_workspace(session_id: str, *, base: Path | None = None, skills_dir: P
     safe = _SESSION_RE.sub("_", session_id)[:96] or "session"
     root = (base or DEFAULT_WORK_BASE) / safe
     root.mkdir(parents=True, exist_ok=True)
-    (root / "diagrams").mkdir(exist_ok=True)
     skills = (skills_dir or Path(os.environ.get("SKILLS_DIR", str(DEFAULT_SKILLS_DIR)))).resolve()
     link = root / "skills"
     if not link.exists():

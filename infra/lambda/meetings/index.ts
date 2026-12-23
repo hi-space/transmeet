@@ -577,9 +577,12 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
         // 페이지 기록과 발행된 HTML 도 함께 지운다. S3 삭제가 실패하면 기록은 남겨 링크가 보이게 둔다.
         const page = await loadPage(meetingId)
         if (page && process.env.PAGES_BUCKET) {
-          await s3.send(
-            new DeleteObjectCommand({ Bucket: process.env.PAGES_BUCKET, Key: `p/${meetingId}/${page.pageId}.html` })
-          )
+          // 간결판(<pageId>.html)과 시각판(<pageId>-full.html). 없는 키를 지워도 S3 는 성공한다.
+          for (const name of [`${page.pageId}-full`, page.pageId]) {
+            await s3.send(
+              new DeleteObjectCommand({ Bucket: process.env.PAGES_BUCKET, Key: `p/${meetingId}/${name}.html` })
+            )
+          }
         }
         if (page) {
           await ddb.send(new DeleteCommand({ TableName: PAGES_TABLE, Key: { meetingId } }))

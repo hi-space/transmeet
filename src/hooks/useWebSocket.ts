@@ -5,7 +5,6 @@ import type { WsStatus, WsServerMessage } from '@/lib/websocket'
 import { AUTH_SESSION_REFRESHED_EVENT, getIdToken } from '@/lib/cognito'
 import type { SttProvider } from '@/lib/sttProviders'
 import type { SourceLanguage, TranslationTarget } from '@/lib/speechLanguages'
-import type { PageStyle } from '@/lib/pageStyles'
 import type { SummaryStyle } from '@/lib/summaryStyles'
 import { AudioBacklog, type AudioChunk } from '@/lib/audioBacklog'
 
@@ -510,8 +509,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
         translation?: string
         timestamp?: string
         detectedLanguage?: string
-      }[],
-      pageStyle?: PageStyle
+      }[]
     ): boolean => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return false
@@ -519,7 +517,6 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
         JSON.stringify({
           action: 'generate_page',
           meetingId,
-          ...(pageStyle && { pageStyle }),
           ...(messages && { messages }),
         })
       )

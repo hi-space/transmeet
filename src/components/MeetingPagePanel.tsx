@@ -7,7 +7,6 @@ import { copyText, type ClipboardContent } from '@/lib/clipboard'
 import { createPageClipboardContent } from '@/lib/clipboardContent'
 import type { MeetingPage } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
-import { DEFAULT_PAGE_STYLE, PAGE_STYLES, type PageStyle } from '@/lib/pageStyles'
 import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
 
 export type PageGenStatus = 'idle' | 'generating' | 'error'
@@ -29,7 +28,7 @@ interface Props {
   wsConnected: boolean
   unpublishing?: boolean
   unpublishError?: string
-  onGenerate: (style: PageStyle) => void
+  onGenerate: () => void
   onUnpublish: () => void
   onClose?: () => void
   footerRef?: Ref<HTMLDivElement>
@@ -51,46 +50,6 @@ const btn = 'ui-button'
 const btnNeutral = 'ui-button ui-button-secondary'
 const btnPrimary = 'ui-button ui-button-primary'
 
-// 만들 페이지 모양 고르기 — 설명이 있는 라디오 목록 (선택지 셋이라 드롭다운보다 한눈에 보인다)
-function PageStylePicker({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: PageStyle
-  onChange: (style: PageStyle) => void
-  disabled?: boolean
-}) {
-  return (
-    <fieldset className="w-full max-w-xs space-y-1.5 text-left" disabled={disabled}>
-      <legend className="mb-1.5 text-xs font-medium text-ink">페이지 모양</legend>
-      {PAGE_STYLES.map((option) => (
-        <label
-          key={option.value}
-          className={`flex cursor-pointer gap-2 rounded-lg border p-2.5 text-xs transition-colors ${
-            value === option.value
-              ? 'border-accent-600 bg-accent-50 dark:border-accent-400 dark:bg-accent-500/10'
-              : 'border-subtle hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-          }`}
-        >
-          <input
-            type="radio"
-            name="page-style"
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-            className="mt-0.5 accent-accent-600"
-          />
-          <span>
-            <span className="block font-medium text-ink">{option.label}</span>
-            <span className="mt-0.5 block leading-relaxed text-muted">{option.description}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
 export default function MeetingPagePanel({
   page,
   gen,
@@ -105,7 +64,6 @@ export default function MeetingPagePanel({
 }: Props) {
   const [copied, setCopied] = useState(false)
   const [confirmRegen, setConfirmRegen] = useState(false)
-  const [style, setStyle] = useState<PageStyle>(DEFAULT_PAGE_STYLE)
   const [confirmUnpublish, setConfirmUnpublish] = useState(false)
   const generating = gen.status === 'generating'
   const elapsed = useElapsed(gen.startedAt, generating)
@@ -266,7 +224,7 @@ export default function MeetingPagePanel({
             </p>
             <button
               type="button"
-              onClick={() => onGenerate(style)}
+              onClick={() => onGenerate()}
               disabled={!canGenerate}
               className={`${btnPrimary} mt-2`}
             >
@@ -288,14 +246,9 @@ export default function MeetingPagePanel({
                   ? '서버 연결을 기다리고 있습니다'
                   : '대화와 결정 사항을 한 페이지로 정리합니다'}
             </p>
-            {hasMessages && (
-              <div className="mt-3 flex w-full justify-center">
-                <PageStylePicker value={style} onChange={setStyle} disabled={!canGenerate} />
-              </div>
-            )}
             <button
               type="button"
-              onClick={() => onGenerate(style)}
+              onClick={() => onGenerate()}
               disabled={!canGenerate}
               className={`${btnPrimary} mt-3`}
             >
@@ -325,7 +278,6 @@ export default function MeetingPagePanel({
               )}
               {confirmRegen || confirmUnpublish ? (
                 <div className="space-y-2">
-                  {confirmRegen && <PageStylePicker value={style} onChange={setStyle} />}
                   <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                     {confirmRegen
                       ? '다시 만들면 기존 공유 링크는 만료됩니다.'
@@ -347,7 +299,7 @@ export default function MeetingPagePanel({
                         type="button"
                         onClick={() => {
                           setConfirmRegen(false)
-                          onGenerate(style)
+                          onGenerate()
                         }}
                         disabled={!canGenerate}
                         className={btnPrimary}

@@ -338,7 +338,7 @@ OLD_PAGE = {"meetingId": {"S": "m1"}, "pageId": {"S": "old"}, "url": {"S": "http
 async def test_run_unpublish():
     s3, ddb, send = FakeS3(), FakeDDB(ITEM, page=OLD_PAGE), Collector()
     await run_unpublish(send, "m1", deps=deps_for(FakeAgentCore([]), s3, ddb))
-    assert s3.deleted == ["p/m1/old.html"] and send.events[-1]["phase"] == "unpublished"
+    assert s3.deleted == ["p/m1/old-full.html", "p/m1/old.html"] and send.events[-1]["phase"] == "unpublished"
     assert ddb.deletes == [{"TableName": "p", "Key": {"meetingId": {"S": "m1"}}}] and ddb.page is None
     assert send.events[-1]["op"] == "unpublish" and send.events[-1]["meetingId"] == "m1"
 

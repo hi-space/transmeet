@@ -18,7 +18,6 @@ import QuickTranslatePopup from '@/components/QuickTranslatePopup'
 import MeetingReplyComposer from '@/components/MeetingReplyComposer'
 import AuthScreen from '@/components/AuthScreen'
 import MobileTabBar from '@/components/MobileTabBar'
-import type { PageStyle } from '@/lib/pageStyles'
 import MeetingPagePanel, { PAGE_GEN_IDLE, type PageGenState } from '@/components/MeetingPagePanel'
 import NotesArea from '@/components/NotesArea'
 import NotesComposer from '@/components/NotesComposer'
@@ -2449,42 +2448,39 @@ export default function Home() {
 
   // ─── Meeting page (AgentCore Harness) ───────────────────────────────────────
 
-  const handleGeneratePage = useCallback(
-    (pageStyle?: PageStyle) => {
-      if (!activeMeetingId || !HAS_API) return
-      const meetingId = activeMeetingId
-      if (pageGenByMeetingRef.current.get(meetingId)?.status === 'generating') return
-      const meeting = meetingsRef.current.find((m) => m.id === meetingId)
-      const currentMessages = spokenMessages(meeting?.messages ?? [])
-      if (currentMessages.length === 0) return
-      // 녹음 중에는 DynamoDB 에 아직 없는 메시지가 있을 수 있어 인라인으로 함께 보낸다
-      const inline = isRecording
-        ? currentMessages
-            .filter((m) => m.original)
-            .map((m) => ({
-              speaker: m.speaker,
-              original: m.original,
-              translation: m.translation,
-              timestamp: m.timestamp,
-              detectedLanguage: m.detectedLanguage,
-            }))
-        : undefined
-      const sent = sendGeneratePage(meetingId, inline, pageStyle)
-      if (!sent) {
-        setPageGenFor(meetingId, {
-          status: 'error',
-          log: [],
-          error: '서버와 연결되어 있지 않습니다.',
-        })
-        return
-      }
-      startPageGenFor(meetingId)
-      setRightPanel('page')
-      setSummaryOpen(true)
-      setActiveTab('page')
-    },
-    [activeMeetingId, isRecording, sendGeneratePage, setPageGenFor, startPageGenFor]
-  )
+  const handleGeneratePage = useCallback(() => {
+    if (!activeMeetingId || !HAS_API) return
+    const meetingId = activeMeetingId
+    if (pageGenByMeetingRef.current.get(meetingId)?.status === 'generating') return
+    const meeting = meetingsRef.current.find((m) => m.id === meetingId)
+    const currentMessages = spokenMessages(meeting?.messages ?? [])
+    if (currentMessages.length === 0) return
+    // 녹음 중에는 DynamoDB 에 아직 없는 메시지가 있을 수 있어 인라인으로 함께 보낸다
+    const inline = isRecording
+      ? currentMessages
+          .filter((m) => m.original)
+          .map((m) => ({
+            speaker: m.speaker,
+            original: m.original,
+            translation: m.translation,
+            timestamp: m.timestamp,
+            detectedLanguage: m.detectedLanguage,
+          }))
+      : undefined
+    const sent = sendGeneratePage(meetingId, inline)
+    if (!sent) {
+      setPageGenFor(meetingId, {
+        status: 'error',
+        log: [],
+        error: '서버와 연결되어 있지 않습니다.',
+      })
+      return
+    }
+    startPageGenFor(meetingId)
+    setRightPanel('page')
+    setSummaryOpen(true)
+    setActiveTab('page')
+  }, [activeMeetingId, isRecording, sendGeneratePage, setPageGenFor, startPageGenFor])
 
   const handleUnpublishPage = useCallback(() => {
     const meetingId = activeMeetingId

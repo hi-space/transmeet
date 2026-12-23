@@ -1,0 +1,92 @@
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from fakes import FakeChatModel, ai
+from runtime import brief as B
+from runtime.stage import message_text
+from runtime.validator import validate_html
+from runtime.visual import VisualInputs
+
+ASSETS = Path(__file__).resolve().parents[1] / "skills/meeting-minutes-page/assets"
+CSS = (ASSETS / "visual.css").read_text() + (ASSETS / "brief.css").read_text()
+INP = VisualInputs(meta={"TITLE": "배포 <점검>", "DATE": "2026-10-06", "START": "10:00", "END": "10:30", "DURATION": "30분",
+                         "MEETING_ID": "m1", "GENERATED_AT": "t", "MODEL_ID": "x"}, analysis={}, transcript="", terms_block="")
+SVG = '<svg class="ov-wide" viewBox="0 0 560 200" role="img"><title>흐름</title><rect x="1" y="1" width="50" height="20"/></svg>'
+FINAL = {
+    "points": [{"n": 1, "title": "파이프라인", "bullets": ["금요일 완료"]}],
+    "topics": [{"id": "t1", "title": "금요일 완료", "paras": []}],
+    "wrapup": [{"lead": "방향", "text": "금요일 완료", "sub": []}],
+    "implications": [{"title": "마감", "bullets": ["촉박(추정)"]}],
+    "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "na", "note": "확인하지 못했습니다."}],
+}
+BRIEF = {
+    "headline": "<mark>금요일까지 끝냅니다.</mark>", "takeaways": ["알림은 다음 주"],
+    "background": [{"lead": "지금 상황", "text": "진행 중"}, {"lead": "걸린 문제", "sub": ["마감 임박", "<script>x</script>"]}],
+    "points": [{"n": 1, "title": "파이프라인", "line": "금요일 완료"}],
+    "topics": [{"id": "t1", "title": "금요일 완료", "bullets": ["알림은 분리"]}],
+    "wrapup": [{"lead": "방향", "text": "금요일 완료"}], "implications": [{"lead": "마감", "text": "촉박(추정)"}],
+    "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "na", "note": "미확인"}],
+}
+
+
+def changed(**over):
+    return {**copy.deepcopy(BRIEF), **over}
+
+
+def test_brief_errors_accepts_a_faithful_brief():
+    assert B.brief_errors(FINAL, BRIEF) == []
+
+
+@pytest.mark.parametrize("bad, word", [
+    (changed(headline=" "), "headline"),
+    (changed(topics=[]), "topics"),
+    (changed(points=[{"n": 2, "title": "x", "line": "y"}]), "points"),
+    (changed(references=[]), "references"),
+    (changed(references=[{**BRIEF["references"][0], "verdict": "ok"}]), "references"),
+    (changed(references=[{**BRIEF["references"][0], "url": "https://evil.example/"}]), "references"),
+    (changed(wrapup=[]), "wrapup"),
+    (changed(implications="문자열"), "implications"),
+    (changed(background="한 단락"), "background"),
+    (changed(takeaways="한 줄"), "takeaways"),
+])
+def test_brief_errors_reports_dropped_or_altered_items(bad, word):
+    assert any(word in e for e in B.brief_errors(FINAL, bad))
+
+
+async def test_write_brief_asks_again_with_the_errors():
+    llm = FakeChatModel(responses=[ai(json.dumps(changed(topics=[]))), ai("```json\n" + json.dumps(BRIEF, ensure_ascii=False) + "\n```")])
+    assert await B.write_brief(llm, INP, FINAL, {}) == BRIEF
+    assert "topics" in message_text(llm.calls[1][-1])
+    system, user = llm.calls[0]
+    assert "확정 정도" in message_text(system) and "금요일 완료" in message_text(user)
+
+
+async def test_write_brief_recovers_from_broken_json_and_gives_up_after_two_tries():
+    llm = FakeChatModel(responses=[ai("{broken"), ai(json.dumps(BRIEF))])
+    assert await B.write_brief(llm, INP, FINAL, {}) == BRIEF
+    with pytest.raises(ValueError, match="topics"):
+        await B.write_brief(FakeChatModel(responses=[ai(json.dumps(changed(topics=[])))] * 2), INP, FINAL, {})
+
+
+def test_render_order_folded_references_and_validity():
+    html = B.render_brief(INP, BRIEF, {"overview-wide": SVG, "t1": SVG.replace(' class="ov-wide"', "")}, CSS)
+    assert validate_html(html) == []
+    heads = ["금요일까지 끝냅니다.", "<h2>백그라운드", "<h2>전체 구조", "<h2>회의 정리", "<h2>시사점", "<h2>공식 자료 대조", "<h2>주제별 핵심"]
+    order = [html.index(h) for h in heads]
+    assert order == sorted(order)
+    assert '<details class="fold">' in html and "1건, 확인 필요 1건" in html
+    assert html.count("<svg") == 2 and 'id="point-1"' in html
+    assert "<script" not in html and "배포 &lt;점검&gt;" in html
+    assert B.FULL_URL in html and 'aria-current="page">간결히' in html
+
+
+def test_render_leaves_out_empty_sections():
+    empty = changed(points=[], wrapup=[], implications=[], references=[], background=[])
+    html = B.render_brief(INP, empty, {}, CSS)
+    assert validate_html(html) == []
+    for name in ("백그라운드", "전체 구조", "회의 정리", "시사점", "공식 자료 대조"):
+        assert name not in html.split("</style>")[1]
+    assert "주제별 핵심" in html

@@ -1,7 +1,7 @@
 import pytest
 from botocore.exceptions import ClientError
 
-from runtime.publish import PublishError, ddb_item_to_dict, page_key, publish_html
+from runtime.publish import BRIEF_URL, FULL_URL, PublishError, ddb_item_to_dict, page_key, page_keys, publish_html
 
 from validator_corpus import SECTIONS
 
@@ -123,7 +123,7 @@ def test_publish_deletes_previous_page_recorded_in_pages_table():
     page = pub("m1", s3, ddb)
     check = ddb.transacts[0]["TransactItems"][0]["ConditionCheck"]
     assert check["ConditionExpression"] == "attribute_exists(meetingId)" and check["Key"] == {"meetingId": {"S": "m1"}}
-    assert s3.deleted == [page_key("m1", "current")]
+    assert s3.deleted == page_keys("m1", "current")
     assert list(s3.objects) == [page_key("m1", page.page_id)]
 
 
@@ -132,14 +132,14 @@ def test_publish_for_missing_meeting_rolls_back_upload():
     with pytest.raises(PublishError) as ei:
         pub("ghost", s3, ddb)
     assert ei.value.errors == ["meeting not found"]
-    assert not s3.objects and len(s3.deleted) == 1 and s3.deleted[0].startswith("p/ghost/")
+    assert not s3.objects and len(s3.deleted) == 2 and s3.deleted[0].startswith("p/ghost/")
 
 
 def test_publish_ddb_failure_rolls_back_upload_and_reraises():
     s3, ddb = FakeS3(), FakeDDB(fail=RuntimeError("ddb down"))
     with pytest.raises(RuntimeError, match="ddb down"):
         pub("m1", s3, ddb)
-    assert not s3.objects and len(s3.deleted) == 1
+    assert not s3.objects and len(s3.deleted) == 2
 
 
 def test_publish_other_transaction_cancellation_is_not_meeting_not_found():
@@ -149,7 +149,7 @@ def test_publish_other_transaction_cancellation_is_not_meeting_not_found():
     s3, ddb = FakeS3(), FakeDDB(fail=err)
     with pytest.raises(ClientError):
         pub("m1", s3, ddb)
-    assert not s3.objects and len(s3.deleted) == 1
+    assert not s3.objects and len(s3.deleted) == 2
 
 
 def test_ddb_item_to_dict():
@@ -158,3 +158,39 @@ def test_ddb_item_to_dict():
     d = ddb_item_to_dict(item)
     assert d["meetingId"] == "m1" and d["messages"][0]["speaker"] == "me" and d["messages"][0]["n"] == 2
     assert d["page"]["pageId"] == "abc"
+
+
+def test_publish_puts_brief_first_and_links_the_two_pages():
+    s3, ddb = FakeS3(), FakeDDB(page_id="old")
+    page = pub("m1", s3, ddb, html=good_html(f'<a href="{FULL_URL}">자세히</a>'), full_html=good_html(f'<a href="{BRIEF_URL}">간결히</a>'))
+    brief_key, full_key = page_keys("m1", page.page_id)
+    assert set(s3.objects) == {brief_key, full_key} and full_key == f"p/m1/{page.page_id}-full.html"
+    full_url = f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}-full.html"
+    assert page.url == f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}.html"
+    assert f'href="{full_url}"' in s3.objects[brief_key]["Body"].decode()
+    assert f'href="{page.url}"' in s3.objects[full_key]["Body"].decode()
+    assert {"p/m1/old.html", "p/m1/old-full.html"} <= set(s3.deleted)  # 이전 페이지는 둘 다 지운다
+
+
+def test_publish_rolls_back_both_pages():
+    s3 = FakeS3()
+    with pytest.raises(RuntimeError):
+        pub("m1", s3, FakeDDB(fail=RuntimeError("ddb")), full_html=good_html())
+    assert not s3.objects and len(s3.deleted) == 2
+
+    class FullUploadFails(FakeS3):
+        def put_object(self, **kw):
+            if kw["Key"].endswith("-full.html"):
+                raise RuntimeError("s3")
+            return super().put_object(**kw)
+    s3, ddb = FullUploadFails(), FakeDDB()
+    with pytest.raises(RuntimeError):
+        pub("m1", s3, ddb, full_html=good_html())
+    assert not s3.objects and not ddb.transacts
+
+
+def test_publish_rejects_an_invalid_full_page():
+    s3 = FakeS3()
+    with pytest.raises(PublishError):
+        pub("m1", s3, FakeDDB(), full_html=good_html("<script>1</script>"))
+    assert not s3.objects
