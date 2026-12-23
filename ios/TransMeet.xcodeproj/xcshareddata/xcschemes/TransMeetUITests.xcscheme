@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="2600" version="1.7">
+ <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="0ADCFC46EC63E81735C7A19B" BuildableName="TransMeet.app" BlueprintName="TransMeet" ReferencedContainer="container:TransMeet.xcodeproj"/></BuildActionEntry></BuildActionEntries></BuildAction>
+ <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="" selectedLauncherIdentifier="Xcode.IDEFoundation.Launcher.PosixSpawn"><Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="2ACABC2BF4E20AAD9DF3625B" BuildableName="TransMeetUITests.xctest" BlueprintName="TransMeetUITests" ReferencedContainer="container:TransMeet.xcodeproj"/></TestableReference></Testables></TestAction>
+ <LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="0ADCFC46EC63E81735C7A19B" BuildableName="TransMeet.app" BlueprintName="TransMeet" ReferencedContainer="container:TransMeet.xcodeproj"/></BuildableProductRunnable></LaunchAction>
+</Scheme>
