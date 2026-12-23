@@ -2,19 +2,21 @@
 .brief{max-width:1240px;margin:0 auto;padding:20px 28px 64px}
 .brief h1{margin:0 0 6px}
 .meta{color:var(--muted);font-size:15px;margin:0 0 22px}
-.brief>section{margin-top:36px}
-.brief>.block{margin-top:20px}
-.brief h2{font-size:22px;font-weight:800;margin:0 0 14px}
-.lead{font-size:clamp(21px,2.4vw,27px);font-weight:800;line-height:1.5;margin:0 0 14px}
+.brief>section{margin-top:28px;border-top:1px solid var(--line);padding-top:28px}
+.brief>.key{margin-top:0;border-top:0;padding-top:0}
+.brief h2{font-size:22px;font-weight:700;margin:0 0 14px}
+.lead{font-size:clamp(21px,2.4vw,27px);font-weight:700;line-height:1.5;margin:0 0 14px}
 .take{margin:0;padding-left:1.15em}
 .take li{margin:5px 0}
-.brief .overview{background:var(--panel);margin:0}
+.take li::marker{color:var(--muted)}
+.brief .overview{margin:0}
 .pts{list-style:none;margin:16px 0 0;padding:0;columns:2 420px;column-gap:40px}
 .pts li{break-inside:avoid;display:grid;grid-template-columns:1.7em minmax(0,1fr);padding:7px 0;line-height:1.5}
-.pts .num{color:var(--new);font-weight:800}
+.pts .num{color:var(--new);font-weight:700}
 .pts b{display:block}
 .pts .ln{color:var(--muted);font-size:15.5px}
 .brief .rows>li:last-child{border:0}
+.brief .rows>li:hover{background:none}
 .bg>li{grid-template-columns:7em minmax(0,1fr)!important}
 .bg .bul{list-style:disc}
 .bg .bul>li{margin:2px 0}
