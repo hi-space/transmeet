@@ -41,7 +41,7 @@ export default function NotesComposer({
     >
       <div className="mb-1 flex items-center justify-between gap-3">
         <span className="text-xs text-muted">
-          {receiveReplies ? '메모를 보내면 AI가 답변합니다' : '답변 없이 메모만 저장합니다'}
+          {receiveReplies ? '메모를 보내면 AI가 답변합니다' : '지금 나온 말 옆에 메모를 붙입니다'}
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-xs font-medium text-ink">답변받기</span>

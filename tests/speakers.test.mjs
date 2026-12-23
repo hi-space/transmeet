@@ -109,7 +109,7 @@ test('hydrating history discards transient STT completion identities', () => {
   assert.equal(meeting.messages[0].original, 'Saved speech.')
 })
 
-test('voice cards show all recognized speakers while keeping typed messages separate', () => {
+test('voice cards show all recognized speakers and mark where notes were taken', () => {
   const VoiceArea = loadSource('src/components/VoiceArea.tsx').default
   const html = renderToStaticMarkup(
     React.createElement(VoiceArea, {
@@ -129,7 +129,22 @@ test('voice cards show all recognized speakers while keeping typed messages sepa
   assert.match(html, /화자 11</)
   assert.match(html, /Utterance 1\./)
   assert.match(html, /Utterance 2\./)
-  assert.doesNotMatch(html, /Utterance 3\./)
+  // 메모는 발언 카드가 아니라 표식으로, 앞 발언 뒤에 놓인다
+  assert.equal(html.match(/<article/g).length, 3)
+  assert.match(html, /Utterance 2\.[\s\S]*note-marker[\s\S]*Utterance 3\./)
+})
+
+test('enlarged voice cards hide note text because the screen may be shown to others', () => {
+  const VoiceArea = loadSource('src/components/VoiceArea.tsx').default
+  const html = renderToStaticMarkup(
+    React.createElement(VoiceArea, {
+      messages: [message('speaker1'), message('me', 1)],
+      isRecording: false,
+      fontSize: 'lg',
+    })
+  )
+  assert.match(html, /note-marker/)
+  assert.doesNotMatch(html, /Utterance 1\./)
 })
 
 test('a single-speaker meeting hides the speaker label on voice cards', () => {

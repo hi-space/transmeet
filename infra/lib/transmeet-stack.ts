@@ -314,6 +314,10 @@ export class TransmeetStack extends cdk.Stack {
     messagesResource.addMethod('GET', meetingsIntegration, authed);
     messagesResource.addMethod('POST', meetingsIntegration, authed);
     messagesResource.addMethod('PUT', meetingsIntegration, authed);
+    // 내 메모 수정·삭제
+    const messageResource = messagesResource.addResource('{messageId}');
+    messageResource.addMethod('PUT', meetingsIntegration, authed);
+    messageResource.addMethod('DELETE', meetingsIntegration, authed);
 
     // /meetings/{id}/summarize
     meetingResource.addResource('summarize').addMethod(

@@ -22,7 +22,7 @@ from boto3.dynamodb.types import TypeDeserializer
 
 from . import aws_clients
 from .config import config
-from .message_store import load_messages
+from .message_store import is_note, load_messages
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,8 @@ def merge_messages(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     normalized: List[Dict[str, Any]] = []
     last_ts = ""
     for raw in messages:
+        if is_note(raw):
+            continue
         m = _normalize(raw, last_ts)
         if not m["original"]:
             continue
@@ -318,7 +320,9 @@ async def _load_meeting(deps: PageAgentDeps, meeting_id: str) -> Dict[str, Any]:
         item = ddb_item_to_dict(raw or {})
         if raw:
             # 대화는 메시지 테이블에서 읽는다. 마이그레이션 중 회의 항목에 남은 옛 messages 는 덮어쓴다.
-            item["messages"] = await load_messages(ddb, meeting_id, table=deps.messages_table)
+            # 메모만 있는 회의를 "저장된 발언 있음"으로 보지 않도록 여기서 뺀다.
+            stored = await load_messages(ddb, meeting_id, table=deps.messages_table)
+            item["messages"] = [m for m in stored if not is_note(m)]
     return item
 
 

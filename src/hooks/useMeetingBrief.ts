@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
+import { spokenMessages } from '@/lib/notes'
 import type { Meeting, MeetingBrief } from '@/types/meeting'
 
 const BRIEF_MESSAGE_INTERVAL = 20
@@ -17,7 +18,7 @@ export function useMeetingBrief(
 
   useEffect(() => {
     if (!enabled || !meeting || pending.current.has(meeting.id)) return
-    const messages = meeting.messages
+    const messages = spokenMessages(meeting.messages)
       .filter((message) => message.original.trim())
       .map(({ id, original }) => ({ id, original }))
     if (messages.length - (meeting.briefMessageCount ?? 0) < BRIEF_MESSAGE_INTERVAL) return

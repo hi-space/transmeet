@@ -1,5 +1,6 @@
 import type { Meeting, MeetingBrief, MeetingPage, Message } from '@/types/meeting'
 import { getIdToken } from '@/lib/cognito'
+import { spokenMessages } from '@/lib/notes'
 import { normalizeSpeaker } from '@/lib/speakers'
 import {
   normalizeSummaryStyle,
@@ -23,6 +24,7 @@ interface ApiMessage {
   timestamp: string
   importId?: string
   noteOnly?: boolean
+  editedAt?: string
 }
 
 export interface ApiMeeting extends Partial<MeetingBrief> {
@@ -94,6 +96,7 @@ function mergeLoadedMessages(messages: Message[]): Message[] {
         ...last,
         original: [last.original, msg.original].filter(Boolean).join(' '),
         translation: [last.translation, msg.translation].filter(Boolean).join(' '),
+        startedAt: last.startedAt ?? last.timestamp,
         timestamp: msg.timestamp,
       }
       return acc
@@ -115,6 +118,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
       timestamp: msg.timestamp,
       ...(msg.importId && { imported: true }),
       noteOnly: msg.noteOnly === true,
+      ...(msg.editedAt && { editedAt: msg.editedAt }),
     })
   )
   // Concurrent translations can finish (and be saved) out of conversation order.
@@ -129,13 +133,15 @@ export function toMeeting(m: ApiMeeting): Meeting {
   const briefIndex = rawMessages.findIndex((message) => message.id === m.briefLastMessageId)
   // Saved utterances may merge into fewer display bubbles when a meeting is reopened.
   // Tied timestamps or late saves must not advance the checkpoint beyond its original count.
+  // Notes are not part of the brief, so only spoken bubbles count.
+  const spokenCount = spokenMessages(messages).length
   const briefMessageCount =
     briefIndex >= 0
       ? Math.min(
-          m.briefMessageCount ?? messages.length,
-          mergeLoadedMessages(rawMessages.slice(0, briefIndex + 1)).length
+          m.briefMessageCount ?? spokenCount,
+          spokenMessages(mergeLoadedMessages(rawMessages.slice(0, briefIndex + 1))).length
         )
-      : Math.min(m.briefMessageCount ?? 0, messages.length)
+      : Math.min(m.briefMessageCount ?? 0, spokenCount)
   return {
     id: m.meetingId,
     title: m.title,
@@ -202,6 +208,16 @@ export const api = {
       apiFetch<ApiMessage>(`/meetings/${id}/messages`, {
         method: 'POST',
         body: JSON.stringify(note),
+        signal: AbortSignal.timeout(15_000),
+      }),
+    updateNote: (meetingId: string, id: string, text: string) =>
+      apiFetch<{ id: string; editedAt: string }>(
+        `/meetings/${meetingId}/messages/${encodeURIComponent(id)}`,
+        { method: 'PUT', body: JSON.stringify({ text }), signal: AbortSignal.timeout(15_000) }
+      ),
+    deleteNote: (meetingId: string, id: string) =>
+      apiFetch<void>(`/meetings/${meetingId}/messages/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
         signal: AbortSignal.timeout(15_000),
       }),
     create: (title?: string) =>

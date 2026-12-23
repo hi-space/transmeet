@@ -260,6 +260,7 @@ function loadApi() {
   new Function('require', 'exports', apiCode)((name) => {
     if (name === '@/lib/cognito') return { getIdToken: async () => null }
     if (name === '@/lib/speakers') return { normalizeSpeaker: (speaker) => speaker }
+    if (name === '@/lib/notes') return loadTypeScript('src/lib/notes.ts')
     if (name === '@/lib/summaryStyles') return loadTypeScript('src/lib/summaryStyles.ts')
     throw new Error(`Unexpected import: ${name}`)
   }, exports)

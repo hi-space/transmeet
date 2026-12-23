@@ -2037,7 +2037,7 @@ async def _end_meeting(
                 async with dynamodb_client() as ddb:
                     messages = await message_store.load_messages(ddb, meeting_id)
                 prepared_title = await _generate_title_if_default(
-                    meeting_id, title, transcript_lines(messages or inline_messages or []),
+                    meeting_id, title, transcript_lines(messages) or transcript_lines(inline_messages or []),
                 )
             except Exception:
                 logger.exception("[title] preparing automatic page title failed meeting_id=%s", meeting_id)

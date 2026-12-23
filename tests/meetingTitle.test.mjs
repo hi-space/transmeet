@@ -171,7 +171,7 @@ for (const { name, title, expectedTitle } of [
   })
 }
 
-test('POST /meetings/{id}/title reads only the first 20 stored messages', async () => {
+test('POST /meetings/{id}/title uses only the first 20 spoken messages', async () => {
   const session = setup()
   await session.create()
   const stored = Array.from({ length: 25 }, (_, i) => ({
@@ -181,7 +181,7 @@ test('POST /meetings/{id}/title reads only the first 20 stored messages', async 
   assert.equal(res.statusCode, 200)
   assert.equal(JSON.parse(res.body).title, generatedTitle)
   assert.equal(session.queries.length, 1)
-  assert.equal(session.queries[0].Limit, 20)
+  assert.equal(session.queries[0].Limit, 40)
   const prompt = session.modelRequests[0].messages[0].content
   assert.ok(prompt.includes('발언-19-끝'))
   assert.ok(!prompt.includes('발언-20-끝'))

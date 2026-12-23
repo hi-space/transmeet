@@ -119,7 +119,7 @@ src/
   components/
     Header.tsx                  # 상단바 (녹음 상태, 테마 토글, 빠른 번역/요약 토글)
     VoiceArea.tsx               # 음성 입력 메시지 표시 (화자별 트랜스크립트 카드)
-    NotesArea.tsx               # 내 메모 및 번역 결과 목록
+    NotesArea.tsx               # 내 메모 목록 — 그때 나온 말, 수정·삭제
     NotesComposer.tsx           # 내 메모 패널 하단 입력·전송
     ChatArea.tsx                # 채팅 뷰
     ControlPanel.tsx            # 플로팅 녹음 버튼 및 종료·다운로드 메뉴

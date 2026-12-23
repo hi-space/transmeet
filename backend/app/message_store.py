@@ -28,6 +28,11 @@ RETRYABLE_CODES = {"ThrottlingException", "ProvisionedThroughputExceededExceptio
 _sleep = asyncio.sleep
 
 
+def is_note(message: Dict) -> bool:
+    """내가 적은 글(메모·질문). 회의에서 나온 발언이 아니므로 요약·페이지·제목에 넣지 않는다."""
+    return message.get("speaker") == "me"
+
+
 def sort_key(timestamp: str, message_id: str) -> str:
     """정렬 키. 같은 timestamp 의 메시지가 덮어쓰이지 않도록 id 를 붙인다."""
     return f"{timestamp}#{message_id}"

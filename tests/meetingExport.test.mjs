@@ -60,7 +60,7 @@ test('summary, page and transcript share one heading structure', () => {
 
 - **10:05** We ship Friday.
   금요일에 출시합니다.
-- **10:05 · 나** 메모
+- **10:05 · 내 메모** 메모
 `
   )
 })

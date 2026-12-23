@@ -17,7 +17,7 @@ import {
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM_PROMPT,
 } from '../shared/summaryPrompt';
-import { loadMessages, type StoredMessage } from '../shared/messages';
+import { loadMessages, spokenMessages, type StoredMessage } from '../shared/messages';
 import { normalizeSummaryStyle } from '../../../src/lib/summaryStyles';
 
 const ddb = DynamoDBDocumentClient.from(
@@ -214,7 +214,7 @@ export const handler = async (
     const custom = snapshot?.userId === userId ? parseSummaryCustom(snapshot) : null;
     const summaryStyle = resolveSummaryStyle(body.summaryStyle, result.Item.summaryStyle, custom);
     const summaryLabel = summaryStyle === 'custom' && custom ? custom.name : undefined;
-    const messages = await loadMessages(ddb, meetingId);
+    const messages = spokenMessages(await loadMessages(ddb, meetingId));
     if (messages.length === 0) {
       return {
         statusCode: 400,

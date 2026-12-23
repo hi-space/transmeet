@@ -251,7 +251,7 @@ async def test_generate_page_completes_when_ws_send_fails():
 
 async def test_inline_messages_override_stored_ones():
     ac = FakeAgentCore([ok_stream()])
-    inline = [{"speaker": "me", "original": "인라인", "translation": "inline", "timestamp": "2026-10-06T10:01:00+09:00"}]
+    inline = [{"speaker": "speaker1", "original": "인라인", "translation": "inline", "timestamp": "2026-10-06T10:01:00+09:00"}]
     await run_page_generation(Collector(), "m1", deps=deps_for(ac, FakeS3(), FakeDDB(ITEM)), inline_messages=inline)
     body = sent_payload(ac.calls[0])
     assert [m["original"] for m in body["messages"]] == ["인라인"]

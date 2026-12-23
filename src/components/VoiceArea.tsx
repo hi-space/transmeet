@@ -3,6 +3,9 @@
 import { useEffect, useRef } from 'react'
 import { Message } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
+import NoteMarker from '@/components/NoteMarker'
+import { useMessageJump } from '@/hooks/useMessageJump'
+import { isNote } from '@/lib/notes'
 import { getSpeakerLabel, isVoiceSpeaker, normalizeSpeaker } from '@/lib/speakers'
 
 const SPEAKER_COLORS = [
@@ -167,6 +170,9 @@ interface Props {
     translation?: string
   } | null
   fontSize?: VoiceFontSize
+  onOpenNote?: (id: string) => void
+  jumpToId?: string | null
+  onJumpDone?: () => void
 }
 
 export default function VoiceArea({
@@ -181,11 +187,16 @@ export default function VoiceArea({
   onTranslateMessage,
   pendingTranscript,
   fontSize = 'compact',
+  onOpenNote,
+  jumpToId,
+  onJumpDone,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const t = SIZE_TOKENS[fontSize] ?? SIZE_TOKENS.compact
   const voiceMessages = messages.filter((message) => isVoiceSpeaker(message.speaker))
+  const timeline = messages.filter((message) => isVoiceSpeaker(message.speaker) || isNote(message))
+  const highlightedId = useMessageJump(containerRef, followLatest, jumpToId, isVisible, onJumpDone)
   const showPending =
     isRecording && pendingTranscript?.text && isVoiceSpeaker(pendingTranscript.speaker)
   const latest = voiceMessages.at(-1)
@@ -206,7 +217,7 @@ export default function VoiceArea({
     return () => cancelAnimationFrame(frame)
   }, [
     isVisible,
-    voiceMessages.length,
+    timeline.length,
     latest?.original,
     latest?.translation,
     pendingTranscript,
@@ -243,7 +254,18 @@ export default function VoiceArea({
       }}
     >
       <div className={`voice-stack ${t.container}`}>
-        {voiceMessages.map((message) => {
+        {timeline.map((message) => {
+          if (isNote(message))
+            return (
+              <NoteMarker
+                key={message.id}
+                note={message}
+                time={formatTime(message.timestamp)}
+                hideText={fontSize !== 'compact'}
+                highlighted={highlightedId === message.id}
+                onOpen={onOpenNote}
+              />
+            )
           const speakerNumber = Number(message.speaker.slice(7))
           const speakerIndex = (speakerNumber - 1) % SPEAKER_COLORS.length
           const speaker = {
@@ -258,8 +280,9 @@ export default function VoiceArea({
           return (
             <article
               key={message.id}
+              data-message-id={message.id}
               data-speaker-index={speakerIndex}
-              className={`voice-message border bg-panel ${t.card} ${latestActive ? 'border-accent-300 dark:border-accent-600' : 'border-subtle'}`}
+              className={`voice-message border bg-panel ${t.card} ${latestActive ? 'border-accent-300 dark:border-accent-600' : 'border-subtle'} ${highlightedId === message.id ? 'message-highlight' : ''}`}
             >
               <div className={`voice-message-inner ${t.inner}`}>
                 <div className={`flex items-center justify-between gap-2 ${t.header}`}>

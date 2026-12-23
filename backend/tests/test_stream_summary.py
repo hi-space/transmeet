@@ -91,7 +91,7 @@ def install(monkeypatch, bedrock, ddb):
     monkeypatch.setattr(ws_handler, "_ws_send_locks", {})
 
 
-MESSAGES = [{"speaker": "me", "original": "금요일까지 끝냅니다.", "timestamp": "2026-10-06T01:20:00Z"}]
+MESSAGES = [{"speaker": "speaker1", "original": "금요일까지 끝냅니다.", "timestamp": "2026-10-06T01:20:00Z"}]
 
 
 async def test_summary_reaches_the_meetings_current_socket_when_requester_closed(monkeypatch):

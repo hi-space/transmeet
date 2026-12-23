@@ -31,7 +31,7 @@ const stored = [
   { meetingId: 'm1', sk: '2026-10-28T00:00:01Z#b', id: 'b', speaker: 's2', originalText: '네', translatedText: 'yes', detectedLanguage: 'ko', timestamp: '2026-10-28T00:00:01Z' },
 ]
 
-function setup({ meetingItem, failBatch = false, updateError, queryGate, transactionError, existingNote } = {}) {
+function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = false, updateError, queryGate, transactionError, existingNote } = {}) {
   const sent = []
   const ddb = {
     async send(command) {
@@ -44,6 +44,7 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate, transac
       if (command instanceof QueryCommand) {
         assert.equal(command.input.TableName, 'transmeet-messages')
         if (queryGate) await queryGate
+        if (command.input.FilterExpression) return { Items: noteItems ?? [] }
         return { Items: stored.map((m) => ({ ...m })) }
       }
       if (command instanceof BatchWriteCommand) {
@@ -52,6 +53,7 @@ function setup({ meetingItem, failBatch = false, updateError, queryGate, transac
       }
       if (command instanceof UpdateCommand && updateError) throw updateError
       if (command instanceof TransactWriteCommand && transactionError) throw transactionError
+      if (command instanceof TransactWriteCommand && transactionErrors.length) throw transactionErrors.shift()
       return {}
     },
   }
@@ -132,6 +134,58 @@ test('plain note retries return the saved note without incrementing its count ag
   assert.equal(res.statusCode, 200)
   assert.equal(JSON.parse(res.body).id, noteInput.id)
   assert.equal(sent.filter(c => c instanceof TransactWriteCommand).length, 1)
+})
+
+const NOTE = '/meetings/{id}/messages/{messageId}'
+const noteKey = { meetingId: 'm1', sk: '2026-11-21T10:00:00.000Z#n1' }
+const notePath = (extra = {}) => ({ pathParameters: { id: 'm1', messageId: 'n1' }, ...extra })
+const cancelled = (code) =>
+  Object.assign(new Error('cancelled'), { name: 'TransactionCanceledException', CancellationReasons: [{ Code: 'None' }, { Code: code }] })
+
+test('editing a note replaces its text and drops the stale translation', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting(), noteItems: [noteKey] })
+  const res = await call('PUT', NOTE, notePath({ body: JSON.stringify({ text: ' 고친 메모 ' }) }))
+  assert.equal(res.statusCode, 200)
+  assert.ok(JSON.parse(res.body).editedAt)
+  const query = sent.find((c) => c instanceof QueryCommand).input
+  assert.match(query.FilterExpression, /speaker = :me/)
+  assert.equal(query.ExpressionAttributeValues[':id'], 'n1')
+  const update = sent.find((c) => c instanceof UpdateCommand).input
+  assert.deepEqual(update.Key, noteKey)
+  assert.equal(update.ExpressionAttributeValues[':text'], '고친 메모')
+  assert.match(update.UpdateExpression, /translatedText = :empty/)
+})
+
+test('note edits reject blank text, missing notes and other users', async () => {
+  const blank = setup({ meetingItem: ownedMeeting(), noteItems: [noteKey] })
+  assert.equal((await blank.call('PUT', NOTE, notePath({ body: '{"text":" "}' }))).statusCode, 400)
+  const missing = setup({ meetingItem: ownedMeeting() })
+  assert.equal((await missing.call('PUT', NOTE, notePath({ body: '{"text":"a"}' }))).statusCode, 404)
+  const other = setup({ meetingItem: { ...ownedMeeting(), userId: 'someone-else' }, noteItems: [noteKey] })
+  assert.equal((await other.call('PUT', NOTE, notePath({ body: '{"text":"a"}' }))).statusCode, 404)
+  assert.equal((await other.call('DELETE', NOTE, notePath())).statusCode, 404)
+  for (const { sent } of [blank, missing, other])
+    assert.ok(!sent.some((c) => c instanceof UpdateCommand || c instanceof TransactWriteCommand))
+})
+
+test('deleting a note removes only that note and lowers the count', async () => {
+  const { call, sent } = setup({
+    meetingItem: ownedMeeting(), noteItems: [noteKey], transactionErrors: [cancelled('TransactionConflict')],
+  })
+  assert.equal((await call('DELETE', NOTE, notePath())).statusCode, 204)
+  const transactions = sent.filter((c) => c instanceof TransactWriteCommand)
+  assert.equal(transactions.length, 2) // 녹음 중 충돌은 다시 보낸다
+  const [remove, count] = transactions[1].input.TransactItems
+  assert.deepEqual(remove.Delete.Key, noteKey)
+  assert.equal(count.Update.ExpressionAttributeValues[':minusOne'], -1)
+  assert.ok(!sent.some((c) => c instanceof DeleteCommand || c instanceof BatchWriteCommand))
+})
+
+test('deleting an already deleted note succeeds and never deletes the meeting', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  assert.equal((await call('DELETE', NOTE, notePath())).statusCode, 204)
+  assert.equal((await call('DELETE', '/meetings/{id}/unknown', notePath())).statusCode, 404)
+  assert.ok(!sent.some((c) => c instanceof DeleteCommand || c instanceof BatchWriteCommand || c instanceof TransactWriteCommand))
 })
 
 test('GET /meetings/{id} attaches messages from the messages table', async () => {

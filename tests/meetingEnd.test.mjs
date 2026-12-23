@@ -70,6 +70,7 @@ function setup({ connected = true, confirmed = true, recording = true, summarySt
     setMeetingEnd: (state) => endStates.push(state),
     setPausedMeetings: () => {},
     setTimeout: () => {},
+    spokenMessages: loadTypeScript('src/lib/notes.ts').spokenMessages,
     lastSummarizedCountRef: { current: {} },
     setMeetings: () => {},
     setRightPanel: () => {},

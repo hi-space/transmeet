@@ -7,9 +7,18 @@ from app.summary_prompt import SUMMARY_SYSTEM_PROMPT, build_summary_prompt, tran
 def test_transcript_lines_drop_speaker_and_time():
     msgs = [
         {"speaker": "speaker1", "original": "파이프라인 어디까지 왔어요?", "timestamp": "2026-10-06T01:00:30+00:00"},
-        {"speaker": "me", "original": "금요일까지 끝냅니다.", "timestamp": "2026-10-06T01:20:05Z"},
+        {"speaker": "speaker2", "original": "금요일까지 끝냅니다.", "timestamp": "2026-10-06T01:20:05Z"},
     ]
     assert transcript_lines(msgs) == ["파이프라인 어디까지 왔어요?", "금요일까지 끝냅니다."]
+
+
+def test_transcript_lines_leave_out_my_notes():
+    msgs = [
+        {"speaker": "speaker1", "original": "가격은 100만 원입니다."},
+        {"speaker": "me", "original": "비싼 듯", "noteOnly": True},
+        {"speaker": "me", "originalText": "Who decided this?", "translatedText": "누가 정했지?"},
+    ]
+    assert transcript_lines(msgs) == ["가격은 100만 원입니다."]
 
 
 def test_transcript_lines_accept_dynamodb_field_names_and_skip_empty():

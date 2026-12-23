@@ -27,7 +27,7 @@ import {
   prepareDeviceTranslation,
   releaseDeviceTranslation,
 } from '@/lib/deviceTranslation'
-import { mergeNotesAfterLoad } from '@/lib/notes'
+import { applyNoteEdit, insertNote, mergeNotesAfterLoad, spokenMessages } from '@/lib/notes'
 import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
@@ -276,6 +276,14 @@ export default function Home() {
   const [pausedMeetings, setPausedMeetings] = useState<Record<string, boolean>>({})
   const [hasNewNotes, setHasNewNotes] = useState(false)
   const [ttsInput, setTtsInput] = useState('')
+  // 메모를 쓰기 시작한 순간. 다 쓰는 동안 대화가 지나가도 그때 들은 말 옆에 붙인다.
+  // awaitingSpeech: 말하는 도중에 쓰기 시작했으면 그 발언이 확정될 때까지 시각을 미룬다.
+  const noteDraftRef = useRef<{ meetingId: string; at: string; awaitingSpeech: boolean } | null>(
+    null
+  )
+  const [messageJump, setMessageJump] = useState<{ id: string; target: 'voice' | 'notes' } | null>(
+    null
+  )
   const [isSummarizing, setIsSummarizing] = useState(false)
   const [summaryStyleSaving, setSummaryStyleSaving] = useState<Record<string, boolean>>({})
   const [summaryStyleErrors, setSummaryStyleErrors] = useState<Record<string, string | undefined>>(
@@ -549,10 +557,14 @@ export default function Home() {
   )
 
   // 탭 배지: 비활성 탭에 새 메시지 도착 시 표시
+  const lastSeenMessageIdRef = useRef<string | null>(null)
   useEffect(() => {
     const msgs = activeMeeting?.messages ?? []
     if (msgs.length === 0) return
     const lastMsg = msgs[msgs.length - 1]
+    // 메모를 지우거나 중간에 끼워 넣어 개수만 바뀐 것은 새 메시지가 아니다.
+    if (lastMsg.id === lastSeenMessageIdRef.current) return
+    lastSeenMessageIdRef.current = lastMsg.id
     if (lastMsg.speaker !== 'me' && activeTab !== 'voice') setHasNewVoice(true)
     if (lastMsg.speaker === 'me' && activeTab !== 'notes') setHasNewNotes(true)
   }, [activeMeeting?.messages?.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -560,6 +572,11 @@ export default function Home() {
   // pendingTranscript를 ref로 동기화 — handleWsMessage 클로저에서 stale 없이 읽기 위해
   useEffect(() => {
     pendingTranscriptRef.current = pendingTranscript
+    const draft = noteDraftRef.current
+    if (draft?.awaitingSpeech && !pendingTranscript?.text) {
+      draft.at = new Date().toISOString()
+      draft.awaitingSpeech = false
+    }
   }, [pendingTranscript])
 
   // isSummarizing ref 동기화
@@ -612,7 +629,7 @@ export default function Home() {
       // 이미 요약이 있다면 현재 메시지 수를 마지막 요약 시점으로 간주 —
       // 로드 자체가 자동 요약을 재실행하지 않도록 한다.
       if (meeting.summary) {
-        lastSummarizedCountRef.current[id] = meeting.messages.length
+        lastSummarizedCountRef.current[id] = spokenMessages(meeting.messages).length
       }
       setMeetings((prev) =>
         prev.map((current) => {
@@ -2322,7 +2339,7 @@ export default function Home() {
       }
 
       const currentMeeting = meetingsRef.current.find((m) => m.id === activeMeetingId)
-      const currentMessages = currentMeeting?.messages ?? []
+      const currentMessages = spokenMessages(currentMeeting?.messages ?? [])
       const summaryStyle = savedStyle ?? normalizeSummaryStyle(currentMeeting?.summaryStyle)
       const msgCount = currentMessages.length
 
@@ -2435,7 +2452,7 @@ export default function Home() {
       }
     }
     const currentMeeting = meetingsRef.current.find((m) => m.id === activeMeetingId)
-    const currentMessages = currentMeeting?.messages ?? []
+    const currentMessages = spokenMessages(currentMeeting?.messages ?? [])
     const summaryStyle = normalizeSummaryStyle(currentMeeting?.summaryStyle)
     const wsMessages = currentMessages
       .filter((m) => m.original)
@@ -2536,7 +2553,7 @@ export default function Home() {
       const meetingId = activeMeetingId
       if (pageGenByMeetingRef.current.get(meetingId)?.status === 'generating') return
       const meeting = meetingsRef.current.find((m) => m.id === meetingId)
-      const currentMessages = meeting?.messages ?? []
+      const currentMessages = spokenMessages(meeting?.messages ?? [])
       if (currentMessages.length === 0) return
       // 녹음 중에는 DynamoDB 에 아직 없는 메시지가 있을 수 있어 인라인으로 함께 보낸다
       const inline = isRecording
@@ -2638,7 +2655,7 @@ export default function Home() {
   useEffect(() => {
     const n = settings.autoSummarizeMessageCount
     if (n === 0) return
-    const count = activeMeeting?.messages.length ?? 0
+    const count = spokenMessages(activeMeeting?.messages ?? []).length
     const lastCount = lastSummarizedCountRef.current[activeMeetingId ?? ''] ?? 0
     if (count >= n && count - lastCount >= n) {
       handleSummarizeRef.current()
@@ -2846,6 +2863,78 @@ export default function Home() {
     }
   }, [])
 
+  /** 성공하면 true. 실패하면 화면의 글은 그대로 두고 카드에서 다시 시도하게 한다. */
+  const handleEditNote = useCallback(
+    async (note: Message, text: string) => {
+      const meetingId = activeMeetingId
+      try {
+        const editedAt = HAS_API
+          ? (await api.meetings.updateNote(meetingId, note.id, text)).editedAt
+          : new Date().toISOString()
+        setMeetings((prev) =>
+          prev.map((meeting) =>
+            meeting.id === meetingId
+              ? {
+                  ...meeting,
+                  messages: meeting.messages.map((item) =>
+                    item.id === note.id ? applyNoteEdit(item, text, editedAt) : item
+                  ),
+                }
+              : meeting
+          )
+        )
+        return true
+      } catch {
+        return false
+      }
+    },
+    [activeMeetingId]
+  )
+
+  const handleDeleteNote = useCallback(
+    async (note: Message) => {
+      const meetingId = activeMeetingId
+      try {
+        // 저장에 실패한 메모도 응답만 잃고 저장됐을 수 있어 서버에 지워 달라고 한다(없으면 성공 처리).
+        if (HAS_API) await api.meetings.deleteNote(meetingId, note.id)
+        setMeetings((prev) =>
+          prev.map((meeting) =>
+            meeting.id === meetingId
+              ? {
+                  ...meeting,
+                  messages: meeting.messages.filter((item) => item.id !== note.id),
+                  messageCount:
+                    meeting.messageCount === undefined
+                      ? undefined
+                      : Math.max(0, meeting.messageCount - 1),
+                }
+              : meeting
+          )
+        )
+        return true
+      } catch {
+        return false
+      }
+    },
+    [activeMeetingId]
+  )
+
+  const handleNoteInput = useCallback(
+    (value: string) => {
+      if (!value.trim()) noteDraftRef.current = null
+      else if (noteDraftRef.current?.meetingId !== activeMeetingId)
+        noteDraftRef.current = {
+          meetingId: activeMeetingId,
+          at: new Date().toISOString(),
+          awaitingSpeech: !!pendingTranscriptRef.current?.text,
+        }
+      setTtsInput(value)
+    },
+    [activeMeetingId]
+  )
+
+  const clearMessageJump = useCallback(() => setMessageJump(null), [])
+
   const handleSend = useCallback(() => {
     if (!ttsInput.trim() || isTtsPending || !activeMeetingId) return
     setNoteError(null)
@@ -2855,10 +2944,15 @@ export default function Home() {
       return
     }
     const text = ttsInput.trim()
+    const draft = noteDraftRef.current
+    noteDraftRef.current = null
+    // 답변받기로 보낸 글은 서버가 받은 시각으로 저장하므로 화면도 보낸 시각을 쓴다.
+    const startedWriting =
+      !settings.receiveReplies && draft?.meetingId === activeMeetingId && !draft.awaitingSpeech
     const message: Message = {
       id: crypto.randomUUID(),
       speaker: 'me',
-      timestamp: new Date().toISOString(),
+      timestamp: startedWriting ? draft.at : new Date().toISOString(),
       original: settings.receiveReplies ? '' : text,
       translation: settings.receiveReplies ? text : '',
       streamPhase: settings.receiveReplies ? 'stt' : 'done',
@@ -2872,7 +2966,7 @@ export default function Home() {
     setMeetings((prev) =>
       prev.map((meeting) =>
         meeting.id === activeMeetingId
-          ? { ...meeting, messages: [...meeting.messages, message] }
+          ? { ...meeting, messages: insertNote(meeting.messages, message) }
           : meeting
       )
     )
@@ -3008,6 +3102,15 @@ export default function Home() {
     }
   }
 
+  const openNote = (id: string) => {
+    changeTab('notes')
+    setMessageJump({ id, target: 'notes' })
+  }
+  const openUtterance = (id: string) => {
+    changeTab('voice')
+    setMessageJump({ id, target: 'voice' })
+  }
+
   const closeUtility = () => {
     setSummaryOpen(false)
     setActiveTab('voice')
@@ -3036,8 +3139,8 @@ export default function Home() {
           weekday: 'short',
         })
       : null
-  const voiceCount =
-    activeMeeting?.messages.filter((message) => message.speaker !== 'me').length ?? 0
+  const voiceCount = spokenMessages(activeMeeting?.messages ?? []).length
+  const noteCount = (activeMeeting?.messages.length ?? 0) - voiceCount
   const panelLabels = { notes: '내 메모', summary: '요약', page: '회의 페이지' }
   const visibleUtilityTab = getVisibleUtilityTab(desktopLayout, activeTab, rightPanel)
   // 메모 탭은 대화 목록을 그리므로 대화를, 요약·페이지 탭은 회의 정보만 기다린다.
@@ -3137,11 +3240,11 @@ export default function Home() {
                       )}
                       <span
                         className="flex items-center gap-1"
-                        aria-label={`대화 ${activeMeeting.messages.length}개`}
-                        title={`대화 ${activeMeeting.messages.length}개`}
+                        aria-label={`대화 ${voiceCount}개`}
+                        title={`대화 ${voiceCount}개`}
                       >
                         <Icon name="message" className="h-3 w-3" />
-                        {activeMeeting.messages.length}
+                        {voiceCount}
                       </span>
                     </>
                   ) : (
@@ -3259,6 +3362,9 @@ export default function Home() {
                     onStopMessage={handleStopAllAudio}
                     onTranslateMessage={handleTranslateMessage}
                     pendingTranscript={pendingTranscript}
+                    onOpenNote={openNote}
+                    jumpToId={messageJump?.target === 'voice' ? messageJump.id : null}
+                    onJumpDone={clearMessageJump}
                     fontSize={settings.voiceFontSize}
                   />
                 )}
@@ -3350,6 +3456,11 @@ export default function Home() {
                       <>
                         <NotesArea
                           onRetryNote={(message) => void savePlainNote(activeMeetingId, message)}
+                          onEditNote={handleEditNote}
+                          onDeleteNote={handleDeleteNote}
+                          onOpenUtterance={settings.showConversation ? openUtterance : undefined}
+                          jumpToId={messageJump?.target === 'notes' ? messageJump.id : null}
+                          onJumpDone={clearMessageJump}
                           key={activeMeetingId}
                           isVisible={desktopLayout || activeTab === 'notes'}
                           messages={activeMeeting?.messages ?? []}
@@ -3367,7 +3478,7 @@ export default function Home() {
                           }
                           error={noteError}
                           value={ttsInput}
-                          onChange={setTtsInput}
+                          onChange={handleNoteInput}
                           onSend={handleSend}
                           onStop={handleStopAllAudio}
                           isPending={isTtsPending}
@@ -3378,7 +3489,7 @@ export default function Home() {
                       <SummaryPanel
                         key={activeMeetingId}
                         summary={activeMeeting?.summary}
-                        hasMessages={(activeMeeting?.messages.length ?? 0) > 0}
+                        hasMessages={voiceCount > 0}
                         summaryStyle={activeMeeting?.summaryStyle}
                         summaryGeneratedStyle={activeMeeting?.summaryGeneratedStyle}
                         summaryGeneratedLabel={activeMeeting?.summaryGeneratedLabel}
@@ -3398,7 +3509,7 @@ export default function Home() {
                         footerRef={pageFooterRef}
                         page={activeMeeting?.page}
                         gen={pageGen}
-                        hasMessages={(activeMeeting?.messages?.length ?? 0) > 0}
+                        hasMessages={voiceCount > 0}
                         wsConnected={wsStatus === 'connected'}
                         unpublishing={
                           unpublishState?.meetingId === activeMeetingId &&
@@ -3596,8 +3707,9 @@ export default function Home() {
               대화를 모두 지울까요?
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-muted">
-              이 회의의 대화 {activeMeeting?.messages.length ?? 0}개와 요약이 영구히 지워지고, 진행
-              중인 파일 가져오기도 멈춥니다. 회의 제목·녹음 파일·공유 페이지는 남습니다.
+              이 회의의 대화 {voiceCount}개{noteCount > 0 && `, 내 메모 ${noteCount}개`}와 요약이
+              영구히 지워지고, 진행 중인 파일 가져오기도 멈춥니다. 회의 제목·녹음 파일·공유 페이지는
+              남습니다.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button

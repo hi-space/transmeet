@@ -290,7 +290,7 @@ async def test_end_meeting_automatically_publishes_page_with_latest_messages(env
     # 저장된 발언이 없는 경우 화면 기록을 대체 입력으로 사용한다.
     env["ddb"].messages = []
     state, ws = make_state()
-    latest = [{"speaker": "me", "original": "Ship on Friday.", "translation": "금요일 출시",
+    latest = [{"speaker": "speaker1", "original": "Ship on Friday.", "translation": "금요일 출시",
                "timestamp": "2026-10-28T00:02:00+00:00", "detectedLanguage": "en"}]
     await ws_handler._end_meeting(
         ws_handler._meeting_broadcaster("m1"), state, "m1",

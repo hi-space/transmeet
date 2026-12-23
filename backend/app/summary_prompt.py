@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+from .message_store import is_note
+
 _DEFINITIONS = json.loads(Path(__file__).with_name("summary_styles.json").read_text(encoding="utf-8"))
 DEFAULT_SUMMARY_STYLE: str = _DEFINITIONS["defaultStyle"]
 SUMMARY_SYSTEM_PROMPT: str = _DEFINITIONS["systemPrompt"]
@@ -46,9 +48,9 @@ def transcript_lines(messages: Iterable[Dict[str, Any]]) -> List[str]:
     """발언 원문 한 줄씩. 화자도 시각도 넣지 않는다 — 요약 패널은 시각을 보여주지 않고(사용자 결정
     2026-10-09), 입력에 시각이 있으면 모델이 그대로 옮겨 적는다.
 
-    프런트 인라인 메시지(`original`)와 DynamoDB 항목(`originalText`)을 모두 받는다.
+    프런트 인라인 메시지(`original`)와 DynamoDB 항목(`originalText`)을 모두 받는다. 내 메모는 뺀다.
     """
-    return [t for t in ((m.get("original") or m.get("originalText") or "").strip() for m in messages) if t]
+    return [t for t in ((m.get("original") or m.get("originalText") or "").strip() for m in messages if not is_note(m)) if t]
 
 
 def _custom_body(custom: Dict[str, str]) -> str:

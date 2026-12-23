@@ -642,3 +642,17 @@
     font-size: max(1rem, 16px);
   }
 }
+
+/* ─── 내 메모와 대화 연결 ─────────────────────────────────────────────────── */
+@layer components {
+  .note-marker {
+    @apply flex items-start gap-2 border-l-2 border-amber-400 bg-amber-50 px-3 py-2 text-left text-xs leading-relaxed text-ink transition-colors hover:bg-amber-100 dark:border-amber-500 dark:bg-amber-500/10 dark:hover:bg-amber-500/20;
+    border-radius: 0 0.5rem 0.5rem 0;
+  }
+  .note-anchor {
+    @apply border-l-2 border-subtle pl-2 leading-relaxed;
+  }
+  .message-highlight {
+    @apply ring-2 ring-amber-400;
+  }
+}

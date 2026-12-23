@@ -50,7 +50,7 @@ function transcriptLines(messages: Message[]): string {
       const time = dateParts(message.timestamp)?.time
       const speaker =
         message.speaker === 'me'
-          ? '나'
+          ? '내 메모'
           : speakers.size > 1
             ? `화자 ${message.speaker.replace('speaker', '')}`
             : ''

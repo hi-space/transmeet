@@ -20,7 +20,7 @@ import {
   isSummaryStyle,
   type SummaryCustom,
 } from '../../../src/lib/summaryStyles'
-import { deleteMessages, loadMessages } from '../shared/messages'
+import { deleteMessages, findNoteKey, loadMessages, spokenMessages } from '../shared/messages'
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.REGION }))
 const s3 = new S3Client({ region: process.env.REGION })
@@ -30,6 +30,43 @@ const PAGES_TABLE = process.env.PAGES_TABLE ?? 'transmeet-pages'
 const SNAPSHOTS_TABLE = () => process.env.SUMMARY_SNAPSHOTS_TABLE ?? 'transmeet-summary-snapshots'
 // UpdateItem 은 키가 없으면 항목을 새로 만든다. 그사이 지워진 미팅을 되살리지 않도록 갱신에 붙인다.
 const MEETING_EXISTS = 'attribute_exists(meetingId)'
+
+const NOTE_RESOURCE = '/meetings/{id}/messages/{messageId}'
+const NOTE_DELETE_ATTEMPTS = 4
+
+// 메모를 지우고 messageCount 를 함께 줄인다. 이미 없으면 성공으로 본다(응답을 잃고 다시 보낸 경우).
+async function deleteNote(meetingId: string, messageId: string): Promise<void> {
+  const key = await findNoteKey(ddb, meetingId, messageId)
+  if (!key) return
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await ddb.send(new TransactWriteCommand({
+        TransactItems: [
+          { Delete: {
+            TableName: process.env.MESSAGES_TABLE,
+            Key: key,
+            ConditionExpression: 'attribute_exists(sk)',
+          } },
+          { Update: {
+            TableName: process.env.MEETINGS_TABLE,
+            Key: { meetingId },
+            UpdateExpression: 'SET updatedAt = :now ADD messageCount :minusOne',
+            ConditionExpression: MEETING_EXISTS,
+            ExpressionAttributeValues: { ':now': new Date().toISOString(), ':minusOne': -1 },
+          } },
+        ],
+      }))
+      return
+    } catch (err) {
+      const reasons = (err as { CancellationReasons?: { Code?: string }[] }).CancellationReasons ?? []
+      if (reasons.some((reason) => reason.Code === 'ConditionalCheckFailed')) return
+      // 녹음 중에는 발언 저장이 같은 회의 항목을 갱신해 트랜잭션이 부딪힐 수 있다.
+      const conflict = reasons.some((reason) => reason.Code === 'TransactionConflict')
+      if (!conflict || attempt >= NOTE_DELETE_ATTEMPTS) throw err
+      await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+    }
+  }
+}
 
 const isConditionFailed = (err: unknown) =>
   err instanceof Error && err.name === 'ConditionalCheckFailedException'
@@ -299,7 +336,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
 
           // 제목에는 앞 20개 발언이면 충분하다.
-          const messages = await loadMessages(ddb, meetingId, { limit: 20 })
+          const messages = spokenMessages(await loadMessages(ddb, meetingId, { limit: 40 })).slice(0, 20)
           if (messages.length === 0) {
             return respond(400, { error: 'No messages to generate title from' })
           }
@@ -388,6 +425,36 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       }
 
       case 'PUT': {
+        if (meetingId && resource === NOTE_RESOURCE) {
+          const messageId = event.pathParameters?.messageId
+          let text: unknown
+          try {
+            text = JSON.parse(event.body || '{}')?.text
+          } catch {
+            return respond(400, { error: 'Invalid note' })
+          }
+          if (!messageId || typeof text !== 'string' || !text.trim() || text.length > 10000) {
+            return respond(400, { error: 'Invalid note' })
+          }
+          const key = await findNoteKey(ddb, meetingId, messageId)
+          if (!key) return respond(404, { error: 'Note not found' })
+          const editedAt = new Date().toISOString()
+          try {
+            // 답변받기로 보낸 글도 고치면 순수 메모가 된다 — 예전 영어 번역은 새 글과 맞지 않는다.
+            await ddb.send(new UpdateCommand({
+              TableName: process.env.MESSAGES_TABLE,
+              Key: key,
+              UpdateExpression:
+                'SET originalText = :text, translatedText = :empty, detectedLanguage = :empty, noteOnly = :true, editedAt = :now',
+              ConditionExpression: 'attribute_exists(sk)',
+              ExpressionAttributeValues: { ':text': text.trim(), ':empty': '', ':true': true, ':now': editedAt },
+            }))
+          } catch (err) {
+            if (isConditionFailed(err)) return respond(404, { error: 'Note not found' })
+            throw err
+          }
+          return respond(200, { id: messageId, editedAt })
+        }
         if (meetingId && resource.endsWith('/messages')) {
           let input
           try { input = JSON.parse(event.body || '{}') } catch { return respond(400, { error: 'Invalid translation' }) }
@@ -495,6 +562,14 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
       }
 
       case 'DELETE': {
+        if (meetingId && resource === NOTE_RESOURCE) {
+          const messageId = event.pathParameters?.messageId
+          if (!messageId) return respond(400, { error: 'Missing message id' })
+          await deleteNote(meetingId, messageId)
+          return respond(204, '')
+        }
+        // 하위 경로의 DELETE 가 회의 전체 삭제로 흘러가지 않게 정확히 이 리소스만 받는다.
+        if (resource !== '/meetings/{id}') return respond(404, { error: 'Not found' })
         // DELETE /meetings/{id}
         if (!meetingId) {
           return respond(400, { error: 'Missing meeting id' })

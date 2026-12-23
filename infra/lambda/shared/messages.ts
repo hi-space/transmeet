@@ -15,6 +15,37 @@ export interface StoredMessage {
   timestamp: string
   targetLanguage?: 'ko' | 'en'
   noteOnly?: boolean
+  editedAt?: string
+}
+
+/** 내가 적은 글(메모·질문)을 뺀 회의 발언. 요약·제목은 이것만 쓴다. */
+export const spokenMessages = (messages: StoredMessage[]) =>
+  messages.filter((message) => message.speaker !== 'me')
+
+/** 메모의 정렬 키를 찾는다. 답변받기로 보낸 글은 서버 시각으로 저장돼 화면의 시각으로 키를 만들 수 없다. */
+export async function findNoteKey(
+  ddb: DynamoDBDocumentClient,
+  meetingId: string,
+  id: string
+): Promise<{ meetingId: string; sk: string } | undefined> {
+  let startKey: Record<string, unknown> | undefined
+  do {
+    const result = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.MESSAGES_TABLE,
+        KeyConditionExpression: 'meetingId = :m',
+        FilterExpression: 'id = :id AND speaker = :me',
+        ExpressionAttributeValues: { ':m': meetingId, ':id': id, ':me': 'me' },
+        ProjectionExpression: 'meetingId, sk',
+        ConsistentRead: true,
+        ExclusiveStartKey: startKey,
+      })
+    )
+    const item = result.Items?.[0]
+    if (item) return { meetingId: item.meetingId, sk: item.sk }
+    startKey = result.LastEvaluatedKey
+  } while (startKey)
+  return undefined
 }
 
 const BATCH_SIZE = 25

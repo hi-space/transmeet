@@ -15,11 +15,15 @@ export interface Message {
   /** Client-only completion ID; undefined means this bubble has no pending STT translation. */
   pendingSttMessageId?: string
   timestamp: string
+  /** 여러 발언을 합친 말풍선의 첫 발언 시각 (timestamp 는 마지막 발언) */
+  startedAt?: string
   qaResponse?: string
   qaStreamPhase?: 'streaming' | 'done' | 'error'
   /** 파일 가져오기로 등록된 발화 — 이웃 발화와 한 말풍선으로 합치지 않는다 */
   imported?: boolean
   noteOnly?: boolean
+  /** 메모를 고친 시각 */
+  editedAt?: string
   noteSaveState?: 'saving' | 'error'
 }
 
