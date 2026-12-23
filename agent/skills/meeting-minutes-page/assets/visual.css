@@ -100,6 +100,8 @@ h4{font-size:17px;font-weight:700;margin:0 0 4px}
 .out>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;transition:background .15s}
 .out>summary::-webkit-details-marker{display:none}
 .out>summary:hover{background:var(--soft)}
+.res+.res{margin-top:28px;padding-top:28px;border-top:1px solid var(--line)}
+.res+.res>h3{margin-top:0}
 .res+.out{margin-top:32px}
 .out h3{margin:0;display:flex;align-items:baseline;gap:10px}
 .out-body{padding-top:6px;scroll-margin-top:72px}
