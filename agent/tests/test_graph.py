@@ -260,6 +260,17 @@ async def test_stuck_brief_call_does_not_hold_publishing(tmp_path, monkeypatch):
     assert len(pub.calls) == 1 and pub.full == [None]
 
 
+async def test_failed_pair_upload_falls_back_to_the_full_page(tmp_path):
+    class PairFails(Recorder):
+        async def __call__(self, meeting_id, html, title, summary, full_html=None):
+            if full_html is not None:
+                raise RuntimeError("s3 hiccup")
+            return await super().__call__(meeting_id, html, title, summary)
+    pub = PairFails()
+    await run(make_deps(tmp_path, visual_models(), publisher=pub))
+    assert len(pub.calls) == 1 and 'content="visual"' in pub.calls[0][1] and "transmeet.invalid" not in pub.calls[0][1]
+
+
 async def test_publisher_exception_propagates(tmp_path):
     with pytest.raises(RuntimeError, match="s3 down"):
         await run(make_deps(tmp_path, visual_models(), publisher=Recorder(fail=RuntimeError("s3 down"))))
@@ -304,11 +315,15 @@ def test_default_style_is_visual(tmp_path):
     assert G.initial_state({**PAYLOAD, "meeting": meeting}, "s" * 33, deps)["style"] == "visual"
 
 
-@pytest.mark.parametrize("style", ["poster", "detailed"])
-def test_unknown_style_rejected(tmp_path, style):
+def test_retired_style_becomes_the_default(tmp_path):
+    payload = {**PAYLOAD, "meeting": {**PAYLOAD["meeting"], "style": "detailed"}}
+    assert G.initial_state(payload, "s" * 33, make_deps(tmp_path, {}))["style"] == "visual"
+
+
+def test_unknown_style_rejected(tmp_path):
     deps = make_deps(tmp_path, {})
     with pytest.raises(G.PayloadError, match="style"):
-        G.initial_state({**PAYLOAD, "meeting": {**PAYLOAD["meeting"], "style": style}}, "s" * 33, deps)
+        G.initial_state({**PAYLOAD, "meeting": {**PAYLOAD["meeting"], "style": "poster"}}, "s" * 33, deps)
 
 
 def test_visual_background_is_narrative_and_discussion_has_detail():

@@ -36,7 +36,7 @@ from . import brief as brief_page
 from . import events, visual
 from .meta import derive_meta, render_transcript
 from .model import ALLOWED_MODEL_IDS, astream_with_retry
-from .publish import PublishedPage
+from .publish import PublishedPage, PublishError
 from .stage import run_stage
 from .tools import make_tools
 from .validator import validate_html
@@ -50,6 +50,7 @@ ASSETS_REL = "skills/meeting-minutes-page/assets"
 STAGE_ITERATIONS = {"research": 20, "insights": 6}
 STYLES = ("visual",)
 DEFAULT_STYLE = "visual"
+RETIRED_STYLES = ("detailed",)
 BRIEF_TIMEOUT_S = 240.0  # 간결판 호출이 멈춰도 시각판 발행을 붙잡지 않는다
 HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})")
 NO_RESEARCH_TEXT = '<p class="time">리서치 대상이 되는 외부 사실이 없었습니다.</p>'
@@ -153,6 +154,8 @@ def initial_state(payload: Dict[str, Any], session_id: str, deps: GraphDeps) -> 
     if model_id not in ALLOWED_MODEL_IDS:
         raise PayloadError(f"model not allowed: {model_id}")
     style = meeting.get("style") or DEFAULT_STYLE
+    if style in RETIRED_STYLES:  # 배포가 엇갈린 동안 예전 백엔드가 보낼 수 있다
+        style = DEFAULT_STYLE
     if style not in STYLES:
         raise PayloadError(f"unknown page style: {style}")
     ws = create_workspace(session_id, base=deps.work_base, skills_dir=deps.skills_dir)
@@ -389,7 +392,16 @@ def build_graph(deps: GraphDeps):
         title = (meta_json.get("title") or state["meta"]["TITLE"]).strip() if isinstance(meta_json, dict) else state["meta"]["TITLE"]
         summary = (meta_json.get("share_summary") or "") if isinstance(meta_json, dict) else ""
         events.emit(events.status("페이지를 발행합니다"))
-        page = await deps.publisher(state["meeting"]["meetingId"], html, title, summary, full_html=full_html)
+        meeting_id = state["meeting"]["meetingId"]
+        try:
+            page = await deps.publisher(meeting_id, html, title, summary, full_html=full_html)
+        except PublishError:
+            raise
+        except Exception as e:
+            if not ready:
+                raise
+            logger.warning("[publish] retrying with the full page only: %s", e)
+            page = await deps.publisher(meeting_id, ws.read_text("page.html"), title, summary)
         events.emit(events.status("페이지가 발행되었습니다"))
         return {"published": page.to_item()}
 

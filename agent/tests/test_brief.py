@@ -38,6 +38,9 @@ def changed(**over):
 
 def test_brief_errors_accepts_a_faithful_brief():
     assert B.brief_errors(FINAL, BRIEF) == []
+    # 주소 없는 출처는 어느 판에도 나가지 않으므로 빠져도 된다
+    no_url = {"title": "x", "url": "", "verdict": "na", "note": "출처 없음"}
+    assert B.brief_errors({**FINAL, "references": FINAL["references"] + [no_url]}, BRIEF) == []
 
 
 @pytest.mark.parametrize("bad, word", [

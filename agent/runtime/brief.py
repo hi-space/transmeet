@@ -29,7 +29,8 @@ def switch_nav(current: str) -> str:
 
 
 def _refs(data: Dict[str, Any]) -> List[tuple]:
-    return [(r.get("url"), r.get("verdict")) for r in v._dicts(data.get("references"))]
+    """페이지에 실제로 나가는 출처만(시각판도 `https://` 가 아닌 항목은 그리지 않는다)."""
+    return [(r.get("url"), r.get("verdict")) for r in v._dicts(data.get("references")) if str(r.get("url", "")).startswith("https://")]
 
 
 def brief_errors(final: Dict[str, Any], brief: Dict[str, Any]) -> List[str]:
