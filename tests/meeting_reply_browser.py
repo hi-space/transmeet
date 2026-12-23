@@ -23,7 +23,8 @@ async def scenario(ctx, device, name):
             localStorage.setItem(prefix + '.controls-test.' + key, value);
         })""" + f"({json.dumps(auth)})")
     page = await ctx.new_page()
-    errors, saved, downloads = [], [], []
+    errors, saved, downloads, packs = [], [], [], []
+    page.on("request", lambda request: packs.append(request.url) if "moz-fx-translations" in request.url else None)
     page.on("request", lambda request: downloads.append(request.url) if ".gguf" in request.url else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     m = {"meetingId": "m1", "title": "Demo", "createdAt": "2026-10-28T01:00:00Z", "messageCount": 1}
@@ -100,7 +101,7 @@ async def scenario(ctx, device, name):
         await page.wait_for_timeout(1000)
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply')")
         await open_settings()
-        show = page.get_by_role("switch", name="영어 답변 제안")
+        show = page.get_by_role("switch", name="실시간 미팅 어시스턴트")
         await expect(show).not_to_be_checked()
         await show.click()
         await expect(show).to_be_checked()
@@ -134,48 +135,39 @@ async def scenario(ctx, device, name):
 
         await input_ko.fill("오전 불가")
         boxes = await geometry()
-        old = await request("오전 불가")
+        old = await translation_request("오전 불가")
         await input_ko.dispatch_event("compositionstart")
         for text in ["오", "오후", "오후 가", "오후 가능"]:
             await input_ko.fill(text)
             assert await geometry() == boxes
         await input_ko.dispatch_event("compositionend")
-        # The on-device language pack shows a translation first; the suggestion replaces it only when complete.
-        await expect(literal).to_have_value(re.compile("afternoon", re.I), timeout=60000)
-        latest = await request("오후 가능")
-        await emit({"type":"meeting_reply","messageId":latest["messageId"],"phase":"partial","text":"The after"})
-        await emit({"type":"meeting_reply","messageId":old["messageId"],"phase":"done","text":"Obsolete reply"})
-        await expect(literal).to_have_value(re.compile("afternoon", re.I))
-        await expect(ai).to_have_count(0)
-        # A failed suggestion keeps the translation and can be retried.
-        await emit({"type":"meeting_reply","messageId":latest["messageId"],"phase":"error"})
-        await expect(literal).to_have_value(re.compile("afternoon", re.I))
+        latest = await translation_request("오후 가능")
+        await emit({"type":"subtitle_stream","messageId":latest["messageId"],"phase":"translating","partialTranslation":"The afternoon","speaker":"me"})
+        await expect(literal).to_have_value("The afternoon")
+        await translated(old, "Obsolete translation")
+        await expect(literal).to_have_value("The afternoon")
+        await translated(latest, "")
         await section.get_by_role("button",name="다시 시도").click()
         newer = await page.wait_for_function("""old => window.__recordingRequests.find(r =>
-            r.action === 'prepareReply' && r.intent === '오후 가능' && r.messageId !== old)""", arg=latest["messageId"])
-        await emit({"type":"meeting_reply","messageId":(await newer.json_value())["messageId"],"phase":"done","text":"The afternoon works."})
-        await expect(ai).to_have_value("The afternoon works.")
+            r.action === 'translateMessage' && r.originalText === '오후 가능' && r.messageId !== old)""", arg=latest["messageId"])
+        await translated(await newer.json_value(), "The afternoon works.")
+        await expect(literal).to_have_value("The afternoon works.")
         assert await geometry() == boxes
-        await check_focused_viewport(ai)
-        await ai.fill("Friday afternoon works.")
-        await expect(ai).to_have_value("Friday afternoon works.")
-        # Typing again translates at once, before any suggestion is requested.
-        await input_ko.fill("월요일 오전")
-        await expect(literal).to_have_value(re.compile("Monday"), timeout=900)
-        assert not await page.evaluate("window.__recordingRequests.some(r => r.intent === '월요일 오전')")
-        # An edited translation is never replaced by a late suggestion.
-        edited = await request("월요일 오전")
-        await literal.fill("Monday morning is best.")
-        await emit({"type":"meeting_reply","messageId":edited["messageId"],"phase":"done","text":"Too late"})
-        await expect(literal).to_have_value("Monday morning is best.")
-        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
-        # With suggestions off, the on-device translation is final and nothing is sent.
+        await check_focused_viewport(literal)
+        await literal.fill("Friday afternoon works.")
+        await expect(literal).to_have_value("Friday afternoon works.")
+        # Typed text is only translated; suggestions are the buttons shown while the input is empty.
+        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply' && r.intent)")
+        assert not packs
+        prepared = "window.__recordingRequests.filter(r => r.action === 'prepareReply').length"
         await switch.click()
-        await input_ko.fill("다음 주 가능")
-        await expect(literal).to_have_value(re.compile("next week", re.I), timeout=900)
-        await page.wait_for_timeout(1200)
-        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
-        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply' && r.intent === '다음 주 가능')")
+        count = await page.evaluate(prepared)
+        await section.get_by_role("button", name="새 답변").click()
+        await page.wait_for_timeout(800)
+        assert count == await page.evaluate(prepared)
+        await switch.click()
+        await page.wait_for_function("count => " + prepared + " > count", arg=count)
+        await input_ko.fill("다음 주")
         assert await page.locator(".voice-translation").count() == 1
 
         async def leave_composing(text):
@@ -188,11 +180,18 @@ async def scenario(ctx, device, name):
         chromium = not name.startswith("iPhone")
         if chromium:
             await leave_composing("내일 오전에 봐요")
-            await expect(literal).to_have_value(re.compile("tomorrow", re.I), timeout=1500)
+            await translated(await translation_request("내일 오전에 봐요"), "See you tomorrow morning.")
+            await expect(literal).to_have_value("See you tomorrow morning.")
             await input_ko.blur()
 
         await open_settings()
+        device_switch = page.get_by_role("switch", name="기기 번역 사용")
         prepare_pack = page.get_by_role("button", name="받아서 사용")
+        await expect(device_switch).not_to_be_checked()
+        await expect(page.locator("#device-model")).to_be_disabled()
+        await expect(prepare_pack).to_have_count(0)
+        await device_switch.click()
+        await expect(page.locator("#device-model")).to_be_enabled()
         if device.get("is_mobile"):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
         selector = page.locator("#device-model")
@@ -205,15 +204,19 @@ async def scenario(ctx, device, name):
         await selector.select_option("kanana")
         assert not downloads
         await prepare_pack.click()
-        await expect(page.get_by_role("button", name="기기 번역 끄기")).to_be_visible(timeout=160000)
-        await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible()
+        await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible(timeout=160000)
+        # Turning it off and on again reuses the downloaded model.
+        await device_switch.click()
+        await expect(page.locator("#device-model")).to_be_disabled()
+        assert not await page.evaluate("JSON.parse(localStorage['transmeet-settings']).deviceTranslation")
+        await device_switch.click()
+        await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible(timeout=30000)
         assert any("kanana-2-o-1.3b" in url for url in downloads)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         await section.get_by_role("button", name="새 답변").click()
         await expect(section.get_by_role("group")).to_have_count(0)
         # Block the model host while keeping the app origin available on HTTPS deployments.
         await ctx.route("https://huggingface.co/**", lambda r: r.abort())
-        count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
         # The small language pack keeps up with typing, even mid-composition.
@@ -223,7 +226,7 @@ async def scenario(ctx, device, name):
             await leave_composing("화요일 오후")
             await expect(literal).to_have_value(re.compile("Tuesday"), timeout=1500)
             await input_ko.blur()
-        assert count == await page.evaluate("window.__recordingRequests.filter(r => r.action === 'prepareReply').length")
+        assert not await page.evaluate("window.__recordingRequests.some(r => r.intent)")
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()
         if device.get("is_mobile"):
@@ -248,14 +251,19 @@ async def scenario(ctx, device, name):
         assert not await page.evaluate("window.__recordingRequests.some(r => ['ttsRequest','qaRequest'].includes(r.action))")
         # A fresh worker can also use the cached language pack with its host blocked.
         await ctx.route("https://storage.googleapis.com/**", lambda r: r.abort())
-        await page.reload()
-        await expect(switch).to_be_checked()
+        await page.goto(BASE + "/?meeting=m1")
+        await expect(page.locator(".voice-translation")).not_to_have_count(0)
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
-        dual_local = await request("금요일 오후에 가능합니다.")
-        await emit({"type":"meeting_reply","messageId":dual_local["messageId"],"phase":"done","text":"How about Friday afternoon?"})
-        await expect(ai).to_have_value("How about Friday afternoon?")
-        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
+        # Typed text stays on the device; reply buttons still work alongside it.
+        await page.wait_for_timeout(1000)
+        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage' || r.intent)")
+        await section.get_by_role("button", name="새 답변").click()
+        await page.wait_for_timeout(600)
+        local = await page.evaluate("window.__recordingRequests.findLast(r => r.action === 'prepareReply')")
+        await emit({"type":"meeting_reply","messageId":local["messageId"],"phase":"done","choices":[choice]})
+        await section.get_by_role("button", name=choice["ko"]).click()
+        await expect(ai).to_have_value(choice["en"])
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await open_settings()
         await show.click()

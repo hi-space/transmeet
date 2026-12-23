@@ -255,14 +255,14 @@ export default function SettingsPanel({
                 {settings.showConversation && (
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <span className="ui-setting-label">영어 답변 제안</span>
+                      <span className="ui-setting-label">실시간 미팅 어시스턴트</span>
                       <p className="mt-1 text-xs text-muted">
-                        대화 아래 입력칸에 쓰는 대로 번역하고, 문장이 완성되면 AI 제안으로 바꿉니다.
-                        처음에 언어팩(약 37MB)을 받습니다.
+                        상대 발언에 맞는 답변을 버튼으로 추천하고, 입력한 한국어를 영어로
+                        번역합니다.
                       </p>
                     </div>
                     <Switch
-                      label="영어 답변 제안"
+                      label="실시간 미팅 어시스턴트"
                       checked={settings.showReplyComposer}
                       onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
                     />

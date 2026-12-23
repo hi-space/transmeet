@@ -8,7 +8,6 @@ import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
 import type { DeviceModel } from '@/lib/localTranslationModels'
 import { releaseDeviceTranslation, translateWhileTyping } from '@/lib/deviceTranslation'
-import { suggestionDelay } from '@/lib/replyTiming'
 import {
   REPLY_TRANSLATION_PREFIX,
   type MeetingReplyMessage,
@@ -121,76 +120,60 @@ export default function MeetingReplyComposer({
   onTranslate,
   streamHandlerRef,
 }: Props) {
-  // 이 회의에서만 끈다. 입력칸 자체는 설정에서 켜고 끈다
+  // 상대 발언에 맞는 답변 버튼. 이 회의에서만 끈다
   const [suggesting, setSuggesting] = useState(true)
   const [korean, setKorean] = useState('')
-  const [draftContext, setDraftContext] = useState('')
   // 직접 고쳤거나 복사한 문장은 뒤늦게 온 결과로 바꾸지 않는다
   const [pinned, setPinned] = useState<Reply | null>(null)
   const [previous, setPrevious] = useState<Reply | null>(null)
   const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
-  const context = intent ? draftContext : utterance
 
   // 첫 글자부터 바로 번역되도록 입력 전에 언어팩을 열어 둔다
-  const packInUse = deviceTranslation && deviceModel === 'bergamot'
   useEffect(() => {
+    if (!deviceTranslation) return
     void translateWhileTyping('안녕하세요.').catch(() => {})
     return () => {
-      if (!packInUse) releaseDeviceTranslation('bergamot')
+      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
     }
-  }, [packInUse])
+  }, [deviceTranslation, deviceModel])
 
-  // 1) 쓰는 동안: 기기의 언어팩으로 바로 번역한다
-  const fallbackModel = deviceTranslation ? deviceModel : undefined
-  const translateDraft = useMemo(
-    () =>
-      !intent || pinned
-        ? null
-        : (_id: string, signal: AbortSignal) => translateWhileTyping(intent, fallbackModel, signal),
-    [intent, pinned, fallbackModel]
-  )
-  const draft = useReplyResult(translateDraft, visible, 30)
-  const draftFailed = draft.result?.phase === 'error'
-  // 2) 문장이 어느 정도 완성되면 제안으로 바꾼다. 제안을 끄면 1)로 끝나고,
-  //    언어팩을 못 쓰는 브라우저에서만 서버 번역으로 대신한다
-  const needsServer = draftFailed && !deviceTranslation
-  const requestFinal = useMemo(() => {
+  // 쓴 문장은 번역만 하고(기기 번역이면 기기에서, 아니면 서버에서), 비어 있으면 답변 버튼을 준비한다
+  const request = useMemo(() => {
     if (pinned) return null
-    if (suggesting) return context || intent ? (id: string) => onRequest(id, context, intent) : null
-    return intent && needsServer ? (id: string) => onTranslate(id, intent) : null
-  }, [suggesting, context, intent, pinned, needsServer, onRequest, onTranslate])
+    if (!intent)
+      return suggesting && utterance ? (id: string) => onRequest(id, utterance, '') : null
+    return deviceTranslation
+      ? (_id: string, signal: AbortSignal) => translateWhileTyping(intent, deviceModel, signal)
+      : (id: string) => onTranslate(id, intent)
+  }, [
+    pinned,
+    suggesting,
+    utterance,
+    intent,
+    deviceTranslation,
+    deviceModel,
+    onRequest,
+    onTranslate,
+  ])
+  const onDevice = deviceTranslation && intent !== ''
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
-  const final = useReplyResult(
-    requestFinal,
-    visible && connected,
-    suggesting ? suggestionDelay(intent) : 250,
-    suggesting ? '' : REPLY_TRANSLATION_PREFIX
+  const { result, receive, runNow } = useReplyResult(
+    request,
+    visible && (onDevice || connected),
+    onDevice ? 30 : 250,
+    intent ? REPLY_TRANSLATION_PREFIX : ''
   )
-  const { receive } = final
   useImperativeHandle(streamHandlerRef, () => receive, [receive])
 
-  const choices = final.result?.choices ?? []
-  const finalFailed = final.result?.phase === 'error'
-  const finalText = final.result?.text
-  const draftText = draft.result?.text
-  // 완성된 제안 > 언어팩 번역 > 쓰는 중인 제안. 번역이 보이면 제안은 다 됐을 때 한 번에 바꾼다
-  const current: Reply | null =
-    pinned ??
-    (final.result?.phase === 'done' && finalText
-      ? { text: finalText, ai: suggesting }
-      : draftText
-        ? { text: draftText, ai: false }
-        : finalText
-          ? { text: finalText, ai: suggesting }
-          : null)
-  const waiting = !pinned && requestFinal !== null && final.result?.phase !== 'done'
-  const failed = !pinned && (requestFinal ? finalFailed : draftFailed)
+  const choices = result?.choices ?? []
+  const failed = result?.phase === 'error'
+  const current: Reply | null = pinned ?? (result?.text ? { text: result.text, ai: false } : null)
+  const complete = pinned !== null || result?.phase === 'done'
   const shown = current ?? (failed ? null : previous)
 
   function editIntent(text: string) {
-    if (!intent) setDraftContext(utterance)
     setPrevious(text.trim() && intent ? shown : null)
     setKorean(text)
     setPinned(null)
@@ -202,7 +185,7 @@ export default function MeetingReplyComposer({
   }
 
   const showOutputs = Boolean(
-    intent || focused || choices.length || finalFailed || final.result?.phase === 'pending'
+    intent || focused || choices.length || failed || result?.phase === 'pending'
   )
   return (
     <section
@@ -217,27 +200,21 @@ export default function MeetingReplyComposer({
         <div className="mb-1 h-20 min-w-0">
           {intent ? (
             <ReplyOutput
-              ai={shown?.ai ?? suggesting}
+              ai={shown?.ai ?? false}
               text={shown?.text ?? ''}
-              editable={
-                current !== null && (pinned !== null || !waiting || current.text === draftText)
-              }
-              stale={current === null || (waiting && !failed)}
+              editable={complete}
+              stale={current === null}
               failed={failed}
               status={
                 failed
-                  ? suggesting
-                    ? '제안을 준비하지 못했습니다.'
-                    : '번역에 실패했습니다.'
-                  : current && !waiting
+                  ? '번역에 실패했습니다.'
+                  : complete
                     ? ''
-                    : requestFinal && !connected
+                    : !onDevice && !connected
                       ? '서버 연결 대기 중…'
-                      : suggesting
-                        ? '제안 작성 중…'
-                        : '번역 중…'
+                      : '번역 중…'
               }
-              onRetry={requestFinal ? final.runNow : draft.runNow}
+              onRetry={runNow}
               onEdit={(text) => setPinned({ text, ai: shown?.ai ?? false })}
               onCopied={() => setPinned(current)}
             />
@@ -258,11 +235,11 @@ export default function MeetingReplyComposer({
                 </button>
               ))}
             </div>
-          ) : suggesting && (finalFailed || final.result?.phase === 'pending') ? (
+          ) : suggesting && (failed || result?.phase === 'pending') ? (
             <div role="status" className="flex h-full items-end gap-2 text-xs text-muted">
-              {finalFailed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
-              {finalFailed && connected && (
-                <button type="button" onClick={final.runNow} className="ui-button px-2">
+              {failed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
+              {failed && connected && (
+                <button type="button" onClick={runNow} className="ui-button px-2">
                   다시 시도
                 </button>
               )}
@@ -279,7 +256,7 @@ export default function MeetingReplyComposer({
             lang="ko"
             rows={1}
             maxLength={2000}
-            placeholder={suggesting ? '한국어 문장이나 키워드 입력' : '한국어 입력'}
+            placeholder={'한국어로 쓰면 영어로 번역합니다'}
             value={korean}
             onChange={(event) => editIntent(event.target.value)}
             onKeyDown={(event) => {
@@ -291,7 +268,7 @@ export default function MeetingReplyComposer({
               )
                 return
               event.preventDefault()
-              if (intent && (!final.result || finalFailed)) final.runNow()
+              if (intent && (!result || failed)) runNow()
             }}
             className="ui-input block h-full resize-none pr-11"
           />
@@ -312,7 +289,7 @@ export default function MeetingReplyComposer({
         </div>
         <label
           className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-xs font-medium text-muted"
-          title="답변 제안 · 켜면 상대 발언과 키워드를 서버로 보냅니다"
+          title="상대 발언에 맞는 답변을 버튼으로 추천합니다"
         >
           제안 <Switch label="답변 제안" checked={suggesting} onChange={setSuggesting} />
         </label>
