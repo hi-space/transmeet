@@ -43,6 +43,8 @@ export interface Settings extends SpeechLanguages {
   emailOnEnd: boolean
   receiveReplies: boolean
   showConversation: boolean
+  /** 대화 아래 영어 답변 입력칸과 AI 제안. 필요한 사람만 켠다 */
+  showReplyComposer: boolean
 }
 
 // engine → voice 지원 여부 검증용 (SettingsPanel과 동일 데이터)
@@ -78,6 +80,7 @@ const DEFAULT: Settings = {
   emailOnEnd: false,
   receiveReplies: true,
   showConversation: true,
+  showReplyComposer: false,
 }
 
 const STORAGE_KEY = 'transmeet-settings'
@@ -107,6 +110,7 @@ export function useSettings() {
           typeof loaded.receiveReplies === 'boolean' ? loaded.receiveReplies : true
         loaded.showConversation =
           typeof loaded.showConversation === 'boolean' ? loaded.showConversation : true
+        loaded.showReplyComposer = loaded.showReplyComposer === true
         // engine이 sourceLang을 지원하지 않으면 기본값으로 자동 수정
         const ttsLang = loaded.sourceLang === 'auto' ? 'en' : loaded.sourceLang
         const supportedEngines = LANG_VOICE_ENGINES[ttsLang]

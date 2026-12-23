@@ -253,14 +253,31 @@ export default function SettingsPanel({
             <div className="border-t border-subtle pt-5">
               <div className="mb-4 space-y-2">
                 <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
-                {replySuggestions && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="ui-setting-label">이 회의의 AI 답변 추천</span>
-                    <Switch
-                      label="이 회의의 AI 답변 추천"
-                      checked={replySuggestions.enabled}
-                      onChange={replySuggestions.onChange}
-                    />
+                {settings.showConversation && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="ui-setting-label">영어 답변 제안</span>
+                        <p className="mt-1 text-xs text-muted">
+                          대화 아래에 입력칸을 띄워 영어로 답할 문장을 제안합니다.
+                        </p>
+                      </div>
+                      <Switch
+                        label="영어 답변 제안"
+                        checked={settings.showReplyComposer}
+                        onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
+                      />
+                    </div>
+                    {replySuggestions && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="ui-setting-label">이 회의의 AI 답변 추천</span>
+                        <Switch
+                          label="이 회의의 AI 답변 추천"
+                          checked={replySuggestions.enabled}
+                          onChange={replySuggestions.onChange}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

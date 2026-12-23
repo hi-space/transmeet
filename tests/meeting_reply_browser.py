@@ -92,6 +92,18 @@ async def scenario(ctx, device, name):
         literal = section.get_by_role("textbox", name="일반 번역", exact=True)
         ai = section.get_by_role("textbox", name="AI 답변", exact=True)
         switch = section.get_by_role("switch", name="AI 답변 추천")
+        # Hidden, and silent towards the server, until it is turned on in settings.
+        await expect(page.locator(".voice-translation")).to_have_count(1)
+        await expect(section).to_have_count(0)
+        await page.wait_for_timeout(1000)
+        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply')")
+        await open_settings()
+        show = page.get_by_role("switch", name="영어 답변 제안")
+        await expect(show).not_to_be_checked()
+        await expect(page.get_by_role("switch", name="이 회의의 AI 답변 추천")).to_have_count(0)
+        await show.click()
+        await expect(show).to_be_checked()
+        await page.get_by_role("button", name="설정 닫기", exact=True).click()
         await expect(switch).to_be_checked()
         await expect(section.get_by_text("영어로 답하기", exact=True)).to_have_count(0)
         await expect(section.get_by_text("내가 말할 영어", exact=True)).to_have_count(0)
@@ -248,7 +260,9 @@ async def scenario(ctx, device, name):
         await open_settings()
         await toggle.click()
         await expect(toggle).not_to_be_checked()
+        await show.click()
         await page.get_by_role("button", name="설정 닫기").click()
+        await expect(section).to_have_count(0)
         assert not errors, errors
         print(name, "passed", flush=True)
     except Exception:

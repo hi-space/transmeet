@@ -3043,7 +3043,7 @@ export default function Home() {
       : utilityPanelRef
   const floatingAvoidRef =
     floatingAnchorRef === voicePanelRef
-      ? activeMeetingId
+      ? activeMeetingId && settings.showReplyComposer
         ? replyComposerRef
         : undefined
       : activeMeetingLoadState
@@ -3253,7 +3253,7 @@ export default function Home() {
                     fontSize={settings.voiceFontSize}
                   />
                 )}
-                {activeMeetingId && (
+                {activeMeetingId && settings.showReplyComposer && (
                   <div ref={replyComposerRef} className="max-h-[50%] shrink-0 overflow-auto">
                     <MeetingReplyComposer
                       key={activeMeetingId}
@@ -3603,7 +3603,9 @@ export default function Home() {
           settings={settings}
           onUpdate={updateSettings}
           replySuggestions={
-            activeMeetingId && settings.showConversation ? replySuggestions : undefined
+            activeMeetingId && settings.showConversation && settings.showReplyComposer
+              ? replySuggestions
+              : undefined
           }
           sttStatus={selectedSttStatus}
           sttConnected={wsStatus === 'connected'}
