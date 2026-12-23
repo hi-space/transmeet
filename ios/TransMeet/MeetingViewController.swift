@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -14,6 +15,7 @@ private final class RecordingMessageHandler: NSObject, WKScriptMessageHandlerWit
 @MainActor
 final class MeetingViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let recordings: RecordingCoordinator
+    private let watchMemos: WatchMemoLibrary
     private let appURL: URL = {
         var origin = URLComponents()
         origin.scheme = "https"
@@ -26,14 +28,16 @@ final class MeetingViewController: UIViewController, WKNavigationDelegate, WKUID
     private let retryButton = UIButton(type: .system)
     private let controls = UIStackView()
     private let libraryButton = UIButton(type: .system)
+    private let watchButton = UIButton(type: .system)
     private let pauseButton = UIButton(type: .system)
     private let errorLabel = UILabel()
 
-    init(recordings: RecordingCoordinator) {
+    init(recordings: RecordingCoordinator, watchMemos: WatchMemoLibrary) {
         self.recordings = recordings
+        self.watchMemos = watchMemos
         super.init(nibName: nil, bundle: nil)
     }
-    required init?(coder: NSCoder) { fatalError("Use init(recordings:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(recordings:watchMemos:)") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -53,7 +57,10 @@ final class MeetingViewController: UIViewController, WKNavigationDelegate, WKUID
         controls.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16)
         libraryButton.setTitle("기기 녹음 파일", for: .normal)
         libraryButton.addTarget(self, action: #selector(openLibrary), for: .touchUpInside)
-        controls.addArrangedSubview(libraryButton); controls.addArrangedSubview(pauseButton)
+        watchButton.setTitle("워치 기록", for: .normal)
+        watchButton.addTarget(self, action: #selector(openWatchMemos), for: .touchUpInside)
+        watchButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        controls.addArrangedSubview(watchButton); controls.addArrangedSubview(libraryButton); controls.addArrangedSubview(pauseButton)
         controls.setContentHuggingPriority(.required, for: .vertical)
         libraryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         refreshControls()
@@ -99,7 +106,7 @@ final class MeetingViewController: UIViewController, WKNavigationDelegate, WKUID
         web.load(URLRequest(url: link.url!, cachePolicy: .reloadRevalidatingCacheData))
     }
     private func refreshControls() {
-        controls.isHidden = !recordings.hasOwner
+        libraryButton.isHidden = !recordings.hasOwner
         pauseButton.isHidden = !recordings.capturing
     }
     func returnedToMeeting() {
@@ -110,6 +117,13 @@ final class MeetingViewController: UIViewController, WKNavigationDelegate, WKUID
     }
     @objc private func openLibrary() {
         do { try recordings.openLibrary() } catch { showNotice(error.localizedDescription) }
+    }
+    @objc private func openWatchMemos() {
+        guard presentedViewController == nil else { return }
+        let recordings = recordings
+        present(UIHostingController(rootView: WatchMemosView(
+            library: watchMemos, canPlay: { !recordings.capturing },
+            close: { [weak self] in self?.dismiss(animated: true) })), animated: true)
     }
     @objc private func pauseOffline() {
         guard let id = recordings.meeting else { return }

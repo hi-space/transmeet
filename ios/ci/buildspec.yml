@@ -1,0 +1,13 @@
+version: 0.2
+phases:
+  install:
+    commands:
+      # The machine has no microphone, so recording tests listen to a virtual one.
+      - SwitchAudioSource -a 2>/dev/null | grep -q BlackHole || { HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet blackhole-2ch switchaudio-osx; sudo killall coreaudiod; sleep 3; }
+      - SwitchAudioSource -t input -s 'BlackHole 2ch' && SwitchAudioSource -t output -s 'BlackHole 2ch'
+  build:
+    commands:
+      - bash ios/ci/mac-checks.sh
+artifacts:
+  base-directory: out
+  files: ['**/*']
