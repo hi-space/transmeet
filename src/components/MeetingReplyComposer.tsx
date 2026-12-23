@@ -66,12 +66,18 @@ export default function MeetingReplyComposer({
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
   const onDevice = deviceTranslation && !useServer
+  // 생성형 모델은 문장마다 몇 초가 걸려, 그동안 언어팩 번역을 먼저 보여 준다
+  const slowModel = onDevice && deviceModel !== 'bergamot'
 
   // 첫 글자부터 바로 번역되도록 입력 전에 모델을 열어 둔다
   useEffect(() => {
     if (!deviceTranslation) return
     void prepareDeviceTranslation(deviceModel).catch(() => {})
-    return () => releaseDeviceTranslation(deviceModel)
+    if (deviceModel !== 'bergamot') void prepareDeviceTranslation('bergamot').catch(() => {})
+    return () => {
+      releaseDeviceTranslation(deviceModel)
+      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
+    }
   }, [deviceTranslation, deviceModel])
 
   // 답변 버튼은 글을 쓰는 중에도 새 발언에 맞춰 바뀐다
@@ -93,12 +99,21 @@ export default function MeetingReplyComposer({
       : (id: string) => onTranslate(id, intent)
   }, [pinned, intent, onDevice, deviceModel, onTranslate])
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
-  const { result, receive, runNow } = useReplyResult(
+  const { result, latest, forget, receive, runNow } = useReplyResult(
     translationRequest,
     visible && (onDevice || connected),
-    useServer ? 0 : onDevice && deviceModel === 'bergamot' ? 30 : 250,
-    REPLY_TRANSLATION_PREFIX
+    useServer ? 0 : slowModel ? 400 : onDevice ? 30 : 300,
+    REPLY_TRANSLATION_PREFIX,
+    !useServer && !slowModel
   )
+  const previewRequest = useMemo(
+    () =>
+      slowModel && intent && !pinned
+        ? () => translateOnDevice(intent, 'ko', 'en', 'bergamot')
+        : null,
+    [slowModel, intent, pinned]
+  )
+  const preview = useReplyResult(previewRequest, visible, 30).result?.text
   const receiveSuggestion = suggestion.receive
   useImperativeHandle(
     streamHandlerRef,
@@ -112,9 +127,15 @@ export default function MeetingReplyComposer({
   const failed = result?.phase === 'error'
   const current: Reply | null =
     pinned ??
-    (result?.text ? { text: result.text, kind: useServer ? 'server' : 'translation' } : null)
+    (result?.text && (result.phase === 'done' || useServer || !(latest || previous))
+      ? { text: result.text, kind: useServer ? 'server' : 'translation' }
+      : null)
+  const early = preview || latest
+  const interim: Reply | null = early ? { text: early, kind: 'translation' } : null
   // AI 번역에 실패하면 보고 있던 번역을 그대로 둔다
-  const shown = current ?? (failed && !useServer ? null : previous)
+  const shown =
+    current ??
+    (preview ? interim : failed && !useServer ? null : useServer ? previous : (interim ?? previous))
   const complete = pinned !== null || result?.phase === 'done' || (failed && shown !== null)
   const status = !intent
     ? ''
@@ -128,6 +149,7 @@ export default function MeetingReplyComposer({
   const { tag, name } = REPLY_LABELS[shown?.kind ?? 'translation']
 
   function editIntent(text: string) {
+    if (!text.trim() || pinned || useServer) forget()
     setPrevious(text.trim() && intent ? shown : null)
     setKorean(text)
     setUseServer(false)
@@ -202,11 +224,11 @@ export default function MeetingReplyComposer({
             rows={1}
             value={intent ? (shown?.text ?? '') : ''}
             placeholder={status || '영어 번역이 여기에 표시됩니다'}
-            readOnly={!intent || !complete}
+            readOnly={!intent || !(complete || preview)}
             onChange={(event) =>
               setPinned({ text: event.target.value, kind: shown?.kind ?? 'translation' })
             }
-            className={`${FIELD} border-accent-200 bg-accent-50 pl-11 pr-11 dark:border-accent-500/30 dark:bg-accent-500/10 ${current ? '' : 'text-muted'}`}
+            className={`${FIELD} border-accent-200 bg-accent-50 pl-11 pr-11 dark:border-accent-500/30 dark:bg-accent-500/10 ${current || interim ? '' : 'text-muted'}`}
           />
           {failed ? (
             <button
@@ -233,7 +255,7 @@ export default function MeetingReplyComposer({
             iconOnly
             label="복사"
             title={name + ' 복사'}
-            disabled={!intent || !complete || !shown?.text.trim()}
+            disabled={!intent || !(complete || preview) || !shown?.text.trim()}
             onCopy={async () => {
               if (!shown) return
               await copyText(shown.text)

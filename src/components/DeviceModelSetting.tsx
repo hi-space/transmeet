@@ -158,7 +158,8 @@ export default function DeviceModelSetting({
       {on && (
         <>
           <p className="ui-setting-hint">
-            {choice !== 'bergamot' && '이 모델은 문장마다 몇 초가 걸릴 수 있습니다. '}
+            {choice !== 'bergamot' &&
+              '이 모델은 문장마다 몇 초가 걸려, 그동안 Mozilla 언어팩(37MB) 번역을 먼저 보여 줍니다. '}
             {choice === 'kanana' && 'Powered by Kanana · '}
             <a href={model.terms} target="_blank" rel="noopener noreferrer" className="underline">
               모델 이용 조건

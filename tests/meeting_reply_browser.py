@@ -152,6 +152,7 @@ async def scenario(ctx, device, name):
         latest = await translation_request("오후 가능")
         await emit({"type":"subtitle_stream","messageId":latest["messageId"],"phase":"translating","partialTranslation":"The afternoon","speaker":"me"})
         await expect(literal).to_have_value("The afternoon")
+        # The server is asked while typing continues, not only once it pauses.
         await translated(old, "Obsolete translation")
         await expect(literal).to_have_value("The afternoon")
         await translated(latest, "")
@@ -164,6 +165,20 @@ async def scenario(ctx, device, name):
         await expect(button).to_be_visible()
         await expect(section.get_by_role("button", name="AI로 다시 번역")).to_have_count(0)
         await check_focused_viewport(literal)
+        await section.get_by_role("button", name="새 답변").click()
+        seen = "window.__recordingRequests.filter(r => r.action === 'translateMessage').length"
+        before = await page.evaluate(seen)
+        await input_ko.press_sequentially("금요일 오후 세 시에 만나서 이야기하면 좋겠습니다", delay=80)
+        asked = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'translateMessage')")
+        assert len(asked) - before >= 4, len(asked) - before
+        # A superseded answer is shown at once; an older one arriving later is not.
+        await translated(asked[-2], "Friday at three")
+        await expect(literal).to_have_value("Friday at three")
+        await translated(asked[-3], "Friday")
+        final = await translation_request("금요일 오후 세 시에 만나서 이야기하면 좋겠습니다")
+        await expect(literal).to_have_value("Friday at three")
+        await translated(final, "Friday at three works.")
+        await expect(literal).to_have_value("Friday at three works.")
         await literal.fill("Friday afternoon works.")
         await expect(literal).to_have_value("Friday afternoon works.")
         # Typed text is only translated; suggestions are the buttons shown while the input is empty.
@@ -223,14 +238,19 @@ async def scenario(ctx, device, name):
         await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible(timeout=30000)
         assert any("kanana-2-o-1.3b" in url for url in downloads)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
-        # The chosen model is the one that translates.
+        # The language pack answers while typing, then the chosen model takes over.
         await ctx.route("https://huggingface.co/**", lambda r: r.abort())
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
-        assert not packs
+        await input_ko.fill("목요일 오전에 가능합니다.")
+        await expect(literal).to_have_value(re.compile("Thursday"), timeout=1500)
+        instant = await literal.input_value()
+        await expect(section.locator(".animate-spin")).to_have_count(0, timeout=40000)
+        assert await literal.input_value() and packs
+        print(name, "language pack:", instant, "| Kanana:", await literal.input_value(), flush=True)
         await open_settings()
         await selector.select_option("bergamot")
-        await prepare_pack.click()
+        await page.get_by_role("button", name="저장된 모델 사용").click()
         await expect(page.get_by_text("Mozilla 언어팩 (가장 빠름) 사용 중")).to_be_visible(timeout=60000)
         assert packs and not any("en-ko" in url for url in packs)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
