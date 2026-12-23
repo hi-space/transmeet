@@ -6,7 +6,7 @@ export const isNote = (message: Pick<Message, 'speaker'>) => message.speaker ===
 export const spokenMessages = (messages: Message[]) =>
   messages.filter((message) => !isNote(message))
 
-/** 내가 쓴 한국어 원문. 답변받기로 보낸 글은 original 이 영어 번역이다. */
+/** 내가 쓴 한국어 원문. 번역해서 보낸 글은 original 이 영어 번역이다. */
 export const noteText = (note: Message) =>
   note.noteOnly ? note.original : note.translation || note.original
 

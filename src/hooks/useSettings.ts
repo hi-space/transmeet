@@ -42,6 +42,8 @@ export interface Settings extends SpeechLanguages {
   /** "미팅 종료" 때 요약과 녹음 다운로드 링크를 로그인 이메일로 보낸다 (SES 수신 주소 인증 필요) */
   emailOnEnd: boolean
   receiveReplies: boolean
+  /** 메모를 영어로 번역하고 음성을 만든다. 답변받기와 따로 고른다. */
+  translateNotes: boolean
   showConversation: boolean
   /** 대화 아래 영어 답변 입력칸과 AI 제안. 필요한 사람만 켠다 */
   showReplyComposer: boolean
@@ -79,6 +81,7 @@ const DEFAULT: Settings = {
   voiceFontSize: 'compact',
   emailOnEnd: false,
   receiveReplies: true,
+  translateNotes: false,
   showConversation: true,
   showReplyComposer: false,
 }
@@ -108,6 +111,7 @@ export function useSettings() {
         loaded.sttChunkSeconds = normalizeSttChunkSeconds(loaded.sttChunkSeconds)
         loaded.receiveReplies =
           typeof loaded.receiveReplies === 'boolean' ? loaded.receiveReplies : true
+        loaded.translateNotes = loaded.translateNotes === true
         loaded.showConversation =
           typeof loaded.showConversation === 'boolean' ? loaded.showConversation : true
         loaded.showReplyComposer = loaded.showReplyComposer === true

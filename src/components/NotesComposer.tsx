@@ -14,6 +14,8 @@ interface Props {
   formRef?: Ref<HTMLFormElement>
   receiveReplies: boolean
   onReceiveRepliesChange: (enabled: boolean) => void
+  translate: boolean
+  onTranslateChange: (enabled: boolean) => void
   error?: string | null
 }
 
@@ -27,8 +29,18 @@ export default function NotesComposer({
   formRef,
   receiveReplies,
   onReceiveRepliesChange,
+  translate,
+  onTranslateChange,
   error,
 }: Props) {
+  const placeholder = translate
+    ? receiveReplies
+      ? '영어로 번역하고 AI가 답변합니다'
+      : '영어로 말할 내용을 한글로 적으세요'
+    : receiveReplies
+      ? '회의 내용에 대해 AI에게 물어보세요'
+      : '기억할 내용을 메모하세요'
+
   return (
     <form
       ref={formRef}
@@ -39,10 +51,11 @@ export default function NotesComposer({
         if (value.trim() && !isPending && !disabled) onSend()
       }}
     >
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <span className="text-xs text-muted">
-          {receiveReplies ? '메모를 보내면 AI가 답변합니다' : '지금 나온 말 옆에 메모를 붙입니다'}
-        </span>
+      <div className="mb-1 flex flex-wrap items-center gap-x-4">
+        <div className="flex shrink-0 items-center gap-1">
+          <span className="text-xs font-medium text-ink">영어로 번역</span>
+          <Switch label="영어로 번역" checked={translate} onChange={onTranslateChange} />
+        </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-xs font-medium text-ink">답변받기</span>
           <Switch label="답변받기" checked={receiveReplies} onChange={onReceiveRepliesChange} />
@@ -66,7 +79,7 @@ export default function NotesComposer({
             }
           }}
           disabled={isPending || disabled}
-          placeholder={receiveReplies ? '메모나 질문을 입력하세요' : '기억할 내용을 메모하세요'}
+          placeholder={placeholder}
           maxLength={10000}
           rows={2}
           className="block min-h-12 min-w-0 flex-1 resize-none bg-transparent px-1 py-1 text-sm leading-relaxed text-ink placeholder:text-slate-500 focus:outline-none disabled:opacity-60 dark:placeholder:text-slate-400"

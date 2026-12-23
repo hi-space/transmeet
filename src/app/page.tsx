@@ -294,7 +294,9 @@ export default function Home() {
   const summaryStreamsRef = useRef(new Set<string>())
   const [isTtsPending, setIsTtsPending] = useState(false)
   const [noteError, setNoteError] = useState<string | null>(null)
-  const pendingRepliesRef = useRef(new Map<string, { meetingId: string; text: string }>())
+  const pendingRepliesRef = useRef(
+    new Map<string, { meetingId: string; text: string; reply: boolean }>()
+  )
   const savingNotesRef = useRef(new Set<string>())
   const [pendingTranscript, setPendingTranscript] = useState<{
     messageId: string
@@ -422,6 +424,9 @@ export default function Home() {
       modelId?: string
     ) => void
   >(() => {})
+  const requestNoteReplyRef = useRef<(meetingId: string, noteId: string, text: string) => void>(
+    () => {}
+  )
   const sendQaRequestRef = useRef<
     (
       messageId: string,
@@ -1461,12 +1466,8 @@ export default function Home() {
           )
           if (request) {
             pendingRepliesRef.current.delete(msg.messageId)
-            const meeting = meetingsRef.current.find((item) => item.id === request.meetingId)
-            const context = (meeting?.messages ?? [])
-              .filter((item) => item.original)
-              .map((item) => ({ speaker: item.speaker, original: item.original }))
-            const sent = sendQaRequestRef.current(msg.messageId, request.text, context)
-            if (!sent) setNoteError('연결이 끊겨 답변을 요청하지 못했습니다. 다시 보내 주세요.')
+            if (request.reply)
+              requestNoteReplyRef.current(request.meetingId, msg.messageId, request.text)
           }
           setIsTtsPending(false)
           if (msg.audioData && settings.ttsAutoPlay) {
@@ -1490,7 +1491,7 @@ export default function Home() {
                       ...item,
                       streamPhase: 'done' as const,
                       qaStreamPhase: 'error' as const,
-                      qaResponse: '처리에 실패했습니다. 메모를 다시 보내 주세요.',
+                      qaResponse: '번역하지 못했습니다. 메모를 다시 보내 주세요.',
                     }
                   : item
               ),
@@ -1626,7 +1627,7 @@ export default function Home() {
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId
+                      existing.id === qaMsgId && !existing.editedAt
                         ? {
                             ...existing,
                             qaResponse: (existing.qaResponse ?? '') + (msg.text ?? ''),
@@ -1645,7 +1646,7 @@ export default function Home() {
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId
+                      existing.id === qaMsgId && !existing.editedAt
                         ? {
                             ...existing,
                             qaResponse: msg.answer ?? existing.qaResponse,
@@ -1664,7 +1665,7 @@ export default function Home() {
                 ? {
                     ...m,
                     messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId
+                      existing.id === qaMsgId && !existing.editedAt
                         ? {
                             ...existing,
                             qaResponse: msg.error ?? 'Q&A 실패',
@@ -1858,6 +1859,60 @@ export default function Home() {
   useEffect(() => {
     sendQaRequestRef.current = sendQaRequest
   }, [sendQaRequest])
+
+  /** 메모에 대한 답변을 요청한다. 번역과 무관하게 한글 원문으로 묻는다. */
+  const requestNoteReply = useCallback((meetingId: string, noteId: string, text: string) => {
+    const context = (meetingsRef.current.find((item) => item.id === meetingId)?.messages ?? [])
+      .filter((item) => item.original && item.id !== noteId)
+      .map((item) => ({ speaker: item.speaker, original: item.original }))
+    const error = !context.length
+      ? '아직 대화가 없어 답변할 수 없습니다.'
+      : !sendQaRequestRef.current(noteId, text, context)
+        ? '연결이 끊겨 답변을 요청하지 못했습니다. 다시 보내 주세요.'
+        : null
+    setMeetings((prev) =>
+      prev.map((meeting) =>
+        meeting.id === meetingId
+          ? {
+              ...meeting,
+              messages: meeting.messages.map((item) =>
+                item.id === noteId
+                  ? {
+                      ...item,
+                      qaStreamPhase: error ? ('error' as const) : ('streaming' as const),
+                      qaResponse: error ?? undefined,
+                    }
+                  : item
+              ),
+            }
+          : meeting
+      )
+    )
+  }, [])
+  useEffect(() => {
+    requestNoteReplyRef.current = requestNoteReply
+  }, [requestNoteReply])
+
+  // 답변 도중 연결이 끊기면 나머지는 오지 않는다 — "작성 중"에 갇히지 않게 한다.
+  useEffect(() => {
+    if (wsStatus === 'connected') return
+    setMeetings((prev) =>
+      prev.some((meeting) => meeting.messages.some((m) => m.qaStreamPhase === 'streaming'))
+        ? prev.map((meeting) => ({
+            ...meeting,
+            messages: meeting.messages.map((item) =>
+              item.qaStreamPhase === 'streaming'
+                ? {
+                    ...item,
+                    qaStreamPhase: 'error' as const,
+                    qaResponse: item.qaResponse || '연결이 끊겨 답변을 받지 못했습니다.',
+                  }
+                : item
+            ),
+          }))
+        : prev
+    )
+  }, [wsStatus])
 
   // ─── Task #3: Audio capture ─────────────────────────────────────────────────
 
@@ -2938,25 +2993,29 @@ export default function Home() {
   const handleSend = useCallback(() => {
     if (!ttsInput.trim() || isTtsPending || !activeMeetingId) return
     setNoteError(null)
-    // Reply mode must not silently fall back to translation without an answer.
-    if (settings.receiveReplies && HAS_API && wsStatus !== 'connected') {
-      setNoteError('답변 서버에 연결 중입니다. 잠시 후 다시 보내거나 답변받기를 꺼 주세요.')
+    const { translateNotes, receiveReplies } = settings
+    // 번역이나 답변을 켰는데 조용히 메모만 저장하지 않는다.
+    if ((translateNotes || receiveReplies) && HAS_API && wsStatus !== 'connected') {
+      const options = [translateNotes && '번역', receiveReplies && '답변받기'].filter(Boolean)
+      setNoteError(
+        `서버에 연결 중입니다. 잠시 후 다시 보내거나 ${options.join('·')}${translateNotes && !receiveReplies ? '을' : '를'} 꺼 주세요.`
+      )
       return
     }
     const text = ttsInput.trim()
     const draft = noteDraftRef.current
     noteDraftRef.current = null
-    // 답변받기로 보낸 글은 서버가 받은 시각으로 저장하므로 화면도 보낸 시각을 쓴다.
+    // 번역한 글은 서버가 받은 시각으로 저장하므로 화면도 보낸 시각을 쓴다.
     const startedWriting =
-      !settings.receiveReplies && draft?.meetingId === activeMeetingId && !draft.awaitingSpeech
+      !translateNotes && draft?.meetingId === activeMeetingId && !draft.awaitingSpeech
     const message: Message = {
       id: crypto.randomUUID(),
       speaker: 'me',
       timestamp: startedWriting ? draft.at : new Date().toISOString(),
-      original: settings.receiveReplies ? '' : text,
-      translation: settings.receiveReplies ? text : '',
-      streamPhase: settings.receiveReplies ? 'stt' : 'done',
-      noteOnly: !settings.receiveReplies,
+      original: translateNotes ? '' : text,
+      translation: translateNotes ? text : '',
+      streamPhase: translateNotes && HAS_API ? 'stt' : 'done',
+      noteOnly: !translateNotes,
     }
     setTtsInput('')
     setRightPanel('notes')
@@ -2971,34 +3030,22 @@ export default function Home() {
       )
     )
 
-    if (!settings.receiveReplies) {
+    if (!translateNotes) {
       void savePlainNote(activeMeetingId, message)
+      if (receiveReplies && HAS_API) requestNoteReply(activeMeetingId, message.id, text)
       return
     }
-    if (!HAS_API) {
-      setMeetings((prev) =>
-        prev.map((meeting) => ({
-          ...meeting,
-          messages: meeting.messages.map((item) =>
-            item.id === message.id
-              ? {
-                  ...item,
-                  streamPhase: 'done' as const,
-                  qaStreamPhase: 'error' as const,
-                  qaResponse: '답변받기는 서버 연결 후 사용할 수 있습니다.',
-                }
-              : item
-          ),
-        }))
-      )
-      return
-    }
+    if (!HAS_API) return
     msgAudioRef.current?.pause()
     msgAudioRef.current = null
     setPlayingMessageId(null)
     setIsMessageLoading(false)
     setIsTtsPending(true)
-    pendingRepliesRef.current.set(message.id, { meetingId: activeMeetingId, text })
+    pendingRepliesRef.current.set(message.id, {
+      meetingId: activeMeetingId,
+      text,
+      reply: receiveReplies,
+    })
     sendTtsRequest(
       message.id,
       text,
@@ -3010,12 +3057,10 @@ export default function Home() {
     ttsInput,
     isTtsPending,
     activeMeetingId,
-    settings.receiveReplies,
-    settings.translationModel,
-    settings.pollyEngine,
-    settings.pollyVoiceId,
+    settings,
     wsStatus,
     savePlainNote,
+    requestNoteReply,
     sendTtsRequest,
   ])
 
@@ -3472,6 +3517,8 @@ export default function Home() {
                         />
                         <NotesComposer
                           formRef={notesComposerRef}
+                          translate={settings.translateNotes}
+                          onTranslateChange={(translateNotes) => updateSettings({ translateNotes })}
                           receiveReplies={settings.receiveReplies}
                           onReceiveRepliesChange={(receiveReplies) =>
                             updateSettings({ receiveReplies })

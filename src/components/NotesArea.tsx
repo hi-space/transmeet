@@ -316,6 +316,11 @@ export default function NotesArea({
                 </button>
               </div>
             )}
+            {message.qaStreamPhase === 'streaming' && !message.qaResponse && (
+              <p role="status" className="mt-2 text-xs text-muted">
+                답변 작성 중…
+              </p>
+            )}
             {message.qaResponse && (
               <div
                 className={`mt-3 rounded-lg border p-3 ${message.qaStreamPhase === 'error' ? 'border-red-200 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-500/10 dark:text-red-400' : 'border-subtle bg-subtle'}`}

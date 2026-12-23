@@ -127,25 +127,60 @@ async def scenario(browser, width):
     assert posts[-1]["id"] == posts[-2]["id"]
     assert posts[-1]["timestamp"] == posts[-2]["timestamp"]
 
+    translate = page.get_by_role("switch", name="영어로 번역", exact=True)
+    await expect(translate).not_to_be_checked()
+    count_of = "action => window.__recordingRequests.filter(r => r.action === action).length"
+    answer = """text => {
+      const request = window.__recordingRequests.filter(r => r.action === 'qaRequest').at(-1);
+      window.__recordingSockets.find(s => s.readyState === 1).emit({
+        type:'qa_stream', messageId:request.messageId, phase:'done', answer:text});
+    }"""
+
+    # 답변받기만: 번역 없이 메모로 저장하고 바로 묻는다.
+    await replies.click()
+    await textbox.fill("누가 담당이지?")
+    await textbox.press("Enter")
+    await expect(page.get_by_text("답변 작성 중…", exact=True)).to_be_visible()
+    assert await page.evaluate(count_of, "ttsRequest") == 0
+    assert await page.evaluate(count_of, "qaRequest") == 1
+    assert posts[-1]["text"] == "누가 담당이지?"
+    await page.evaluate(answer, "번역 없는 답변입니다.")
+    await expect(page.get_by_text("번역 없는 답변입니다.", exact=True)).to_be_visible()
+    await expect(page.get_by_text("답변 작성 중…", exact=True)).to_have_count(0)
+
+    # 영어로 번역만: 답변을 요청하지 않는다.
+    await replies.click()
+    await translate.click()
+    await textbox.fill("다음 주에 다시 이야기하죠")
+    await textbox.press("Enter")
+    await page.wait_for_function("window.__recordingRequests.some(r => r.action === 'ttsRequest')")
+    await page.evaluate("""() => {
+      const request = window.__recordingRequests.find(r => r.action === 'ttsRequest');
+      window.__recordingSockets.find(s => s.readyState === 1).emit({type:'tts_stream',
+        messageId:request.messageId, phase:'done', translatedText:"Let's talk again next week.",
+        timestamp:new Date().toISOString()});
+    }""")
+    await expect(page.locator(".note-message").get_by_text("Let's talk again next week.", exact=True)).to_be_visible()
+    await expect(textbox).to_be_enabled()
+    assert await page.evaluate(count_of, "qaRequest") == 1
+    await page.screenshot(path=f"/tmp/notes-toggles-{width}.png")
+
+    # 둘 다: 번역이 끝난 뒤 묻는다.
     await replies.click()
     await textbox.fill("이 메모에는 답변해 줘")
     await textbox.press("Enter")
-    await page.wait_for_function("window.__recordingRequests.some(r => r.action === 'ttsRequest')")
+    await page.wait_for_function("window.__recordingRequests.filter(r => r.action === 'ttsRequest').length === 2")
     # Changing the switch while the response is in flight must not change that request.
     await replies.click()
     await page.evaluate("""() => {
-      const request = window.__recordingRequests.find(r => r.action === 'ttsRequest');
+      const request = window.__recordingRequests.filter(r => r.action === 'ttsRequest').at(-1);
       const socket = window.__recordingSockets.find(s => s.readyState === 1);
       socket.emit({type:'tts_stream', messageId:request.messageId, phase:'done',
         translatedText:'Please answer this note.', timestamp:new Date().toISOString()});
     }""")
-    await page.wait_for_function("window.__recordingRequests.some(r => r.action === 'qaRequest')")
-    await page.evaluate("""() => {
-      const request = window.__recordingRequests.find(r => r.action === 'qaRequest');
-      window.__recordingSockets.find(s => s.readyState === 1).emit({
-        type:'qa_stream', messageId:request.messageId, phase:'done', answer:'요청한 답변입니다.'
-      });
-    }""")
+    await page.wait_for_function("window.__recordingRequests.filter(r => r.action === 'qaRequest').length === 2")
+    await page.evaluate(answer, "요청한 답변입니다.")
+    await translate.click()
     await expect(page.get_by_text("요청한 답변입니다.", exact=True)).to_be_visible()
 
     await page.get_by_role("button", name="녹음 시작", exact=True).click()
@@ -218,7 +253,7 @@ async def scenario(browser, width):
     await replies.click()
     await textbox.fill("답변 서버가 연결될 때까지 유지할 입력")
     await textbox.press("Enter")
-    await expect(page.get_by_role("form", name="내 메모 작성").get_by_role("alert")).to_contain_text("답변 서버에 연결 중")
+    await expect(page.get_by_role("form", name="내 메모 작성").get_by_role("alert")).to_contain_text("서버에 연결 중")
     await expect(textbox).to_have_value("답변 서버가 연결될 때까지 유지할 입력")
     await replies.click()
     await page.goto(BASE + "/?meeting=m1")
