@@ -50,6 +50,7 @@ import logging
 import re
 import struct
 import wave
+import weakref
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -342,7 +343,9 @@ def _start_flush(state: "ConnectionState", conn_id: str) -> None:
     _start_upload(meeting_id, conn_id, pcm, started_at)
 
 
-def _start_upload(meeting_id: str, conn_id: str, pcm: bytes, started_at: Optional[datetime]) -> None:
+def _start_upload(
+    meeting_id: str, conn_id: str, pcm: bytes, started_at: Optional[datetime],
+) -> asyncio.Task:
     async def _upload() -> None:
         try:
             await audio_store.upload_part(meeting_id, conn_id, pcm, started_at)
@@ -360,6 +363,7 @@ def _start_upload(meeting_id: str, conn_id: str, pcm: bytes, started_at: Optiona
             _pending_uploads.pop(meeting_id, None)
 
     task.add_done_callback(_done)
+    return task
 
 
 def _buffer_audio(state: "ConnectionState", conn_id: str, pcm: bytes) -> None:
@@ -2263,8 +2267,10 @@ def _track_import(meeting_id: str, coroutine) -> None:
 _received_audio = recovery.ReceivedAudio()
 # (user_id, meeting_id, 녹음 ID) → 모으는 중인 조각. 연결이 다시 끊겨도 이어지도록 프로세스에 둔다.
 _recoveries: Dict[tuple, recovery.Recovery] = {}
-# 동시에 돌리는 끊긴 구간 받아쓰기 수
+_recovery_bytes = recovery.HeldBytes()
+# 동시에 돌리는 끊긴 구간 받아쓰기 수. 한 사용자는 한 자리만 써서 다른 사용자를 막지 않는다.
 _recovery_slots = asyncio.Semaphore(4)
+_recovery_user_locks: "weakref.WeakValueDictionary[str, asyncio.Lock]" = weakref.WeakValueDictionary()
 
 
 async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dict) -> None:
@@ -2290,23 +2296,31 @@ async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dic
             raise ValueError("녹음을 저장할 회의를 확인할 수 없습니다.")
         captured, sent = recovery.capture_times(data)
         pcm = _streaming_pcm(data.get("audioData") or "")
+        if not pcm:
+            raise ValueError("빈 오디오입니다.")
         source_lang, target = parse_language_settings("transcribe", data)
     except ValueError as exc:
         logger.warning("[recover] rejected chunk seq=%s: %s", seq, exc)
         await ack(error=str(exc))
         return
-    if recovery.over_user_limit(_recoveries.values(), state.user_id, len(pcm)):
+    if _recovery_bytes.user_full(state.user_id, recovery.charge(pcm)):
         await ack(error="보관한 녹음이 너무 길어 일부를 저장하지 못했습니다.")
         return
-    if recovery.over_total_limit(_recoveries.values(), len(pcm)):
+    if _recovery_bytes.server_full(recovery.charge(pcm)):
         await ack(retry=True)  # 다른 사용자의 복구가 끝나면 받을 수 있다
         return
     key = (state.user_id, meeting_id, stream)
+    clock = asyncio.get_running_loop().time()
     current = _recoveries.get(key)
+    if current is not None and clock - current.created > recovery.MAX_LIFETIME_SECS:
+        _finish_recovery(key)
+        current = None
     if current is None:
         current = _recoveries[key] = recovery.Recovery(
             state.user_id, meeting_id, source_lang, target, data.get("modelId") or config.TRANSLATION_MODEL_ID,
+            created=clock,
         )
+    _recovery_bytes.add(state.user_id, recovery.charge(pcm))
     current.add(seq, captured, sent, pcm, datetime.now(timezone.utc))
     _received_audio.add(state.user_id, stream, seq)
     if current.idle_task is not None:
@@ -2329,43 +2343,48 @@ def _finish_recovery(key: tuple, *, transcribe: bool = True) -> None:
     if current.idle_task is not None:
         current.idle_task.cancel()
     runs = recovery.split_runs(current.chunks)
+    current.chunks.clear()
     if len(runs) > recovery.MAX_RUNS:
         logger.warning("[recover] too many runs meeting_id=%s runs=%d", current.meeting_id, len(runs))
-    for index, (started_at, pcm) in enumerate(runs):
-        _start_upload(current.meeting_id, uuid4().hex, pcm, started_at)
-        if not transcribe or index >= recovery.MAX_RUNS or len(pcm) < recovery.BYTES_PER_SEC:
-            continue  # 1초 미만은 받아쓸 말이 없다
-        _track_import(current.meeting_id, _transcribe_recovered(current, started_at, pcm))
+    uploads = [_start_upload(current.meeting_id, uuid4().hex, pcm, started_at) for started_at, pcm in runs]
+    wanted = [run for run in runs[:recovery.MAX_RUNS] if len(run[1]) >= recovery.BYTES_PER_SEC] if transcribe else []
+    _track_import(current.meeting_id, _process_recovery(current, wanted, uploads))
 
 
-async def _transcribe_recovered(item: recovery.Recovery, started_at: datetime, pcm: bytes) -> None:
-    import_id = uuid4().hex
-    seconds = round(len(pcm) / recovery.BYTES_PER_SEC)
-    length = f"{seconds // 60}분 {seconds % 60}초" if seconds >= 60 else f"{seconds}초"
-    job = importer.ImportJob(
-        meeting_id=item.meeting_id, import_id=import_id, file_name=f"연결이 끊긴 동안의 녹음 ({length})",
-        kind="audio", ext="wav", key=importer.upload_key(item.meeting_id, import_id, "wav"),
-        source_lang=item.source_lang, translation_target=item.translation_target,
-        model_id=item.model_id, started_at=started_at,
-    )
-
+async def _process_recovery(item: recovery.Recovery, runs: List[tuple], uploads: List[asyncio.Task]) -> None:
+    """오디오를 모두 S3 로 옮겨 메모리를 비운 뒤, 구간을 하나씩 받아쓴다."""
     async def send(payload: dict) -> None:
         await _send_to_user(item.user_id, payload)
 
-    async with _recovery_slots:
-        await _run_recovered_job(job, pcm, send)
-
-
-async def _run_recovered_job(job: importer.ImportJob, pcm: bytes, send) -> None:
+    jobs = []
     try:
-        await audio_store.put_wav(job.key, _pcm_wav(pcm))
-    except Exception:
-        logger.exception("[recover] upload failed meeting_id=%s bytes=%d", job.meeting_id, len(pcm))
-        await send({"type": "import_status", "meetingId": job.meeting_id, "importId": job.import_id,
-                    "fileName": job.file_name, "kind": "audio", "phase": "error",
-                    "message": "끊긴 동안의 녹음을 받아 적지 못했습니다. 녹음 파일에는 남아 있습니다."})
-        return
-    await importer.run_import(job, send=send, translate=_translate_text, persist=_persist_import_message)
+        while runs:
+            started_at, pcm = runs.pop(0)
+            import_id = uuid4().hex
+            seconds = round(len(pcm) / recovery.BYTES_PER_SEC)
+            length = f"{seconds // 60}분 {seconds % 60}초" if seconds >= 60 else f"{seconds}초"
+            job = importer.ImportJob(
+                meeting_id=item.meeting_id, import_id=import_id, file_name=f"연결이 끊긴 동안의 녹음 ({length})",
+                kind="audio", ext="wav", key=importer.upload_key(item.meeting_id, import_id, "wav"),
+                source_lang=item.source_lang, translation_target=item.translation_target,
+                model_id=item.model_id, started_at=started_at,
+            )
+            try:
+                await audio_store.put_wav(job.key, _pcm_wav(pcm))
+                jobs.append(job)
+            except Exception:
+                logger.exception("[recover] upload failed meeting_id=%s bytes=%d", job.meeting_id, len(pcm))
+                await send({"type": "import_status", "meetingId": job.meeting_id, "importId": job.import_id,
+                            "fileName": job.file_name, "kind": "audio", "phase": "error",
+                            "message": "끊긴 동안의 녹음을 받아 적지 못했습니다. 녹음 파일에는 남아 있습니다."})
+            pcm = b""
+        await asyncio.gather(*uploads, return_exceptions=True)
+    finally:
+        _recovery_bytes.release(item.user_id, item.size)
+    lock = _recovery_user_locks.setdefault(item.user_id, asyncio.Lock())
+    for job in jobs:
+        async with lock, _recovery_slots:
+            await importer.run_import(job, send=send, translate=_translate_text, persist=_persist_import_message)
 
 
 async def _wait_recoveries(meeting_id: str) -> bool:

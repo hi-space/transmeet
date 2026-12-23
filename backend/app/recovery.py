@@ -9,7 +9,7 @@ import asyncio
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 BYTES_PER_SEC = 32_000  # 16 kHz mono s16le
 # 브라우저가 보관하는 상한(30분)과 같다. 넘치면 받지 않는다.
@@ -18,6 +18,9 @@ MAX_BYTES = 30 * 60 * BYTES_PER_SEC
 MAX_TOTAL_BYTES = 2 * MAX_BYTES
 # 한 번의 복구에서 받아쓸 구간 수. 실제 끊김은 몇 구간이고, 넘는 구간은 녹음 파일에만 남긴다.
 MAX_RUNS = 20
+MIN_CHUNK_BYTES = 3200  # 0.1초
+# 조각이 계속 와도 이 시간이 지나면 모은 만큼 처리한다
+MAX_LIFETIME_SECS = 3600.0
 # 마지막 조각 뒤 이만큼 소식이 없으면(탭을 닫음, 다시 끊김) 받은 만큼만 처리한다.
 IDLE_SECS = 60.0
 # 순번이 이어져도 이만큼 시간이 비면 다른 구간이다 (녹음을 멈췄다 다시 시작한 경우)
@@ -37,6 +40,7 @@ class Recovery:
     model_id: str = ""
     chunks: Dict[int, Tuple[datetime, bytes]] = field(default_factory=dict)
     size: int = 0
+    created: float = 0.0  # event-loop 시각
     # 브라우저 시계 → 서버 시계 보정. 첫 조각에서 정하고 끝까지 같은 값을 쓴다.
     clock_offset: Optional[timedelta] = None
     idle_task: Optional[asyncio.Task] = None
@@ -45,20 +49,39 @@ class Recovery:
         if self.clock_offset is None:
             self.clock_offset = now - _from_ms(sent_ms)
         self.chunks[seq] = (_from_ms(captured_ms) + self.clock_offset, pcm)
-        self.size += len(pcm)
+        self.size += charge(pcm)
 
 
 def _from_ms(value: float) -> datetime:
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
 
 
-def over_user_limit(active: Iterable[Recovery], user_id: str, extra: int) -> bool:
-    """이 사용자가 모으는 중인 녹음 전체가 상한을 넘는지. 녹음 ID 를 바꿔도 합쳐서 센다."""
-    return sum(item.size for item in active if item.user_id == user_id) + extra > MAX_BYTES
+class HeldBytes:
+    """메모리에 있는 복구 오디오의 양. 모으는 중뿐 아니라 S3 에 올릴 때까지 센다."""
+
+    def __init__(self) -> None:
+        self._by_user: Dict[str, int] = {}
+
+    def add(self, user_id: str, size: int) -> None:
+        self._by_user[user_id] = self._by_user.get(user_id, 0) + size
+
+    def release(self, user_id: str, size: int) -> None:
+        left = self._by_user.get(user_id, 0) - size
+        if left > 0:
+            self._by_user[user_id] = left
+        else:
+            self._by_user.pop(user_id, None)
+
+    def user_full(self, user_id: str, extra: int) -> bool:
+        return self._by_user.get(user_id, 0) + extra > MAX_BYTES
+
+    def server_full(self, extra: int) -> bool:
+        return sum(self._by_user.values()) + extra > MAX_TOTAL_BYTES
 
 
-def over_total_limit(active: Iterable[Recovery], extra: int) -> bool:
-    return sum(item.size for item in active) + extra > MAX_TOTAL_BYTES
+def charge(pcm: bytes) -> int:
+    """상한에 셈하는 크기. 아주 짧은 조각을 많이 보내 개수를 늘리지 못하게 최소값을 둔다."""
+    return max(len(pcm), MIN_CHUNK_BYTES)
 
 
 def audio_ref(data: dict) -> Optional[Tuple[str, int]]:

@@ -57,6 +57,7 @@ def saved(monkeypatch):
                      ws_handler.active_connections):
         registry.clear()
     monkeypatch.setattr(ws_handler, "_received_audio", recovery.ReceivedAudio())
+    monkeypatch.setattr(ws_handler, "_recovery_bytes", recovery.HeldBytes())
     return messages
 
 
@@ -245,8 +246,12 @@ def recovered(monkeypatch):
 
     monkeypatch.setattr(importer, "run_import", run_import)
     monkeypatch.setattr(ws_handler.audio_store, "put_wav", AsyncMock())
-    monkeypatch.setattr(ws_handler, "_start_upload",
-                        lambda meeting, conn, pcm, started: parts.append((meeting, len(pcm), started)))
+
+    def start_upload(meeting, conn, pcm, started):
+        parts.append((meeting, len(pcm), started))
+        return asyncio.create_task(asyncio.sleep(0))
+
+    monkeypatch.setattr(ws_handler, "_start_upload", start_upload)
     return SimpleNamespace(jobs=jobs, parts=parts)
 
 
@@ -336,6 +341,42 @@ async def test_limits_count_every_stream_of_the_user(monkeypatch, saved, signed_
     first, second = [m for m in ws.sent if m["type"] == "recover_ack"]
     assert "error" not in first and second["error"]
     assert len(ws_handler._recoveries) == 1
+
+
+async def test_memory_is_counted_until_uploaded_and_one_user_uses_one_slot(monkeypatch, saved, recovered):
+    uploaded, finish, running = asyncio.Event(), asyncio.Event(), []
+
+    async def put_wav(key, wav):
+        await uploaded.wait()
+
+    async def run_import(job, **kwargs):
+        running.append(job)
+        await finish.wait()
+
+    monkeypatch.setattr(ws_handler.audio_store, "put_wav", put_wav)
+    monkeypatch.setattr(importer, "run_import", run_import)
+    monkeypatch.setattr(recovery, "MAX_BYTES", 2 * len(SECOND))
+    now = datetime.now(timezone.utc)
+    for name in ("a", "b"):
+        item = ws_handler._recoveries[("u1", "m1", name)] = recovery.Recovery("u1", "m1")
+        item.add(0, 1000, 1000, SECOND, now)
+        ws_handler._recovery_bytes.add("u1", item.size)
+        ws_handler._finish_recovery(("u1", "m1", name))
+    await asyncio.sleep(0.01)
+    assert ws_handler._recovery_bytes.user_full("u1", 1)  # 더 모으지 않아도 아직 메모리에 있다
+    uploaded.set()
+    await asyncio.sleep(0.01)
+    assert not ws_handler._recovery_bytes.user_full("u1", 2 * len(SECOND))
+    assert len(running) == 1
+    finish.set()
+    await ws_handler._wait_recoveries("m1")
+    assert len(running) == 2
+
+
+async def test_empty_audio_is_rejected(saved, signed_in, recovered):
+    ws = Socket(chunk(0, 1_700_000_000_000, pcm=b""))
+    await ws_handler.ws_endpoint(ws, "m1")
+    assert [bool(m.get("error")) for m in ws.sent if m["type"] == "recover_ack"] == [True]
 
 
 async def test_a_full_server_asks_the_browser_to_retry(monkeypatch, saved, signed_in, recovered):
