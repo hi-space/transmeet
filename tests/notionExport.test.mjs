@@ -273,7 +273,13 @@ function setup() {
       if (input.TableName === 'meetings')
         return { Item: input.Key.meetingId === 'm1' ? { userId: 'u1' } : undefined }
       if (name === 'Get') return { Item: structuredClone(store.get(key(input.Key))) }
-      if (name === 'Put') return void store.set(key(input.Item), structuredClone(input.Item))
+      if (name === 'Put') {
+        const token = store.get(key(input.Item))?.token
+        const expected = input.ExpressionAttributeValues?.[':token']
+        if (Buffer.compare(Buffer.from(token ?? ''), Buffer.from(expected ?? '')))
+          throw new ConditionalCheckFailedException()
+        return void store.set(key(input.Item), structuredClone(input.Item))
+      }
       if (name === 'Delete') return void store.delete(key(input.Key))
       const item = store.get(key(input.Key))
       const values = input.ExpressionAttributeValues
@@ -396,6 +402,14 @@ test('the token is checked, encrypted, and never returned', async () => {
   assert.ok(!JSON.stringify([...app.store.values()]).includes(TOKEN))
   assert.deepEqual((await app.call('GET', ME, undefined, 'u2')).body, { connected: false })
   await app.call('DELETE', ME)
+  assert.equal(app.store.size, 0)
+})
+
+test('disconnecting while a location is being checked does not bring the token back', async () => {
+  const app = setup()
+  await connect(app)
+  app.server.intercept = () => void app.store.delete('u1|connection')
+  assert.equal((await app.call('PUT', ME, { targetUrl: link(PAGE) })).status, 409)
   assert.equal(app.store.size, 0)
 })
 

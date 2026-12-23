@@ -197,7 +197,26 @@ async function saveConnection(userId: string, input: Record<string, unknown>) {
     const { title, place } = await resolveTarget(notion, targetId(url))
     next = { ...next!, target: { url, title, place } }
   }
-  await ddb.send(new PutCommand({ TableName: TABLE, Item: { userId, sk: CONNECTION, ...next } }))
+  try {
+    await ddb.send(
+      new PutCommand({
+        TableName: TABLE,
+        Item: { userId, sk: CONNECTION, ...next },
+        // Notion 에 확인하는 동안 다른 창에서 해제하거나 바꾼 연결을 되살리지 않는다
+        ...(current
+          ? {
+              ConditionExpression: '#token = :token',
+              ExpressionAttributeNames: { '#token': 'token' },
+              ExpressionAttributeValues: { ':token': current.token },
+            }
+          : { ConditionExpression: 'attribute_not_exists(sk)' }),
+      })
+    )
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException)
+      throw new UserError(409, '그사이 Notion 연결이 바뀌었습니다. 설정을 다시 열어 확인해 주세요.')
+    throw error
+  }
   return publicConnection(next)
 }
 
