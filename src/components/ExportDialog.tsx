@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import type { Meeting } from '@/types/meeting'
 import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
-import { buildMeetingMarkdown, exportFileName, saveMarkdown } from '@/lib/meetingExport'
+import {
+  buildMeetingMarkdown,
+  exportFileName,
+  meetingLabel,
+  saveMarkdown,
+  transcriptMarkdown,
+} from '@/lib/meetingExport'
+import NotionExport from '@/components/NotionExport'
 import Dialog from '@/components/ui/Dialog'
 import Icon from '@/components/ui/Icon'
 import Switch from '@/components/ui/Switch'
@@ -14,7 +21,7 @@ interface Props {
   onClose: () => void
 }
 
-/** 요약·회의 페이지·대화를 Markdown 파일 하나로 저장한다. */
+/** 요약·회의 페이지·대화를 Markdown 파일이나 Notion 에 저장한다. */
 export default function ExportDialog({ meeting, onClose }: Props) {
   const pageUrl = meeting.page?.url
   const [includeTranscript, setIncludeTranscript] = useState(false)
@@ -81,7 +88,7 @@ export default function ExportDialog({ meeting, onClose }: Props) {
           <Icon name="close" />
         </button>
       </div>
-      <div className="space-y-4 p-4">
+      <div className="scrollbar-thin min-h-0 space-y-4 overflow-y-auto p-4">
         <dl className="space-y-2 text-sm">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center justify-between gap-3">
@@ -118,6 +125,23 @@ export default function ExportDialog({ meeting, onClose }: Props) {
           <Icon name="download" className="h-4 w-4" />
           Markdown 파일로 저장
         </button>
+        {process.env.NEXT_PUBLIC_API_ENDPOINT && (
+          <NotionExport
+            key={meeting.id}
+            meetingId={meeting.id}
+            disabled={pageLoading || empty}
+            content={() => ({
+              label: meetingLabel(meeting),
+              markdown: buildMeetingMarkdown({
+                meeting,
+                pageMarkdown: page.text,
+                includeTranscript: false,
+                omitTitle: true,
+              }),
+              transcript: includeTranscript ? transcriptMarkdown(meeting.messages) : undefined,
+            })}
+          />
+        )}
       </div>
     </Dialog>
   )

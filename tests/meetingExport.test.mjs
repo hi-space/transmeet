@@ -2,9 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
-const { buildMeetingMarkdown, exportFileName, nestHeadings, saveMarkdown } = loadTypeScript(
-  'src/lib/meetingExport.ts'
-)
+const {
+  buildMeetingMarkdown,
+  exportFileName,
+  meetingLabel,
+  nestHeadings,
+  saveMarkdown,
+  transcriptMarkdown,
+} = loadTypeScript('src/lib/meetingExport.ts')
 const message = (over) => ({
   id: 'x',
   speaker: 'speaker1',
@@ -101,4 +106,14 @@ test('choosing a location writes there, and cancelling saves nothing', async () 
   }
   assert.equal(await saveMarkdown('a.md', '# a'), false)
   delete globalThis.window
+})
+
+test('Notion gets the body without the title, and the transcript separately', () => {
+  const body = buildMeetingMarkdown({ meeting, includeTranscript: false, omitTitle: true })
+  assert.ok(body.startsWith('- 일시: 2026-12-23 10:00'))
+  assert.equal(meetingLabel({ ...meeting, title: ' 주간\n회의 ' }), '2026-12-23 주간 회의')
+  assert.equal(
+    transcriptMarkdown(meeting.messages),
+    '- **10:05** We ship Friday.\n  금요일에 출시합니다.\n- **10:05 · 내 메모** 메모'
+  )
 })

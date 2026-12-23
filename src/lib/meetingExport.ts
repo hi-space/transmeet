@@ -5,6 +5,8 @@ export interface MeetingExportOptions {
   meeting: Pick<Meeting, 'title' | 'startedAt' | 'summary' | 'messages' | 'page'>
   pageMarkdown?: string
   includeTranscript: boolean
+  /** 제목을 따로 쓰는 곳(Notion 토글·페이지 제목)에 넣을 때 */
+  omitTitle?: boolean
 }
 
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -42,7 +44,7 @@ export function nestHeadings(markdown: string, minLevel = 3): string {
     .join('\n')
 }
 
-function transcriptLines(messages: Message[]): string {
+export function transcriptMarkdown(messages: Message[]): string {
   const speakers = new Set(messages.filter((m) => m.speaker !== 'me').map((m) => m.speaker))
   return messages
     .filter((message) => message.original.trim() || message.translation.trim())
@@ -68,6 +70,7 @@ export function buildMeetingMarkdown({
   meeting,
   pageMarkdown,
   includeTranscript,
+  omitTitle,
 }: MeetingExportOptions): string {
   const started = dateParts(meeting.startedAt)
   const title = meeting.title.trim() || '제목 없는 회의'
@@ -75,15 +78,21 @@ export function buildMeetingMarkdown({
     started && `- 일시: ${started.date} ${started.time}`,
     meeting.page && `- 회의 페이지: ${meeting.page.url}`,
   ].filter(Boolean)
-  const sections: string[] = [`# ${title}`]
+  const sections: string[] = omitTitle ? [] : [`# ${title}`]
   if (info.length) sections.push(info.join('\n'))
   if (meeting.summary?.trim()) sections.push(`## 요약\n\n${nestHeadings(meeting.summary)}`)
   if (pageMarkdown?.trim()) sections.push(`## 회의 페이지\n\n${nestHeadings(pageMarkdown)}`)
   if (includeTranscript) {
-    const transcript = transcriptLines(meeting.messages)
+    const transcript = transcriptMarkdown(meeting.messages)
     if (transcript) sections.push(`## 대화\n\n${transcript}`)
   }
   return `${sections.join('\n\n')}\n`
+}
+
+/** 저장한 곳에서 회의를 알아볼 이름: `2026-12-23 주간 회의` */
+export function meetingLabel(meeting: Pick<Meeting, 'title' | 'startedAt'>): string {
+  const title = meeting.title.replace(/\s+/g, ' ').trim().slice(0, 200)
+  return [dateParts(meeting.startedAt)?.date, title || '제목 없는 회의'].filter(Boolean).join(' ')
 }
 
 /** 운영체제가 받지 않는 글자를 뺀 파일 이름: `2026-12-23 주간 회의.md` */

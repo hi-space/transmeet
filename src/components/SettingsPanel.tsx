@@ -5,6 +5,7 @@ import type { Settings } from '@/hooks/useSettings'
 import { supportsSystemAudio } from '@/lib/platform'
 import ThemeSettings from '@/components/ThemeSettings'
 import EmailNotifySetting from '@/components/EmailNotifySetting'
+import NotionSetting from '@/components/NotionSetting'
 import SummaryTemplateSettings from '@/components/SummaryTemplateSettings'
 import AccountSettings from '@/components/AccountSettings'
 import type { SummaryTemplateInput } from '@/lib/api'
@@ -331,6 +332,11 @@ export default function SettingsPanel({
               <div className="mt-3">
                 <EmailNotifySetting settings={settings} onUpdate={handleUpdate} />
               </div>
+              {process.env.NEXT_PUBLIC_API_ENDPOINT && (
+                <div className="mt-5">
+                  <NotionSetting />
+                </div>
+              )}
             </div>
             <details className="group border-t border-subtle pt-1">
               <summary className="flex min-h-11 list-none items-center justify-between text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">

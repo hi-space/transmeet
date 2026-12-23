@@ -4,6 +4,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as kms from 'aws-cdk-lib/aws-kms';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ses from 'aws-cdk-lib/aws-ses';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
@@ -30,6 +31,9 @@ const SUMMARY_TEMPLATES_TABLE = 'transmeet-summary-templates';
 const SUMMARY_SNAPSHOTS_TABLE = 'transmeet-summary-snapshots';
 // 회의 대화(발언). 미팅 항목의 messages 리스트는 긴 미팅에서 400 KB 한도에 닿으므로 발언을 항목 단위로 별도 테이블에 둔다.
 const MESSAGES_TABLE = 'transmeet-messages';
+// Notion 연결(암호화한 토큰)과 회의별 저장 기록
+const NOTION_TABLE = 'transmeet-notion';
+const NOTION_FUNCTION = 'transmeet-notion';
 // 발행된 미팅 페이지 기록. 페이지 기록(수백 바이트)은 미팅 항목에 얹지 않고 별도 테이블에 둔다.
 const PAGES_TABLE = 'transmeet-pages';
 const ROOT_DOMAIN = 'hi-yoo.com';
@@ -125,6 +129,15 @@ export class TransmeetStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
+    // Notion 연결과 회의별 저장 기록. 연결을 해제하면 토큰이 백업에도 남지 않도록 시점 복구를 켜지 않는다.
+    const notionTable = new dynamodb.Table(this, 'NotionTable', {
+      tableName: NOTION_TABLE,
+      partitionKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
     // 회의가 고른 내 양식의 사본(meetingId 키). 회의 항목은 발언 전체를 담아 400 KB 한도에 가까우므로 따로 둔다.
     const summarySnapshotsTable = new dynamodb.Table(this, 'SummarySnapshotsTable', {
       tableName: SUMMARY_SNAPSHOTS_TABLE,
@@ -207,6 +220,8 @@ export class TransmeetStack extends cdk.Stack {
     summaryTemplatesTable.grantReadWriteData(lambdaRole);
     summarySnapshotsTable.grantReadWriteData(lambdaRole);
     messagesTable.grantReadWriteData(lambdaRole);
+    // 회의를 지울 때 Notion 저장 기록도 지운다. 읽기 권한은 주지 않는다.
+    notionTable.grant(lambdaRole, 'dynamodb:DeleteItem');
 
     // ─── Shared Lambda Config ───────────────────────────────────────────────────
 
@@ -216,6 +231,7 @@ export class TransmeetStack extends cdk.Stack {
       SUMMARY_TEMPLATES_TABLE: summaryTemplatesTable.tableName,
       SUMMARY_SNAPSHOTS_TABLE: summarySnapshotsTable.tableName,
       MESSAGES_TABLE: messagesTable.tableName,
+      NOTION_TABLE: notionTable.tableName,
       WHISPER_ENDPOINT,
       BEDROCK_MODEL_ID,
       REGION,
@@ -392,6 +408,55 @@ export class TransmeetStack extends cdk.Stack {
     const summaryTemplateResource = summaryTemplatesResource.addResource('{templateId}');
     summaryTemplateResource.addMethod('PUT', summaryTemplatesIntegration, authed);
     summaryTemplateResource.addMethod('DELETE', summaryTemplatesIntegration, authed);
+
+    // /me/notion · /meetings/{id}/notion — 회의록을 사용자의 Notion 에 저장
+    // 전용 역할: 토큰 복호화는 이 Lambda 만 할 수 있다.
+    const notionRole = new iam.Role(this, 'NotionLambdaRole', {
+      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
+      managedPolicies: [
+        iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
+      ],
+    });
+    const notionKey = new kms.Key(this, 'NotionTokenKey', {
+      description: 'TransMeet: Notion access tokens',
+      enableKeyRotation: true,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+    notionKey.grantEncryptDecrypt(notionRole);
+    notionTable.grantReadWriteData(notionRole);
+    // 회의 소유자 확인
+    meetingsTable.grant(notionRole, 'dynamodb:GetItem');
+    // 오래 걸리는 쓰기는 자기 자신을 비동기로 불러 처리한다 (함수 ARN 을 참조하면 순환이 생긴다)
+    notionRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['lambda:InvokeFunction'],
+        resources: [`arn:aws:lambda:${REGION}:${this.account}:function:${NOTION_FUNCTION}`],
+      })
+    );
+    const notionFn = new NodejsFunction(this, 'NotionFn', {
+      functionName: NOTION_FUNCTION,
+      entry: path.join(__dirname, '../lambda/notion/index.ts'),
+      timeout: cdk.Duration.minutes(10),
+      memorySize: 512,
+      // 다시 실행하면 같은 회의록이 두 번 들어간다
+      retryAttempts: 0,
+      ...commonNodejsFunctionProps,
+      role: notionRole,
+      environment: {
+        REGION,
+        MEETINGS_TABLE: meetingsTable.tableName,
+        NOTION_TABLE: notionTable.tableName,
+        NOTION_KEY_ID: notionKey.keyArn,
+      },
+    });
+    const notionIntegration = new apigateway.LambdaIntegration(notionFn);
+    const meNotionResource = meResource.addResource('notion');
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      meNotionResource.addMethod(method, notionIntegration, authed);
+    }
+    const meetingNotionResource = meetingResource.addResource('notion');
+    meetingNotionResource.addMethod('GET', notionIntegration, authed);
+    meetingNotionResource.addMethod('POST', notionIntegration, authed);
 
     // ─── S3 + CloudFront (Frontend Hosting) ────────────────────────────────────
 

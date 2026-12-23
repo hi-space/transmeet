@@ -1,0 +1,256 @@
+'use client'
+
+import { useCallback, useEffect, useId, useState } from 'react'
+import {
+  api,
+  apiErrorMessage,
+  type NotionConnection,
+  type NotionKind,
+  type NotionRecord,
+} from '@/lib/api'
+import NotionSetting, { describeTarget } from '@/components/NotionSetting'
+import Icon from '@/components/ui/Icon'
+
+const POLL_MS = 2_000
+
+interface Props {
+  meetingId: string
+  disabled: boolean
+  content: () => { label: string; markdown: string; transcript?: string }
+}
+
+function Option({
+  name,
+  checked,
+  onSelect,
+  children,
+}: {
+  name: string
+  checked: boolean
+  onSelect: () => void
+  children: string
+}) {
+  return (
+    <label className="flex min-h-9 items-center gap-2 text-xs text-ink">
+      <input type="radio" name={name} checked={checked} onChange={onSelect} />
+      {children}
+    </label>
+  )
+}
+
+/** 내보내기 창의 Notion 저장. 쓰기는 서버가 이어서 하므로 창을 닫아도 계속된다. */
+export default function NotionExport({ meetingId, disabled, content }: Props) {
+  const [connection, setConnection] = useState<NotionConnection>()
+  const [record, setRecord] = useState<NotionRecord>()
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [setup, setSetup] = useState(false)
+  const [kind, setKind] = useState<NotionKind>('toggle')
+  const [replace, setReplace] = useState(false)
+  const [link, setLink] = useState('')
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // 이 창에서 시작했거나 지켜본 저장의 결과만 알린다. 지난번 실패를 열 때마다 보여 주지 않는다.
+  const [watching, setWatching] = useState(false)
+  const id = useId()
+
+  const load = useCallback(async () => {
+    setLoadFailed(false)
+    try {
+      const [nextConnection, nextRecord] = await Promise.all([
+        api.notion.status(),
+        api.notion.record(meetingId),
+      ])
+      setConnection(nextConnection)
+      setRecord(nextRecord)
+      if (nextRecord.job?.status === 'running') setWatching(true)
+    } catch {
+      setLoadFailed(true)
+    }
+  }, [meetingId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const job = record?.job
+  const running = job?.status === 'running'
+  useEffect(() => {
+    if (!running) return
+    let timer: ReturnType<typeof setTimeout>
+    let active = true
+    const poll = async () => {
+      try {
+        const next = await api.notion.record(meetingId)
+        if (!active) return
+        setRecord(next)
+        if (next.job?.status !== 'running') {
+          setReplace(false)
+          return
+        }
+      } catch {
+        // 잠깐 끊긴 것일 수 있다. 저장은 서버에서 계속되므로 다시 물어본다.
+      }
+      if (active) timer = setTimeout(poll, POLL_MS)
+    }
+    timer = setTimeout(poll, POLL_MS)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [running, meetingId])
+
+  const saved = record?.saved
+  const replacing = replace && !!saved
+  const save = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      const next = await api.notion.save(meetingId, {
+        ...content(),
+        kind,
+        ...(replacing ? { replace: true } : link.trim() ? { targetUrl: link.trim() } : {}),
+      })
+      setRecord(next)
+      setWatching(true)
+    } catch (cause) {
+      setError(apiErrorMessage(cause, 'Notion에 저장하지 못했습니다. 다시 시도해 주세요.'))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const needsSetup = connection && (!connection.connected || !connection.target)
+  if (!connection || !record) {
+    return loadFailed ? (
+      <button
+        type="button"
+        className="ui-button ui-button-secondary min-h-11 w-full"
+        onClick={() => void load()}
+      >
+        Notion 연결 다시 불러오기
+      </button>
+    ) : (
+      <p role="status" className="text-center text-xs text-muted">
+        Notion 연결을 확인하는 중…
+      </p>
+    )
+  }
+  if (needsSetup) {
+    return setup || connection.connected ? (
+      <NotionSetting initial={connection} onChange={setConnection} />
+    ) : (
+      <button
+        type="button"
+        className="ui-button ui-button-secondary min-h-11 w-full"
+        onClick={() => setSetup(true)}
+      >
+        Notion 연결하기
+      </button>
+    )
+  }
+
+  const progress = job?.total ? ` ${Math.min(99, Math.floor((job.done / job.total) * 100))}%` : ''
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-3 border-t border-subtle pt-4">
+      <h3 id={`${id}-title`} className="text-sm font-semibold text-ink">
+        Notion
+      </h3>
+      {saved && (
+        <p className="text-xs text-muted">
+          {new Date(saved.savedAt).toLocaleString('ko-KR', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })}
+          에 저장함 ·{' '}
+          <a className="text-primary underline" href={saved.url} target="_blank" rel="noreferrer">
+            Notion에서 열기
+          </a>
+        </p>
+      )}
+      <fieldset disabled={running || starting} className="space-y-2">
+        <legend className="sr-only">저장 방식</legend>
+        {saved && (
+          <div>
+            <Option name={`${id}-mode`} checked={!replacing} onSelect={() => setReplace(false)}>
+              새로 추가
+            </Option>
+            <Option name={`${id}-mode`} checked={replacing} onSelect={() => setReplace(true)}>
+              이전에 저장한 내용 교체
+            </Option>
+          </div>
+        )}
+        {replacing ? (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            이전 {saved?.kind === 'page' ? '페이지' : '토글'}를 휴지통으로 옮깁니다. 그 안에 직접
+            적은 메모도 함께 옮겨집니다.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-x-4">
+              <Option
+                name={`${id}-kind`}
+                checked={kind === 'toggle'}
+                onSelect={() => setKind('toggle')}
+              >
+                페이지에 토글로 추가
+              </Option>
+              <Option
+                name={`${id}-kind`}
+                checked={kind === 'page'}
+                onSelect={() => setKind('page')}
+              >
+                새 하위 페이지로 만들기
+              </Option>
+            </div>
+            {connection.target && (
+              <p className="break-words text-xs text-muted">
+                기본 위치:{' '}
+                {kind === 'toggle'
+                  ? describeTarget(connection.target)
+                  : `${connection.target.title ? `‘${connection.target.title}’` : '설정한 위치'}${
+                      connection.target.place === 'page' ? ' 페이지' : '이(가) 있는 페이지'
+                    }의 하위`}
+              </p>
+            )}
+            <label htmlFor={`${id}-link`} className="block text-xs text-ink">
+              다른 위치에 저장 (선택)
+            </label>
+            <input
+              id={`${id}-link`}
+              className="ui-input"
+              type="url"
+              maxLength={2000}
+              placeholder="페이지나 블록 링크"
+              value={link}
+              onChange={(event) => setLink(event.target.value)}
+            />
+          </>
+        )}
+      </fieldset>
+      <div role="status" aria-live="polite" className="text-xs">
+        {running && (
+          <p className="text-muted">Notion에 쓰는 중…{progress} 창을 닫아도 계속됩니다.</p>
+        )}
+        {watching && job?.status === 'done' && (
+          <p className="text-emerald-700 dark:text-emerald-400">
+            {job.message ?? 'Notion에 저장했습니다.'}
+          </p>
+        )}
+      </div>
+      {(error || (watching && job?.status === 'failed')) && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error ?? job?.message}
+        </p>
+      )}
+      <button
+        type="button"
+        className="ui-button ui-button-secondary min-h-11 w-full"
+        disabled={disabled || running || starting}
+        onClick={save}
+      >
+        <Icon name="upload" className="h-4 w-4" />
+        {running || starting ? '저장하는 중…' : 'Notion에 저장'}
+      </button>
+    </section>
+  )
+}

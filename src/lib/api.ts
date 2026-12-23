@@ -163,6 +163,38 @@ export function toMeeting(m: ApiMeeting): Meeting {
   }
 }
 
+// ─── Notion ─────────────────────────────────────────────────────────────────
+
+export type NotionKind = 'toggle' | 'page'
+
+export interface NotionConnection {
+  connected: boolean
+  last4?: string
+  workspace?: string
+  target?: { url: string; title: string; place: 'page' | 'inside' | 'after' }
+}
+
+export interface NotionRecord {
+  saved?: { id: string; url: string; kind: NotionKind; savedAt: string }
+  job?: {
+    id: string
+    status: 'running' | 'done' | 'failed'
+    startedAt: string
+    done: number
+    total: number
+    message?: string
+  }
+}
+
+export interface NotionSaveInput {
+  label: string
+  markdown: string
+  transcript?: string
+  kind: NotionKind
+  replace?: boolean
+  targetUrl?: string
+}
+
 // ─── Fetch helper ───────────────────────────────────────────────────────────
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -186,6 +218,19 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
+}
+
+/** 서버가 사용자에게 보여 주려고 적은 오류 문장. 없으면 fallback. */
+export function apiErrorMessage(cause: unknown, fallback: string): string {
+  const body = cause instanceof Error && /^API (?:4\d\d|503): ([\s\S]*)$/.exec(cause.message)?.[1]
+  if (!body) return fallback
+  try {
+    const { error } = JSON.parse(body) as { error?: unknown }
+    // 게이트웨이가 만든 영어 오류는 그대로 보여 주지 않는다
+    return typeof error === 'string' && /[가-힣]/.test(error) ? error : fallback
+  } catch {
+    return fallback
+  }
 }
 
 // ─── API client ─────────────────────────────────────────────────────────────
@@ -283,6 +328,24 @@ export const api = {
     status: () => apiFetch<EmailStatus>('/me/email'),
     // 인증 메일 (재)발송 — 받은 메일의 링크를 눌러야 verified 가 된다
     verify: () => apiFetch<EmailStatus>('/me/email/verify', { method: 'POST' }),
+  },
+  notion: {
+    status: () => apiFetch<NotionConnection>('/me/notion'),
+    // 토큰과 위치는 서버가 Notion 에 확인한 뒤 저장한다
+    update: (input: { token?: string; targetUrl?: string }) =>
+      apiFetch<NotionConnection>('/me/notion', {
+        method: 'PUT',
+        body: JSON.stringify(input),
+        signal: AbortSignal.timeout(30_000),
+      }),
+    disconnect: () => apiFetch<void>('/me/notion', { method: 'DELETE' }),
+    record: (meetingId: string) => apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`),
+    save: (meetingId: string, input: NotionSaveInput) =>
+      apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+        signal: AbortSignal.timeout(30_000),
+      }),
   },
   tts: {
     synthesize: (
