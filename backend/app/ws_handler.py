@@ -2253,13 +2253,14 @@ async def _handle_start_import(state: ConnectionState, ws: WebSocket, data: dict
     ))
 
 
-def _track_import(meeting_id: str, coroutine) -> None:
+def _track_import(meeting_id: str, coroutine) -> asyncio.Task:
     task = asyncio.create_task(coroutine)
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
     running = _running_imports.setdefault(meeting_id, set())
     running.add(task)
     task.add_done_callback(running.discard)
+    return task
 
 
 # ─── 끊긴 동안의 녹음 ─────────────────────────────────────────────────────────
@@ -2348,10 +2349,30 @@ def _finish_recovery(key: tuple, *, transcribe: bool = True) -> None:
         logger.warning("[recover] too many runs meeting_id=%s runs=%d", current.meeting_id, len(runs))
     uploads = [_start_upload(current.meeting_id, uuid4().hex, pcm, started_at) for started_at, pcm in runs]
     wanted = [run for run in runs[:recovery.MAX_RUNS] if len(run[1]) >= recovery.BYTES_PER_SEC] if transcribe else []
-    _track_import(current.meeting_id, _process_recovery(current, wanted, uploads))
+    # 받아쓰기는 '대화 비우기'로 취소될 수 있다. 녹음 보관과 메모리 집계는 그와 무관하게 끝낸다.
+    staged = asyncio.get_running_loop().create_future()
+
+    def mark_staged(*_) -> None:
+        if not staged.done():
+            staged.set_result(None)
+
+    if wanted:
+        _track_import(
+            current.meeting_id, _process_recovery(current, wanted, mark_staged),
+        ).add_done_callback(mark_staged)
+    else:
+        mark_staged()
+
+    async def release() -> None:
+        await asyncio.wait([*uploads, staged])
+        _recovery_bytes.release(current.user_id, current.size)
+
+    task = asyncio.create_task(release())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
-async def _process_recovery(item: recovery.Recovery, runs: List[tuple], uploads: List[asyncio.Task]) -> None:
+async def _process_recovery(item: recovery.Recovery, runs: List[tuple], mark_staged) -> None:
     """오디오를 모두 S3 로 옮겨 메모리를 비운 뒤, 구간을 하나씩 받아쓴다."""
     async def send(payload: dict) -> None:
         await _send_to_user(item.user_id, payload)
@@ -2378,13 +2399,16 @@ async def _process_recovery(item: recovery.Recovery, runs: List[tuple], uploads:
                             "fileName": job.file_name, "kind": "audio", "phase": "error",
                             "message": "끊긴 동안의 녹음을 받아 적지 못했습니다. 녹음 파일에는 남아 있습니다."})
             pcm = b""
-        await asyncio.gather(*uploads, return_exceptions=True)
+        mark_staged()
+        lock = _recovery_user_locks.setdefault(item.user_id, asyncio.Lock())
+        while jobs:
+            async with lock, _recovery_slots:
+                await importer.run_import(
+                    jobs.pop(0), send=send, translate=_translate_text, persist=_persist_import_message,
+                )
     finally:
-        _recovery_bytes.release(item.user_id, item.size)
-    lock = _recovery_user_locks.setdefault(item.user_id, asyncio.Lock())
-    for job in jobs:
-        async with lock, _recovery_slots:
-            await importer.run_import(job, send=send, translate=_translate_text, persist=_persist_import_message)
+        if jobs:  # 취소돼 받아쓰지 않은 임시 파일
+            await importer.delete_objects([job.key for job in jobs])
 
 
 async def _wait_recoveries(meeting_id: str) -> bool:

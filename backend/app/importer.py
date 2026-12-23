@@ -309,7 +309,7 @@ async def _read_object(key: str, limit: Optional[int] = None) -> bytes:
     return data
 
 
-async def _delete_objects(keys: List[str]) -> None:
+async def delete_objects(keys: List[str]) -> None:
     try:
         async with s3_client() as s3:
             for key in keys:
@@ -500,7 +500,7 @@ async def run_import(
         logger.exception("[import] failed meeting_id=%s import_id=%s", job.meeting_id, job.import_id)
         await status("error", message="파일을 가져오는 중 오류가 났습니다. 잠시 후 다시 시도해 주세요.", done=saved)
     finally:
-        await _delete_objects([
+        await delete_objects([
             job.key,
             transcript_key(job.meeting_id, job.import_id),
             # Transcribe 가 출력 위치에 쓰기 권한 확인용으로 남기는 파일

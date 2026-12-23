@@ -123,7 +123,7 @@ def fake_s3(monkeypatch):
 
     monkeypatch.setattr(importer, "_object_size", size)
     monkeypatch.setattr(importer, "_read_object", read)
-    monkeypatch.setattr(importer, "_delete_objects", delete)
+    monkeypatch.setattr(importer, "delete_objects", delete)
     return store, deleted
 
 

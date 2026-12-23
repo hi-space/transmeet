@@ -373,6 +373,57 @@ async def test_memory_is_counted_until_uploaded_and_one_user_uses_one_slot(monke
     assert len(running) == 2
 
 
+@pytest.mark.parametrize("started", [False, True])
+async def test_clearing_messages_keeps_the_recording_and_frees_memory(
+    monkeypatch, saved, signed_in, recovered, started,
+):
+    archived, deleted, gate = [], [], asyncio.Event()
+
+    async def archive(size):
+        await gate.wait()
+        archived.append(size)
+
+    monkeypatch.setattr(ws_handler, "_start_upload",
+                        lambda meeting, conn, pcm, at: asyncio.create_task(archive(len(pcm))))
+    monkeypatch.setattr(importer, "delete_objects", AsyncMock(side_effect=deleted.extend))
+    monkeypatch.setattr(importer, "run_import", AsyncMock(side_effect=asyncio.Event().wait))
+    monkeypatch.setattr(ws_handler.message_store, "clear_messages", AsyncMock(return_value=0))
+
+    class Ddb:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *exc):
+            pass
+
+    monkeypatch.setattr(ws_handler, "dynamodb_client", Ddb)
+    state = make_state()
+    base = 1_700_000_000_000
+    for seq in (0, 5):  # 두 구간 — 하나는 받아쓰는 중, 하나는 대기
+        await ws_handler._handle_recover_audio(state, state.ws, chunk(seq, base + seq * 1000))
+    if started:
+        ws_handler._finish_recovery(("u1", "m1", STREAM))
+        await asyncio.sleep(0.01)
+    await ws_handler._handle_clear_messages(state, state.ws, {"meetingId": "m1"})
+    assert ws_handler._recovery_bytes._by_user  # 아직 올리는 중
+    gate.set()
+    await asyncio.sleep(0.01)
+    assert archived == [len(SECOND)] * 2
+    assert not ws_handler._recovery_bytes._by_user
+    assert len(deleted) == (1 if started else 0)
+
+
+async def test_cancelling_before_the_task_runs_still_frees_memory(monkeypatch, saved, recovered):
+    item = ws_handler._recoveries[("u1", "m1", "a")] = recovery.Recovery("u1", "m1")
+    item.add(0, 1000, 1000, SECOND, datetime.now(timezone.utc))
+    ws_handler._recovery_bytes.add("u1", item.size)
+    ws_handler._finish_recovery(("u1", "m1", "a"))
+    for task in list(ws_handler._running_imports["m1"]):
+        task.cancel()
+    await asyncio.sleep(0.01)
+    assert not ws_handler._recovery_bytes._by_user
+
+
 async def test_empty_audio_is_rejected(saved, signed_in, recovered):
     ws = Socket(chunk(0, 1_700_000_000_000, pcm=b""))
     await ws_handler.ws_endpoint(ws, "m1")
@@ -393,7 +444,7 @@ async def test_a_full_server_asks_the_browser_to_retry(monkeypatch, saved, signe
 ])
 async def test_import_places_recovered_speech_at_capture_time(monkeypatch, segments, expected):
     monkeypatch.setattr(importer, "_object_size", AsyncMock(return_value=10))
-    monkeypatch.setattr(importer, "_delete_objects", AsyncMock())
+    monkeypatch.setattr(importer, "delete_objects", AsyncMock())
     monkeypatch.setattr(importer, "transcribe_file", AsyncMock(return_value=segments))
     stored, events = [], []
 

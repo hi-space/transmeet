@@ -122,7 +122,7 @@ def test_cancelled_import_reports_and_cleans_up(monkeypatch):
 
     monkeypatch.setattr(importer, "_object_size", size)
     monkeypatch.setattr(importer, "_read_object", read)
-    monkeypatch.setattr(importer, "_delete_objects", delete)
+    monkeypatch.setattr(importer, "delete_objects", delete)
 
     async def slow_translate(*a):
         await asyncio.sleep(60)
