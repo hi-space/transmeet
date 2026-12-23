@@ -24,6 +24,7 @@ export type Position = { type: 'end' } | { type: 'after_block'; after_block: { i
 
 export interface NotionPage {
   id: string
+  last_edited_time?: string
   icon?: { type: string; emoji?: string } | null
   properties: Record<string, { type: string; title?: { plain_text?: string }[] }>
 }
@@ -198,12 +199,11 @@ export function createNotion(initialToken: string, options: Options = {}) {
     me: () =>
       request<{ name?: string | null; bot?: { workspace_name?: string | null } }>('GET', '/users/me'),
     block: (id: string) => request<NotionBlock>('GET', `/blocks/${id}`),
-    /** 연결이 볼 수 있는 페이지. 검색어가 없으면 최근에 고친 순서로. */
+    /** 연결이 볼 수 있는 페이지. 검색해도 관련도가 아니라 최근에 고친 순서로. */
     search: (query: string) =>
       request<{ results: NotionPage[] }>('POST', '/search', {
-        ...(query
-          ? { query, sort: { property: 'relevance' } }
-          : { sort: { timestamp: 'last_edited_time', direction: 'descending' } }),
+        ...(query ? { query } : {}),
+        sort: { timestamp: 'last_edited_time', direction: 'descending' },
         filter: { property: 'object', value: 'page' },
         page_size: 30,
       }),

@@ -408,6 +408,7 @@ async function listPlaces(userId: string, query: Record<string, string | undefin
       items: results.map((page) => ({
         id: page.id,
         url: blockUrl(page.id),
+        editedAt: page.last_edited_time,
         icon: page.icon?.type === 'emoji' ? page.icon.emoji : undefined,
         title: (Object.values(page.properties).find((value) => value.type === 'title')?.title ?? [])
           .map((part) => part.plain_text ?? '')

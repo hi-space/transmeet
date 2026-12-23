@@ -7,6 +7,19 @@ import Icon from '@/components/ui/Icon'
 
 const SEARCH_DELAY_MS = 300
 
+/** 오늘 고쳤으면 시각, 아니면 날짜. */
+function editedLabel(iso: string): string {
+  const date = new Date(iso)
+  const now = new Date()
+  if (date.toDateString() === now.toDateString())
+    return `오늘 ${date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+  return date.toLocaleDateString('ko-KR', {
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    month: 'long',
+    day: 'numeric',
+  })
+}
+
 interface Props {
   /** 팝업으로 연결했으면 여기서 페이지를 더 허용할 수 있다 */
   oauth: boolean
@@ -151,7 +164,12 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
                   onClick={() => pick(item.url)}
                 >
                   <span aria-hidden="true">{page ? '▸' : (item.icon ?? '📄')}</span>
-                  <span className="truncate">{item.title || '제목 없음'}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.title || '제목 없음'}</span>
+                  {item.editedAt && (
+                    <span className="shrink-0 text-xs font-normal text-muted">
+                      {editedLabel(item.editedAt)}
+                    </span>
+                  )}
                 </button>
                 {!page && (
                   <button

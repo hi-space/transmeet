@@ -6,6 +6,7 @@ TRANSMEET_TEST_URL=http://127.0.0.1:3197 python tests/notion_export_browser.py
 import asyncio
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -66,7 +67,8 @@ async def check(browser, width):
                 result = {"items": [{"id": "t", "url": PAGE_URL + "#t", "title": "2026년"}]}
             else:
                 names = ["팀 회의록", "개인 메모"] + [f"문서 {i}" for i in range(12)]
-                result = {"items": [{"id": PAGE_ID, "url": PAGE_URL, "title": name, "icon": "📒"}
+                result = {"items": [{"id": PAGE_ID, "url": PAGE_URL, "title": name, "icon": "📒",
+                                     "editedAt": datetime.now(timezone.utc).isoformat() if name == "팀 회의록" else "2025-12-01T03:00:00Z"}
                                     for name in names if query.get("q", [""])[0] in name]}
         elif path == "/meetings/m1/notion":
             if method == "POST":
@@ -128,6 +130,8 @@ async def check(browser, width):
     pages = dialog.get_by_role("list", name="Notion 페이지")
     await expect(pages.get_by_role("listitem")).to_have_count(14)
     assert await page.evaluate("localStorage.getItem('transmeet-notion-oauth')") is None
+    await expect(pages.get_by_role("listitem").first).to_contain_text("오늘")
+    await expect(pages.get_by_role("listitem").nth(1)).to_contain_text("2025년 12월 1일")
     await shot("picker")
     await dialog.get_by_label("Notion 페이지 검색").fill("회의록")
     await expect(pages.get_by_role("listitem")).to_have_count(1)
@@ -136,7 +140,7 @@ async def check(browser, width):
     await dialog.get_by_role("list", name="토글").get_by_role("button", name="2026년").click()
     await expect(dialog.get_by_text("‘2026년’ 안")).to_be_visible()
     await dialog.get_by_role("button", name="바꾸기").click()
-    await pages.get_by_role("button", name="팀 회의록", exact=True).click()
+    await pages.get_by_role("button", name="팀 회의록 오늘").click()
     await expect(dialog.get_by_text("‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
 
     await dialog.get_by_role("switch", name="대화 전체 포함").click()

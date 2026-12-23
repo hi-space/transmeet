@@ -182,6 +182,7 @@ export interface NotionPlace {
   url: string
   title: string
   icon?: string
+  editedAt?: string
 }
 
 export interface NotionRecord {

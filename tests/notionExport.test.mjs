@@ -94,6 +94,7 @@ function fakeNotion() {
         return reply(401, { code: 'unauthorized' })
       if (body && Buffer.byteLength(body) > 500_000) return reply(400, { code: 'validation_error' })
       if (path === '/search') {
+        assert.deepEqual(input.sort, { timestamp: 'last_edited_time', direction: 'descending' })
         const pages = [...blocks.values()].filter(
           (block) =>
             block.type === 'child_page' && block.child_page.title.includes(input.query ?? '')
