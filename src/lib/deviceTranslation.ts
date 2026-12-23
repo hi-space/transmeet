@@ -45,15 +45,18 @@ const packKeys = Object.values(models).flatMap(({ files }) =>
   Object.values(files).map((file) => file.integrity)
 )
 
+// 답변란은 한→영만 쓴다. 예전에 받은 영→한은 삭제할 때 함께 지운다
+const replyPackKeys = Object.values(models['ko-en'].files).map((file) => file.integrity)
+
 async function isPackStored() {
   const db = await openModelDatabase()
   if (!db) return false
   const count = await new Promise<number>((resolve, reject) => {
     const read = db.transaction('files').objectStore('files').getAllKeys()
-    read.onsuccess = () => resolve(packKeys.filter((key) => read.result.includes(key)).length)
+    read.onsuccess = () => resolve(replyPackKeys.filter((key) => read.result.includes(key)).length)
     read.onerror = () => reject(read.error)
   })
-  return count === packKeys.length
+  return count === replyPackKeys.length
 }
 
 async function removePack() {
@@ -225,29 +228,11 @@ export async function translateOnDevice(
   return engine.translate(text, from, to)
 }
 
-/**
- * 입력하는 동안 바로 보여 줄 번역. 생성형 모델은 문장마다 몇 초가 걸리므로(2026-12-23 측정: Kanana 3~6초,
- * 언어팩 0.01~0.04초) 작은 언어팩을 쓴다. 언어팩을 못 받으면 fallback 모델로 번역한다.
- */
-export async function translateWhileTyping(
-  text: string,
-  fallback?: DeviceModel,
-  signal?: AbortSignal
-) {
-  try {
-    return await translateOnDevice(text, 'ko', 'en', 'bergamot')
-  } catch (error) {
-    if (!fallback || fallback === 'bergamot' || signal?.aborted) throw error
-    return translateOnDevice(text, 'ko', 'en', fallback, signal)
-  }
-}
-
 export async function prepareDeviceTranslation(
   id: DeviceModel,
   options?: { download?: boolean; signal?: AbortSignal; onProgress?: (percent: number) => void }
 ) {
   if (id !== 'bergamot') return (await getGenerative()).prepare(id, options)
-  await translateOnDevice('Hello.', 'en', 'ko', id)
   await translateOnDevice('안녕하세요.', 'ko', 'en', id)
 }
 

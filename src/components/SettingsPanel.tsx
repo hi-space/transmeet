@@ -251,7 +251,6 @@ export default function SettingsPanel({
             />
             <div className="border-t border-subtle pt-5">
               <div className="mb-4 space-y-2">
-                <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
                 {settings.showConversation && (
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -267,6 +266,9 @@ export default function SettingsPanel({
                       onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
                     />
                   </div>
+                )}
+                {settings.showConversation && settings.showReplyComposer && (
+                  <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
                 )}
               </div>
               <Choices

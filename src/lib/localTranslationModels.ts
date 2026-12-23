@@ -1,6 +1,5 @@
-import { DEFAULT_DEVICE_MODEL, generativeModels } from '../../public/guide/local-translation/models'
+import { generativeModels } from '../../public/guide/local-translation/models'
 
-export { DEFAULT_DEVICE_MODEL, generativeModels }
 export type GenerativeModel = keyof typeof generativeModels
 export type DeviceModel = GenerativeModel | 'bergamot'
 
@@ -8,15 +7,17 @@ export type DeviceModel = GenerativeModel | 'bergamot'
 export const deviceModels: Record<DeviceModel, { name: string; size: string; terms: string }> = {
   bergamot: {
     name: 'Mozilla 언어팩 (가장 빠름)',
-    size: '75MB',
+    size: '37MB',
     terms: '/licenses/device-translation.txt',
   },
   ...generativeModels,
 }
 
-export function savedDeviceModel(value: unknown, enabled: boolean): DeviceModel {
-  if (value === 'bergamot') return value
-  if (typeof value === 'string' && Object.hasOwn(generativeModels, value))
-    return value as GenerativeModel
-  return value == null && enabled ? 'bergamot' : DEFAULT_DEVICE_MODEL
+/** 입력하는 대로 보여 주려면 문장마다 몇 초 걸리는 생성형 모델보다 언어팩이 낫다 */
+export const DEFAULT_REPLY_MODEL: DeviceModel = 'bergamot'
+
+export function savedReplyModel(value: unknown): DeviceModel {
+  return typeof value === 'string' && Object.hasOwn(deviceModels, value)
+    ? (value as DeviceModel)
+    : DEFAULT_REPLY_MODEL
 }

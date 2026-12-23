@@ -14,8 +14,8 @@ import {
   type TranslationModelId,
 } from '@/lib/translationModels'
 import {
-  DEFAULT_DEVICE_MODEL,
-  savedDeviceModel,
+  DEFAULT_REPLY_MODEL,
+  savedReplyModel,
   type DeviceModel,
 } from '@/lib/localTranslationModels'
 import { normalizeSpeechLanguages, type SpeechLanguages } from '@/lib/speechLanguages'
@@ -28,8 +28,9 @@ export interface Settings extends SpeechLanguages {
   pollyEngine: 'generative' | 'neural' | 'standard'
   pollyVoiceId: string
   translationModel: TranslationModelId
+  /** 답변란에 쓴 한국어를 이 기기에서 번역한다. 회의 자막은 항상 서버가 번역한다 */
   deviceTranslation: boolean
-  deviceModel: DeviceModel
+  replyModel: DeviceModel
   translationTiming: 'sentence' | 'realtime' | 'manual'
   partialTranslationMode: 'realtime' | 'sentence'
   partialThrottleMs: 500 | 1000 | 1500 | 2000 | 3000
@@ -71,7 +72,7 @@ const DEFAULT: Settings = {
   pollyVoiceId: 'Ruth',
   translationModel: DEFAULT_TRANSLATION_MODEL_ID,
   deviceTranslation: false,
-  deviceModel: DEFAULT_DEVICE_MODEL,
+  replyModel: DEFAULT_REPLY_MODEL,
   translationTiming: 'realtime',
   partialTranslationMode: 'sentence',
   partialThrottleMs: 1500,
@@ -97,7 +98,12 @@ export function useSettings() {
       if (raw) {
         const saved: unknown = JSON.parse(raw)
         if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return
-        const { targetLang: _legacyTarget, ...savedSettings } = saved as Record<string, unknown>
+        // deviceModel 은 자막까지 번역하던 때의 선택이라 이어받지 않는다
+        const {
+          targetLang: _legacyTarget,
+          deviceModel: _subtitleModel,
+          ...savedSettings
+        } = saved as Record<string, unknown>
         const loaded: Settings = {
           ...DEFAULT,
           ...(savedSettings as Partial<Settings>),
@@ -106,7 +112,7 @@ export function useSettings() {
         // 이전 모델 선택도 현재 제공하는 글로벌 추론 프로필로 정리한다.
         loaded.translationModel = normalizeTranslationModel(loaded.translationModel)
         loaded.deviceTranslation = loaded.deviceTranslation === true
-        loaded.deviceModel = savedDeviceModel(savedSettings.deviceModel, loaded.deviceTranslation)
+        loaded.replyModel = savedReplyModel(savedSettings.replyModel)
         loaded.sttProvider = normalizeSttProvider(loaded.sttProvider)
         loaded.sttChunkSeconds = normalizeSttChunkSeconds(loaded.sttChunkSeconds)
         loaded.receiveReplies =

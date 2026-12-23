@@ -10,7 +10,6 @@ export interface Message {
   detectedLanguage?: 'ko' | 'en'
   targetLanguage?: 'ko' | 'en'
   translationEngine?: 'device'
-  deviceTranslationFailed?: boolean
   streamPhase?: 'stt' | 'translating' | 'done'
   /** Client-only completion ID; undefined means this bubble has no pending STT translation. */
   pendingSttMessageId?: string

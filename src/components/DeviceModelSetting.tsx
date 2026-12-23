@@ -10,7 +10,7 @@ import {
   removeDeviceModel,
   supportsDeviceTranslation,
 } from '@/lib/deviceTranslation'
-import { DEFAULT_DEVICE_MODEL, deviceModels, type DeviceModel } from '@/lib/localTranslationModels'
+import { deviceModels, type DeviceModel } from '@/lib/localTranslationModels'
 
 export default function DeviceModelSetting({
   settings,
@@ -20,10 +20,7 @@ export default function DeviceModelSetting({
   onUpdate: (patch: Partial<Settings>) => void
 }) {
   const [selection, setChoice] = useState<DeviceModel>()
-  // Older versions also saved LFM2 for people who never installed a model.
-  const oldDefault = settings.deviceModel === 'lfm2' && !settings.deviceTranslation
-  const [hasLfm2, setHasLfm2] = useState(false)
-  const choice = selection ?? (oldDefault && !hasLfm2 ? DEFAULT_DEVICE_MODEL : settings.deviceModel)
+  const choice = selection ?? settings.replyModel
   const [supported, setSupported] = useState(false)
   const [stored, setStored] = useState(false)
   const [actionInProgress, setActionInProgress] = useState<'use' | 'remove' | null>(null)
@@ -36,26 +33,13 @@ export default function DeviceModelSetting({
   const operation = useRef<AbortController | null>(null)
   const model = deviceModels[choice]
   const googleOnIOS = choice === 'translategemma' && isIOS()
-  const current = settings.deviceTranslation && settings.deviceModel === choice
-  const currentName = deviceModels[settings.deviceModel].name
+  const current = settings.deviceTranslation && settings.replyModel === choice
+  const currentName = deviceModels[settings.replyModel].name
 
   useEffect(() => {
     setSupported(supportsDeviceTranslation())
     return () => operation.current?.abort()
   }, [])
-
-  useEffect(() => {
-    if (!supported || !oldDefault || selection) return
-    let active = true
-    void isDeviceModelStored('lfm2')
-      .then((installed) => {
-        if (active) setHasLfm2(installed)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [supported, oldDefault, selection])
 
   useEffect(() => {
     let active = true
@@ -106,7 +90,7 @@ export default function DeviceModelSetting({
           },
         })
         if (controller.signal.aborted) return
-        onUpdate({ deviceModel: choice, deviceTranslation: true })
+        onUpdate({ replyModel: choice, deviceTranslation: true })
         setNotice('')
       }
     } catch (error) {
@@ -141,9 +125,9 @@ export default function DeviceModelSetting({
     <>
       <div className="flex items-center justify-between gap-3">
         <div>
-          <span className="ui-setting-label">한↔영 기기 번역</span>
+          <span className="ui-setting-label">어시스턴트 기기 번역</span>
           <p className="mt-1 text-xs text-muted">
-            서버 대신 이 기기에서 번역합니다. 음성 인식은 서버를 사용합니다.
+            입력칸에 쓴 한국어만 이 기기에서 바로 번역합니다. 회의 자막은 서버가 번역합니다.
           </p>
         </div>
         <Switch

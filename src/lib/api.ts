@@ -252,12 +252,6 @@ export const api = {
     getInfo: (id: string) => apiFetch<ApiMeeting>(`/meetings/${id}?messages=0`),
     messages: (id: string) =>
       apiFetch<{ messages: ApiMessage[] }>(`/meetings/${id}/messages`).then((r) => r.messages),
-    saveDeviceTranslation: (meetingId: string, id: string, timestamp: string, text: string) =>
-      apiFetch<void>(`/meetings/${meetingId}/messages`, {
-        method: 'PUT',
-        body: JSON.stringify({ id, timestamp, text }),
-        signal: AbortSignal.timeout(15000),
-      }),
     saveNote: (id: string, note: { id: string; text: string; timestamp: string }) =>
       apiFetch<ApiMessage>(`/meetings/${id}/messages`, {
         method: 'POST',

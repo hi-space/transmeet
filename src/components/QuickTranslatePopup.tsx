@@ -2,7 +2,6 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { api } from '@/lib/api'
-import { translateOnDevice } from '@/lib/deviceTranslation'
 import type { Settings } from '@/hooks/useSettings'
 import { useQuickTranslateHistory, type TranslationRecord } from '@/hooks/useQuickTranslateHistory'
 import Dialog from '@/components/ui/Dialog'
@@ -188,24 +187,6 @@ export default function QuickTranslatePopup({
     pendingInputRef.current = text
     pendingLangsRef.current = { source: sourceLang, target: targetLang }
 
-    if (settings.deviceTranslation) {
-      try {
-        const translated = await translateOnDevice(
-          text,
-          sourceLang,
-          targetLang,
-          settings.deviceModel
-        )
-        setResult({ text: translated })
-        addRecord({ sourceText: text, targetText: translated, sourceLang, targetLang })
-      } catch {
-        setError('기기 번역에 실패했습니다. 언어팩을 확인하고 다시 시도해 주세요.')
-      } finally {
-        setIsTranslating(false)
-      }
-      return
-    }
-
     // WS 연결 시 스트리밍 번역
     if (wsConnected && sendTranslate) {
       sendTranslate('__quick__', text, 'me', sourceLang, targetLang, settings.translationModel)
@@ -243,8 +224,6 @@ export default function QuickTranslatePopup({
     sourceLang,
     targetLang,
     settings.translationModel,
-    settings.deviceTranslation,
-    settings.deviceModel,
     addRecord,
     wsConnected,
     sendTranslate,

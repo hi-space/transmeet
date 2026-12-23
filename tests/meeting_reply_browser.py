@@ -10,6 +10,8 @@ from urllib.parse import urlparse
 from playwright.async_api import async_playwright, expect
 from meeting_controls_browser import BASE, API, CLIENT_ID, SOCKET, token
 
+FAKE_MEDIA = ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]
+
 
 async def scenario(ctx, device, name):
     await ctx.add_init_script("if (window === window.top) {delete Navigator.prototype.serviceWorker;" + SOCKET + "}")
@@ -114,9 +116,15 @@ async def scenario(ctx, device, name):
         assert auto["utterance"] == msg["originalText"]
         choice = {"ko": "시간대 묻기", "en": "What time on Friday works for you?"}
         await emit({"type":"meeting_reply", "messageId":auto["messageId"], "phase":"done", "choices":[choice]})
-        await section.get_by_role("button", name=choice["ko"]).click()
+        button = section.get_by_role("button", name=choice["ko"])
+        await button.click()
         await expect(ai).to_have_value(choice["en"])
+        # The buttons stay available while a reply is shown or typed.
+        await expect(button).to_be_visible()
         await section.get_by_role("button", name="새 답변").click()
+        await expect(button).to_be_visible()
+        sizes = [await box.bounding_box() for box in (literal, input_ko)]
+        assert sizes[0]["height"] == sizes[1]["height"] <= 48 and sizes[0]["width"] == sizes[1]["width"], sizes
 
         async def translation_request(text):
             handle = await page.wait_for_function("""text => window.__recordingRequests.findLast(r =>
@@ -153,6 +161,8 @@ async def scenario(ctx, device, name):
         await translated(await newer.json_value(), "The afternoon works.")
         await expect(literal).to_have_value("The afternoon works.")
         assert await geometry() == boxes
+        await expect(button).to_be_visible()
+        await expect(section.get_by_role("button", name="AI로 다시 번역")).to_have_count(0)
         await check_focused_viewport(literal)
         await literal.fill("Friday afternoon works.")
         await expect(literal).to_have_value("Friday afternoon works.")
@@ -161,6 +171,7 @@ async def scenario(ctx, device, name):
         assert not packs
         prepared = "window.__recordingRequests.filter(r => r.action === 'prepareReply').length"
         await switch.click()
+        await expect(button).to_have_count(0)
         count = await page.evaluate(prepared)
         await section.get_by_role("button", name="새 답변").click()
         await page.wait_for_timeout(800)
@@ -196,8 +207,7 @@ async def scenario(ctx, device, name):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
         selector = page.locator("#device-model")
         assert await selector.locator("option").count() == 4
-        await expect(selector).to_have_value("kanana")
-        await selector.select_option("bergamot")
+        await expect(selector).to_have_value("bergamot")
         await expect(page.get_by_role("button", name="받아서 사용")).to_be_visible()
         await selector.select_option("translategemma")
         await selector.select_option("lfm2")
@@ -213,12 +223,17 @@ async def scenario(ctx, device, name):
         await expect(page.get_by_text("카카오 Kanana-2-o-1.3B 사용 중")).to_be_visible(timeout=30000)
         assert any("kanana-2-o-1.3b" in url for url in downloads)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
-        await section.get_by_role("button", name="새 답변").click()
-        await expect(section.get_by_role("group")).to_have_count(0)
-        # Block the model host while keeping the app origin available on HTTPS deployments.
+        # The chosen model is the one that translates.
         await ctx.route("https://huggingface.co/**", lambda r: r.abort())
         await input_ko.fill("금요일 오후에 가능합니다.")
         await expect(literal).to_have_value(re.compile(r"[Ff]riday"), timeout=60000)
+        assert not packs
+        await open_settings()
+        await selector.select_option("bergamot")
+        await prepare_pack.click()
+        await expect(page.get_by_text("Mozilla 언어팩 (가장 빠름) 사용 중")).to_be_visible(timeout=60000)
+        assert packs and not any("en-ko" in url for url in packs)
+        await page.get_by_role("button", name="설정 닫기", exact=True).click()
         # The small language pack keeps up with typing, even mid-composition.
         await input_ko.fill("월요일 오전에 가능합니다.")
         await expect(literal).to_have_value(re.compile("Monday"), timeout=1500)
@@ -226,28 +241,42 @@ async def scenario(ctx, device, name):
             await leave_composing("화요일 오후")
             await expect(literal).to_have_value(re.compile("Tuesday"), timeout=1500)
             await input_ko.blur()
+        # Only the AI button sends typed text to the server; a failure keeps what was shown.
+        sent = "window.__recordingRequests.filter(r => r.action === 'translateMessage').length"
+        await input_ko.fill("월요일 오후에 가능합니다.")
+        await expect(literal).to_have_value(re.compile("Monday"), timeout=1500)
+        count = await page.evaluate(sent)
+        local_text = await literal.input_value()
+        retranslate = section.get_by_role("button", name="AI로 다시 번역")
+        server = section.get_by_role("textbox", name="AI 번역", exact=True)
+        await retranslate.click()
+        await translated(await translation_request("월요일 오후에 가능합니다."), "")
+        await expect(section.get_by_role("button", name="다시 시도")).to_be_visible()
+        await expect(literal).to_have_value(local_text)
+        await retranslate.click()
+        await page.wait_for_function("count => " + sent + " === count + 2", arg=count)
+        await translated(await translation_request("월요일 오후에 가능합니다."), "Monday afternoon works for me.")
+        await expect(server).to_have_value("Monday afternoon works for me.")
+        await expect(retranslate).to_be_disabled()
+        await input_ko.fill("수요일에 가능합니다.")
+        await expect(literal).to_have_value(re.compile("Wednesday"), timeout=1500)
+        assert await page.evaluate(sent) == count + 2
         assert not await page.evaluate("window.__recordingRequests.some(r => r.intent)")
+        # Subtitles and quick translation always use the server, even with device translation on.
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("button", name="English → 한국어", exact=True).click()
-        if device.get("is_mobile"):
-            await expect(page.get_by_role("button", name="번역하기", exact=True)).to_be_in_viewport(ratio=1)
         quick_input = page.get_by_label("번역할 내용")
         await check_focused_viewport(quick_input)
         await quick_input.fill("Thank you.")
         await page.get_by_role("button", name="번역하기", exact=True).click()
-        await expect(page.get_by_role("dialog").get_by_role("button", name="음성 재생")).to_be_visible(timeout=60000)
-        await expect(page.get_by_role("dialog").get_by_text(re.compile("감사|고마"))).not_to_have_count(0)
+        await page.wait_for_function("""() => window.__recordingRequests.some(r =>
+            r.action === 'translateMessage' && r.originalText === 'Thank you.')""")
         await page.get_by_role("button", name="빠른 번역 닫기").click()
-        event = {"type":"subtitle_stream", "messageId":"device-1", "speaker":"speaker1",
-                 "originalText":"Thank you.", "detectedLanguage":"en", "targetLanguage":"ko",
-                 "translationEngine":"device", "timestamp":"2026-10-28T01:04:00Z"}
-        await emit({**event, "phase":"stt"})
-        await emit({**event, "phase":"done","translatedText":""})
-        await expect(page.locator(".voice-translation").last).to_contain_text(re.compile("감사|고마"), timeout=60000)
-        for _ in range(40):
-            if saved: break
-            await asyncio.sleep(.05)
-        assert saved and saved[-1]["id"] == "device-1" and saved[-1]["text"]
+        if chromium:
+            await page.get_by_role("button", name="녹음 시작", exact=True).click()
+            start = await page.wait_for_function("window.__recordingRequests.findLast(r => r.action === 'startRecording')")
+            assert not (await start.json_value()).get("deviceTranslation")
+        assert not saved
         assert not await page.evaluate("window.__recordingRequests.some(r => ['ttsRequest','qaRequest'].includes(r.action))")
         # A fresh worker can also use the cached language pack with its host blocked.
         await ctx.route("https://storage.googleapis.com/**", lambda r: r.abort())
@@ -285,7 +314,8 @@ async def main():
             device.pop("default_browser_type", None)
             # Test a regular browser profile, including disk-backed storage for large models.
             with TemporaryDirectory() as profile_dir:
-                ctx = await engine.launch_persistent_context(profile_dir, **device)
+                ctx = await engine.launch_persistent_context(
+                    profile_dir, **device, args=FAKE_MEDIA if engine is p.chromium else [])
                 await scenario(ctx, device, profile or "Desktop Chromium")
 
 if __name__ == "__main__":

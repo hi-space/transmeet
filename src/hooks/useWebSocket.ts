@@ -439,7 +439,6 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       modelId?: string
       speaker?: string
       translationTiming?: string
-      deviceTranslation?: boolean
     }): void => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return

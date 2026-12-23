@@ -22,11 +22,6 @@ import type { PageStyle } from '@/lib/pageStyles'
 import MeetingPagePanel, { PAGE_GEN_IDLE, type PageGenState } from '@/components/MeetingPagePanel'
 import NotesArea from '@/components/NotesArea'
 import NotesComposer from '@/components/NotesComposer'
-import {
-  translateOnDevice,
-  prepareDeviceTranslation,
-  releaseDeviceTranslation,
-} from '@/lib/deviceTranslation'
 import { applyNoteEdit, insertNote, mergeNotesAfterLoad, spokenMessages } from '@/lib/notes'
 import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
@@ -457,76 +452,6 @@ export default function Home() {
   }, [activeMeeting?.messages])
   const activeMeetingLoadState = meetingLoadStates[activeMeetingId]
   const activeMeetingInfoLoadState = meetingInfoLoadStates[activeMeetingId]
-  const pendingDeviceSubtitle =
-    settings.deviceTranslation &&
-    activeMeeting?.messages.find(
-      (message) =>
-        message.translationEngine === 'device' &&
-        !message.translation &&
-        !message.deviceTranslationFailed &&
-        !message.pendingSttMessageId &&
-        message.detectedLanguage &&
-        message.targetLanguage
-    )
-  useEffect(() => {
-    if (!settings.deviceTranslation || authLoading || (HAS_COGNITO && !user)) return
-    let mounted = true
-    void prepareDeviceTranslation(settings.deviceModel).catch(() => {
-      if (mounted)
-        setRecordingNotice('기기 번역 언어팩을 열지 못했습니다. 설정에서 다시 준비해 주세요.')
-    })
-    return () => {
-      mounted = false
-      releaseDeviceTranslation(settings.deviceModel)
-    }
-  }, [settings.deviceTranslation, settings.deviceModel, authLoading, user])
-  useEffect(() => {
-    const message = pendingDeviceSubtitle
-    if (!message || !message.detectedLanguage || !message.targetLanguage) return
-    const translation = new AbortController()
-    let active = true
-    const update = (patch: Partial<Message>) => {
-      setMeetings((previous) =>
-        previous.map((meeting) =>
-          meeting.id === activeMeetingId
-            ? {
-                ...meeting,
-                messages: meeting.messages.map((item) =>
-                  item.id === message.id ? { ...item, ...patch } : item
-                ),
-              }
-            : meeting
-        )
-      )
-    }
-    void translateOnDevice(
-      message.original,
-      message.detectedLanguage,
-      message.targetLanguage,
-      settings.deviceModel,
-      translation.signal
-    )
-      .then((text) => {
-        if (!active) return
-        update({ translation: text })
-        if (HAS_API)
-          void api.meetings
-            .saveDeviceTranslation(activeMeetingId, message.id, message.timestamp, text)
-            .catch(() =>
-              setRecordingNotice('기기 번역은 표시됐지만 회의 기록에 저장하지 못했습니다.')
-            )
-      })
-      .catch(() => {
-        if (!active) return
-        update({ deviceTranslationFailed: true })
-        setRecordingNotice('기기 번역에 실패했습니다. 대화의 번역 버튼으로 다시 시도해 주세요.')
-      })
-    return () => {
-      active = false
-      translation.abort()
-    }
-  }, [pendingDeviceSubtitle, activeMeetingId, settings.deviceModel])
-
   const handleBriefUpdate = useCallback((meetingId: string, brief: MeetingBrief) => {
     setMeetings((prev) =>
       prev.map((meeting) =>
@@ -1790,53 +1715,8 @@ export default function Home() {
 
   // sendTranslateRef 업데이트 (handleWsMessage 선언 이후에 useWebSocket이 오므로 ref로 전달)
   useEffect(() => {
-    if (!settings.deviceTranslation) {
-      sendTranslateRef.current = sendTranslate
-      return
-    }
-    let partial: AbortController | undefined
-    sendTranslateRef.current = (id, text, speaker, from, to) => {
-      partial?.abort()
-      const pending = new AbortController()
-      partial = pending
-      if ((from !== 'en' && from !== 'ko') || (to !== 'en' && to !== 'ko')) return
-      const utterance = pendingDirectionRef.current
-      void translateOnDevice(text, from, to, settings.deviceModel, pending.signal)
-        .then((translated) => {
-          const current = pendingDirectionRef.current
-          if (
-            activeMeetingIdRef.current !== activeMeetingId ||
-            !current ||
-            current.source !== from ||
-            current.target !== to ||
-            current.streamId !== utterance?.streamId ||
-            current.utteranceId !== utterance?.utteranceId ||
-            !pendingTranscriptRef.current?.text.includes(text)
-          )
-            return
-          handleWsMessage({
-            type: 'subtitle_stream',
-            phase: 'done',
-            messageId: id,
-            speaker,
-            detectedLanguage: from,
-            targetLanguage: to,
-            translatedText: translated,
-            timestamp: new Date().toISOString(),
-          })
-        })
-        .catch(() => {
-          /* Confirmed subtitles have a visible retry path. */
-        })
-    }
-    return () => partial?.abort()
-  }, [
-    sendTranslate,
-    settings.deviceTranslation,
-    settings.deviceModel,
-    handleWsMessage,
-    activeMeetingId,
-  ])
+    sendTranslateRef.current = sendTranslate
+  }, [sendTranslate])
 
   useEffect(() => {
     sendQaRequestRef.current = sendQaRequest
@@ -1953,7 +1833,6 @@ export default function Home() {
       translationTarget: settings.translationTarget,
       modelId: settings.translationModel,
       translationTiming: settings.translationTiming,
-      deviceTranslation: settings.deviceTranslation,
       speaker: 'speaker1',
       chunkMs: Math.max(
         1000,
@@ -1968,7 +1847,6 @@ export default function Home() {
       settings.translationTarget,
       settings.translationModel,
       settings.translationTiming,
-      settings.deviceTranslation,
       selectedSttStatus,
     ]
   )
@@ -2042,7 +1920,6 @@ export default function Home() {
         modelId: settings.translationModel,
         speaker: 'speaker1',
         translationTiming: settings.translationTiming,
-        deviceTranslation: settings.deviceTranslation,
       })
     }
   }, [
@@ -2055,25 +1932,20 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
-    settings.deviceTranslation,
   ])
 
   // 언어 또는 엔진을 변경하면 기존 발화를 마무리하고 새 설정으로 인식한다.
   const prevSourceLangRef = useRef(speechSourceLang)
   const prevTranslationTargetRef = useRef(settings.translationTarget)
-  const prevDeviceTranslation = useRef(settings.deviceTranslation)
   const prevSttProviderRef = useRef(settings.sttProvider)
   useEffect(() => {
     const prev = prevSourceLangRef.current
     const prevTarget = prevTranslationTargetRef.current
-    const sameEngine = prevDeviceTranslation.current === settings.deviceTranslation
-    prevDeviceTranslation.current = settings.deviceTranslation
     const prevProvider = prevSttProviderRef.current
     prevSourceLangRef.current = speechSourceLang
     prevTranslationTargetRef.current = settings.translationTarget
     prevSttProviderRef.current = settings.sttProvider
     if (
-      sameEngine &&
       prev === speechSourceLang &&
       prevTarget === settings.translationTarget &&
       prevProvider === settings.sttProvider
@@ -2113,7 +1985,6 @@ export default function Home() {
       modelId: settings.translationModel,
       speaker: 'speaker1',
       translationTiming: settings.translationTiming,
-      deviceTranslation: settings.deviceTranslation,
     })
   }, [
     speechSourceLang,
@@ -2126,7 +1997,6 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
-    settings.deviceTranslation,
   ])
 
   // STT 헬스 워치독: Transcribe 녹음 중 25초 무응답 시 startRecording 재전송 (백엔드 세션 자동 재시작 유도)
@@ -2144,7 +2014,6 @@ export default function Home() {
           modelId: settings.translationModel,
           speaker: 'speaker1',
           translationTiming: settings.translationTiming,
-          deviceTranslation: settings.deviceTranslation,
         })
         lastSttActivityTimeRef.current = Date.now()
       }
@@ -2159,7 +2028,6 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
-    settings.deviceTranslation,
     startRecording,
   ])
 
@@ -2278,7 +2146,6 @@ export default function Home() {
         modelId: settings.translationModel,
         speaker: 'speaker1',
         translationTiming: settings.translationTiming,
-        deviceTranslation: settings.deviceTranslation,
       })
     }
   }, [
@@ -2299,7 +2166,6 @@ export default function Home() {
     settings.translationTarget,
     settings.translationModel,
     settings.translationTiming,
-    settings.deviceTranslation,
     settings.autoSummarizeMessageCount,
     recordingAction,
     prepareSelectedStt,
@@ -2725,7 +2591,7 @@ export default function Home() {
 
   const handleTranslateMessage = useCallback(
     (id: string, text: string, speaker: string, detectedLanguage?: 'ko' | 'en') => {
-      if (!text || (!settings.deviceTranslation && wsStatus !== 'connected')) return
+      if (!text || wsStatus !== 'connected') return
       // 'me' speaker: 항상 KO → EN (내가 입력한 한국어를 영어 음성으로 내보내는 경로)
       // 그 외: AUTO 면 저장된 감지 언어의 반대편으로, 수동이면 설정된 방향으로.
       const isMe = speaker === 'me'
@@ -2736,50 +2602,6 @@ export default function Home() {
       )
       const sourceLang = isMe ? 'ko' : (detectedLanguage ?? dir.source)
       const targetLang = isMe ? 'en' : dir.target
-      if (settings.deviceTranslation) {
-        const message = meetingsRef.current
-          .find((m) => m.id === activeMeetingId)
-          ?.messages.find((m) => m.id === id)
-        if (!message) return
-        void translateOnDevice(text, sourceLang, targetLang, settings.deviceModel)
-          .then((translated) => {
-            setMeetings((previous) =>
-              previous.map((meeting) =>
-                meeting.id === activeMeetingId
-                  ? {
-                      ...meeting,
-                      messages: meeting.messages.map((item) =>
-                        item.id === id
-                          ? {
-                              ...item,
-                              ...(isMe
-                                ? { original: translated }
-                                : { translation: translated, targetLanguage: targetLang }),
-                              deviceTranslationFailed: false,
-                              streamPhase: 'done' as const,
-                            }
-                          : item
-                      ),
-                    }
-                  : meeting
-              )
-            )
-            if (
-              message.translationEngine === 'device' &&
-              message.targetLanguage === targetLang &&
-              !message.translation &&
-              HAS_API
-            )
-              return api.meetings.saveDeviceTranslation(
-                activeMeetingId,
-                id,
-                message.timestamp,
-                translated
-              )
-          })
-          .catch(() => setRecordingNotice('기기 번역을 완료하지 못했습니다. 다시 시도해 주세요.'))
-        return
-      }
       // __manual__ 프리픽스: translating phase에서 complete 모드여도 항상 스트리밍
       sendTranslate(
         `__manual__${id}`,
@@ -2813,8 +2635,6 @@ export default function Home() {
       )
     },
     [
-      settings.deviceTranslation,
-      settings.deviceModel,
       wsStatus,
       sendTranslate,
       activeMeetingId,
@@ -3401,7 +3221,7 @@ export default function Home() {
                       visible={desktopLayout || activeTab === 'voice'}
                       utterance={replyUtterance}
                       deviceTranslation={settings.deviceTranslation}
-                      deviceModel={settings.deviceModel}
+                      deviceModel={settings.replyModel}
                       onTranslate={translateReply}
                       connected={wsStatus === 'connected'}
                       onRequest={prepareReply}

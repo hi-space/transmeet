@@ -7,7 +7,11 @@ import Switch from '@/components/ui/Switch'
 import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
 import type { DeviceModel } from '@/lib/localTranslationModels'
-import { releaseDeviceTranslation, translateWhileTyping } from '@/lib/deviceTranslation'
+import {
+  prepareDeviceTranslation,
+  releaseDeviceTranslation,
+  translateOnDevice,
+} from '@/lib/deviceTranslation'
 import {
   REPLY_TRANSLATION_PREFIX,
   type MeetingReplyMessage,
@@ -27,88 +31,18 @@ interface Props {
 
 interface Reply {
   text: string
-  ai: boolean
+  kind: 'choice' | 'translation' | 'server'
 }
 
-interface OutputProps {
-  ai?: boolean
-  text: string
-  editable: boolean
-  stale: boolean
-  status: string
-  failed: boolean
-  onRetry: () => void
-  onEdit: (text: string) => void
-  onCopied: () => void
+const REPLY_LABELS = {
+  choice: { tag: '제안', name: '제안 답변' },
+  translation: { tag: '번역', name: '일반 번역' },
+  server: { tag: 'AI', name: 'AI 번역' },
 }
 
-function ReplyOutput({
-  ai,
-  text,
-  editable,
-  stale,
-  status,
-  failed,
-  onRetry,
-  onEdit,
-  onCopied,
-}: OutputProps) {
-  const label = ai ? '제안 답변' : '일반 번역'
-  return (
-    <div role="group" aria-label={label} className="flex h-full min-h-0 items-start gap-1.5">
-      <div className="relative h-full min-w-0 flex-1">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-2 text-xs font-medium text-muted"
-        >
-          {ai ? '제안' : '번역'}
-        </span>
-        <textarea
-          id="meeting-reply-english"
-          aria-label={label}
-          lang="en"
-          rows={2}
-          value={text}
-          placeholder={status}
-          readOnly={!editable}
-          tabIndex={editable ? 0 : -1}
-          onChange={(event) => onEdit(event.target.value)}
-          className={`ui-input block h-full resize-none py-1 pl-10 leading-snug ${stale ? 'text-muted' : ''}`}
-        />
-      </div>
-      <div className="flex w-16 shrink-0 flex-col items-center">
-        {editable && (
-          <CopyButton
-            compact
-            label="복사"
-            title={label + ' 복사'}
-            disabled={!text.trim()}
-            onCopy={async () => {
-              await copyText(text)
-              onCopied()
-            }}
-          />
-        )}
-        {failed ? (
-          <button
-            type="button"
-            onClick={onRetry}
-            aria-label="다시 시도"
-            title="다시 시도"
-            className="ui-icon-button"
-          >
-            <Icon name="refresh" />
-          </button>
-        ) : status && text ? (
-          <Icon name="loader" className="mt-2 h-4 w-4 animate-spin text-muted" />
-        ) : null}
-      </div>
-      <span role="status" className="sr-only">
-        {status && label + ' ' + status}
-      </span>
-    </div>
-  )
-}
+// 두 칸은 한 줄로 같은 높이에서 시작하고, 긴 문장은 네 줄까지 늘어난다
+const FIELD =
+  'ui-input block h-11 max-h-24 min-h-11 resize-none leading-snug [field-sizing:content] supports-[field-sizing:content]:h-auto'
 
 export default function MeetingReplyComposer({
   deviceTranslation,
@@ -122,112 +56,119 @@ export default function MeetingReplyComposer({
 }: Props) {
   // 상대 발언에 맞는 답변 버튼. 이 회의에서만 끈다
   const [suggesting, setSuggesting] = useState(true)
+  const [choices, setChoices] = useState<ReplyChoice[]>([])
   const [korean, setKorean] = useState('')
+  // 기기 번역 대신 서버 AI 로 다시 번역한다. 글을 고치면 기기 번역으로 돌아간다
+  const [useServer, setUseServer] = useState(false)
   // 직접 고쳤거나 복사한 문장은 뒤늦게 온 결과로 바꾸지 않는다
   const [pinned, setPinned] = useState<Reply | null>(null)
   const [previous, setPrevious] = useState<Reply | null>(null)
-  const [focused, setFocused] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const intent = korean.trim()
+  const onDevice = deviceTranslation && !useServer
 
-  // 첫 글자부터 바로 번역되도록 입력 전에 언어팩을 열어 둔다
+  // 첫 글자부터 바로 번역되도록 입력 전에 모델을 열어 둔다
   useEffect(() => {
     if (!deviceTranslation) return
-    void translateWhileTyping('안녕하세요.').catch(() => {})
-    return () => {
-      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
-    }
+    void prepareDeviceTranslation(deviceModel).catch(() => {})
+    return () => releaseDeviceTranslation(deviceModel)
   }, [deviceTranslation, deviceModel])
 
-  // 쓴 문장은 번역만 하고(기기 번역이면 기기에서, 아니면 서버에서), 비어 있으면 답변 버튼을 준비한다
-  const request = useMemo(() => {
-    if (pinned) return null
-    if (!intent)
-      return suggesting && utterance ? (id: string) => onRequest(id, utterance, '') : null
-    return deviceTranslation
-      ? (_id: string, signal: AbortSignal) => translateWhileTyping(intent, deviceModel, signal)
+  // 답변 버튼은 글을 쓰는 중에도 새 발언에 맞춰 바뀐다
+  const suggestionRequest = useMemo(
+    () => (suggesting && utterance ? (id: string) => onRequest(id, utterance, '') : null),
+    [suggesting, utterance, onRequest]
+  )
+  const suggestion = useReplyResult(suggestionRequest, visible && connected, 250)
+  const suggestionFailed = suggestion.result?.phase === 'error'
+  const newChoices = suggestion.result?.choices
+  // 다음 답변이 준비될 때까지 이전 버튼을 남겨 둔다
+  if (newChoices && newChoices !== choices) setChoices(newChoices)
+
+  const translationRequest = useMemo(() => {
+    if (pinned || !intent) return null
+    return onDevice
+      ? (_id: string, signal: AbortSignal) =>
+          translateOnDevice(intent, 'ko', 'en', deviceModel, signal)
       : (id: string) => onTranslate(id, intent)
-  }, [
-    pinned,
-    suggesting,
-    utterance,
-    intent,
-    deviceTranslation,
-    deviceModel,
-    onRequest,
-    onTranslate,
-  ])
-  const onDevice = deviceTranslation && intent !== ''
+  }, [pinned, intent, onDevice, deviceModel, onTranslate])
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
   const { result, receive, runNow } = useReplyResult(
-    request,
+    translationRequest,
     visible && (onDevice || connected),
-    onDevice ? 30 : 250,
-    intent ? REPLY_TRANSLATION_PREFIX : ''
+    useServer ? 0 : onDevice && deviceModel === 'bergamot' ? 30 : 250,
+    REPLY_TRANSLATION_PREFIX
   )
-  useImperativeHandle(streamHandlerRef, () => receive, [receive])
+  const receiveSuggestion = suggestion.receive
+  useImperativeHandle(
+    streamHandlerRef,
+    () => (message: MeetingReplyMessage) => {
+      receiveSuggestion(message)
+      receive(message)
+    },
+    [receiveSuggestion, receive]
+  )
 
-  const choices = result?.choices ?? []
   const failed = result?.phase === 'error'
-  const current: Reply | null = pinned ?? (result?.text ? { text: result.text, ai: false } : null)
-  const complete = pinned !== null || result?.phase === 'done'
-  const shown = current ?? (failed ? null : previous)
+  const current: Reply | null =
+    pinned ??
+    (result?.text ? { text: result.text, kind: useServer ? 'server' : 'translation' } : null)
+  // AI 번역에 실패하면 보고 있던 번역을 그대로 둔다
+  const shown = current ?? (failed && !useServer ? null : previous)
+  const complete = pinned !== null || result?.phase === 'done' || (failed && shown !== null)
+  const status = !intent
+    ? ''
+    : failed
+      ? '번역에 실패했습니다.'
+      : complete
+        ? ''
+        : !onDevice && !connected
+          ? '서버 연결 대기 중…'
+          : '번역 중…'
+  const { tag, name } = REPLY_LABELS[shown?.kind ?? 'translation']
 
   function editIntent(text: string) {
     setPrevious(text.trim() && intent ? shown : null)
     setKorean(text)
+    setUseServer(false)
     setPinned(null)
   }
 
   function selectReply(choice: ReplyChoice) {
     editIntent(choice.ko)
-    setPinned({ text: choice.en, ai: true })
+    setPinned({ text: choice.en, kind: 'choice' })
   }
 
-  const showOutputs = Boolean(
-    intent || focused || choices.length || failed || result?.phase === 'pending'
-  )
+  function translateOnServer() {
+    setPrevious(shown)
+    setPinned(null)
+    setUseServer(true)
+    if (failed) runNow()
+  }
+
   return (
     <section
       aria-label="영어로 답하기"
-      className="border-t border-subtle bg-panel px-3 py-2"
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-      }}
+      className="space-y-1.5 border-t border-subtle bg-panel px-3 py-2"
     >
-      {showOutputs && (
-        <div className="mb-1 h-20 min-w-0">
-          {intent ? (
-            <ReplyOutput
-              ai={shown?.ai ?? false}
-              text={shown?.text ?? ''}
-              editable={complete}
-              stale={current === null}
-              failed={failed}
-              status={
-                failed
-                  ? '번역에 실패했습니다.'
-                  : complete
-                    ? ''
-                    : !onDevice && !connected
-                      ? '서버 연결 대기 중…'
-                      : '번역 중…'
-              }
-              onRetry={runNow}
-              onEdit={(text) => setPinned({ text, ai: shown?.ai ?? false })}
-              onCopied={() => setPinned(current)}
-            />
+      {suggesting && utterance && (
+        <div className="flex min-h-9 items-center text-xs text-muted max-lg:min-h-11">
+          {suggestionFailed ? (
+            <div role="status" className="flex items-center gap-2">
+              답변을 준비하지 못했습니다.
+              {connected && (
+                <button type="button" onClick={suggestion.runNow} className="ui-button px-2">
+                  다시 시도
+                </button>
+              )}
+            </div>
           ) : choices.length > 0 ? (
-            <div
-              role="group"
-              aria-label="상대 발언에 맞는 답변"
-              className="flex h-full flex-wrap content-start gap-1 overflow-y-auto"
-            >
+            <div role="group" aria-label="상대 발언에 맞는 답변" className="flex flex-wrap gap-1">
               {choices.map((choice) => (
                 <button
                   key={choice.ko + choice.en}
                   type="button"
+                  title={choice.en}
                   onClick={() => selectReply(choice)}
                   className="ui-button ui-button-tinted max-w-full whitespace-normal break-words px-2 text-left text-xs"
                 >
@@ -235,20 +176,82 @@ export default function MeetingReplyComposer({
                 </button>
               ))}
             </div>
-          ) : suggesting && (failed || result?.phase === 'pending') ? (
-            <div role="status" className="flex h-full items-end gap-2 text-xs text-muted">
-              {failed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
-              {failed && connected && (
-                <button type="button" onClick={runNow} className="ui-button px-2">
-                  다시 시도
-                </button>
-              )}
+          ) : (
+            <div role="status">
+              {connected ? '방금 발언에 맞는 답변 준비 중…' : '서버 연결 대기 중…'}
             </div>
-          ) : null}
+          )}
         </div>
       )}
-      <div className="flex h-11 items-center gap-1.5">
-        <div className="relative h-full min-w-0 flex-1">
+      <div className="flex items-center gap-1.5">
+        <div className="relative min-w-0 flex-1">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-3 text-xs font-medium text-accent-700 dark:text-accent-300"
+          >
+            {tag}
+          </span>
+          <textarea
+            id="meeting-reply-english"
+            aria-label={name}
+            lang="en"
+            rows={1}
+            value={intent ? (shown?.text ?? '') : ''}
+            placeholder={status || '영어 번역이 여기에 표시됩니다'}
+            readOnly={!intent || !complete}
+            onChange={(event) =>
+              setPinned({ text: event.target.value, kind: shown?.kind ?? 'translation' })
+            }
+            className={`${FIELD} border-accent-200 bg-accent-50 pl-11 pr-11 dark:border-accent-500/30 dark:bg-accent-500/10 ${current ? '' : 'text-muted'}`}
+          />
+          {failed ? (
+            <button
+              type="button"
+              onClick={runNow}
+              aria-label="다시 시도"
+              title={status + ' 다시 시도'}
+              className="ui-icon-button absolute right-0 top-0 h-11 text-red-600 dark:text-red-400"
+            >
+              <Icon name="refresh" />
+            </button>
+          ) : status && shown ? (
+            <Icon
+              name="loader"
+              className="absolute right-3 top-3.5 h-4 w-4 animate-spin text-muted"
+            />
+          ) : null}
+          <span role="status" className="sr-only">
+            {status && name + ' ' + status}
+          </span>
+        </div>
+        <div className="flex w-28 shrink-0 items-center">
+          <CopyButton
+            compact
+            label="복사"
+            title={name + ' 복사'}
+            disabled={!intent || !complete || !shown?.text.trim()}
+            onCopy={async () => {
+              if (!shown) return
+              await copyText(shown.text)
+              setPinned(shown)
+            }}
+          />
+          {deviceTranslation && (
+            <button
+              type="button"
+              aria-label="AI로 다시 번역"
+              title="서버 AI로 다시 번역"
+              className="ui-icon-button"
+              disabled={!intent || !connected || (useServer && !pinned && !failed)}
+              onClick={translateOnServer}
+            >
+              <Icon name="sparkles" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <div className="relative min-w-0 flex-1">
           <textarea
             ref={inputRef}
             id="meeting-reply-input"
@@ -256,7 +259,7 @@ export default function MeetingReplyComposer({
             lang="ko"
             rows={1}
             maxLength={2000}
-            placeholder={'한국어로 쓰면 영어로 번역합니다'}
+            placeholder="한국어로 쓰면 영어로 번역합니다"
             value={korean}
             onChange={(event) => editIntent(event.target.value)}
             onKeyDown={(event) => {
@@ -270,14 +273,14 @@ export default function MeetingReplyComposer({
               event.preventDefault()
               if (intent && (!result || failed)) runNow()
             }}
-            className="ui-input block h-full resize-none pr-11"
+            className={`${FIELD} pr-11`}
           />
           {korean && (
             <button
               type="button"
               aria-label="새 답변"
               title="새 답변"
-              className="ui-icon-button absolute inset-y-0 right-0"
+              className="ui-icon-button absolute right-0 top-0 h-11"
               onClick={() => {
                 editIntent('')
                 inputRef.current?.focus()
@@ -288,7 +291,7 @@ export default function MeetingReplyComposer({
           )}
         </div>
         <label
-          className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-xs font-medium text-muted"
+          className="flex w-28 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap pl-2 text-xs font-medium text-muted"
           title="상대 발언에 맞는 답변을 버튼으로 추천합니다"
         >
           제안 <Switch label="답변 제안" checked={suggesting} onChange={setSuggesting} />
