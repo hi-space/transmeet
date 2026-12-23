@@ -3622,11 +3622,6 @@ export default function Home() {
         <SettingsPanel
           settings={settings}
           onUpdate={updateSettings}
-          replySuggestions={
-            activeMeetingId && settings.showConversation && settings.showReplyComposer
-              ? replySuggestions
-              : undefined
-          }
           sttStatus={selectedSttStatus}
           sttConnected={wsStatus === 'connected'}
           onSttSelect={handleSttSelect}

@@ -30,7 +30,6 @@ interface Props {
   settings: Settings
   onUpdate: (patch: Partial<Settings>) => void
   onClose: () => void
-  replySuggestions?: { enabled: boolean; onChange: (enabled: boolean) => void }
   sttStatus?: SttStatus
   sttConnected?: boolean
   onSttSelect?: (provider: SttProvider) => void
@@ -110,7 +109,6 @@ export default function SettingsPanel({
   onUpdate,
   onClose,
   sttStatus,
-  replySuggestions,
   sttConnected = false,
   onSttSelect,
   onPrepareStt,
@@ -254,30 +252,18 @@ export default function SettingsPanel({
               <div className="mb-4 space-y-2">
                 <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
                 {settings.showConversation && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <span className="ui-setting-label">영어 답변 제안</span>
-                        <p className="mt-1 text-xs text-muted">
-                          대화 아래에 입력칸을 띄워 영어로 답할 문장을 제안합니다.
-                        </p>
-                      </div>
-                      <Switch
-                        label="영어 답변 제안"
-                        checked={settings.showReplyComposer}
-                        onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
-                      />
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="ui-setting-label">영어 답변 제안</span>
+                      <p className="mt-1 text-xs text-muted">
+                        대화 아래에 입력칸을 띄워 영어로 답할 문장을 제안합니다.
+                      </p>
                     </div>
-                    {replySuggestions && (
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="ui-setting-label">이 회의에서 제안 받기</span>
-                        <Switch
-                          label="이 회의에서 제안 받기"
-                          checked={replySuggestions.enabled}
-                          onChange={replySuggestions.onChange}
-                        />
-                      </div>
-                    )}
+                    <Switch
+                      label="영어 답변 제안"
+                      checked={settings.showReplyComposer}
+                      onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
+                    />
                   </div>
                 )}
               </div>

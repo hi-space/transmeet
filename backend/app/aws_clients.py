@@ -1,3 +1,4 @@
+import asyncio
 import re
 import struct
 import time
@@ -47,14 +48,50 @@ SUMMARY_CLIENT_CONFIG = AioConfig(
 )
 
 
-def haiku_thinking_options(model_id: str) -> dict:
+def fast_reply_options(model_id: str) -> dict:
+    """번역·짧은 답변은 첫 글자가 빨라야 하므로 모델별 방식으로 생각을 끈다.
+
+    Luna 는 기본값이면 짧은 문장에도 생각 토큰을 쓴다(첫 글자 1.03초 → 0.74초, 2026-12-23).
+    """
     if model_id.endswith("anthropic.claude-haiku-5-5"):
         return {"additionalModelRequestFields": {"thinking": {"type": "disabled"}}}
+    if model_id.endswith("openai.gpt-6-luna"):
+        return {"additionalModelRequestFields": {"reasoning": {"effort": "none"}}}
     return {}
+
+
+# 문장마다 클라이언트를 새로 만들면 TLS 연결까지 다시 맺어 첫 글자가 약 0.4초 늦다(2026-12-23).
+# 말 사이가 비어도 연결을 이어 쓰도록 keep-alive 를 기본 12초보다 길게 둔다.
+SHARED_BEDROCK_CONFIG = AioConfig(
+    max_pool_connections=100, connector_args={"keepalive_timeout": 50},
+)
+_shared_bedrock: dict = {}  # event loop -> (client context, client)
+_shared_bedrock_lock = asyncio.Lock()
+
+
+async def _shared_bedrock_client():
+    loop = asyncio.get_running_loop()
+    if loop not in _shared_bedrock:
+        async with _shared_bedrock_lock:
+            if loop not in _shared_bedrock:
+                context = _session.create_client(
+                    "bedrock-runtime", region_name=config.REGION, config=SHARED_BEDROCK_CONFIG)
+                _shared_bedrock[loop] = context, await context.__aenter__()
+    return _shared_bedrock[loop][1]
+
+
+async def close_shared_bedrock() -> None:
+    entry = _shared_bedrock.pop(asyncio.get_running_loop(), None)
+    if entry:
+        await entry[0].__aexit__(None, None, None)
 
 
 @asynccontextmanager
 async def bedrock_client(client_config: AioConfig | None = None):
+    """기본 호출은 연결을 공유하고, 따로 설정을 주면(요약) 전용 클라이언트를 연다."""
+    if client_config is None:
+        yield await _shared_bedrock_client()
+        return
     async with _session.create_client(
         "bedrock-runtime", region_name=config.REGION, config=client_config
     ) as client:

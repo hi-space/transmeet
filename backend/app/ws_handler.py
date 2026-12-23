@@ -68,7 +68,7 @@ from .aws_clients import (
     compute_peak_rms,
     dynamodb_client,
     generate_message_id,
-    haiku_thinking_options,
+    fast_reply_options,
     is_hallucination,
     polly_client,
     resolve_detected_language,
@@ -181,7 +181,7 @@ def _translation_request(model_id: str, source_label: str, target_label: str, te
         "system": [{"text": system}],
         "messages": [{"role": "user", "content": [{"text": f"<source>{text}</source>"}]}],
         "inferenceConfig": {"maxTokens": 1024},
-        **haiku_thinking_options(model_id),
+        **fast_reply_options(model_id),
     }
 
 

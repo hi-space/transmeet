@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .aws_clients import close_shared_bedrock
 from .ws_handler import flush_all_audio, router as ws_router
 from .stt_capacity import capacity
 
@@ -20,6 +21,7 @@ async def lifespan(_app: FastAPI):
         await asyncio.gather(idle_task, return_exceptions=True)
         # 배포(force-new-deployment)로 태스크가 SIGTERM 을 받으면 녹음을 저장한다.
         await flush_all_audio()
+        await close_shared_bedrock()
 
 
 app = FastAPI(title="transmeet-ws", lifespan=lifespan)

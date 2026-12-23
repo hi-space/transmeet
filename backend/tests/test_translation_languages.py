@@ -220,4 +220,17 @@ async def test_translation_request_uses_model_specific_options(translation_servi
     if selected:
         assert req["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
     else:
-        assert "additionalModelRequestFields" not in req
+        assert req["additionalModelRequestFields"] == {"reasoning": {"effort": "none"}}
+
+
+async def test_default_bedrock_client_is_shared_until_shutdown():
+    from app import aws_clients
+
+    async with aws_clients.bedrock_client() as first:
+        pass
+    async with aws_clients.bedrock_client() as second:
+        assert second is first
+    await aws_clients.close_shared_bedrock()
+    async with aws_clients.bedrock_client() as reopened:
+        assert reopened is not first
+    await aws_clients.close_shared_bedrock()

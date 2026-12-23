@@ -134,10 +134,10 @@ export default function MeetingReplyComposer({
   const translation = useReplyResult(
     translate,
     active && (deviceTranslation || connected),
-    deviceTranslation ? 180 : 600,
+    deviceTranslation ? 180 : 250,
     REPLY_TRANSLATION_PREFIX
   )
-  const ai = useReplyResult(prepare, active && connected, intent ? 650 : 350)
+  const ai = useReplyResult(prepare, active && connected, 350)
   const { receive: receiveTranslation } = translation
   const { receive: receiveAi } = ai
   useImperativeHandle(
