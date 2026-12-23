@@ -24,6 +24,18 @@ async def scenario(ctx, device, name):
               refreshToken: 'fixture', clockDrift: '0'}))
             localStorage.setItem(prefix + '.controls-test.' + key, value);
         })""" + f"({json.dumps(auth)})")
+    # Automated browsers cannot run the real built-in translator; this one keeps its download rule.
+    await ctx.add_init_script("""(() => {
+      let stored = false
+      window.Translator = {
+        availability: async () => stored ? 'available' : 'downloadable',
+        async create({sourceLanguage, targetLanguage}) {
+          if (!stored && !navigator.userActivation.isActive) throw new DOMException('', 'NotAllowedError')
+          stored = true
+          return {translate: async (text) => `${sourceLanguage}-${targetLanguage}: ${text}`, destroy() {}}
+        },
+      }
+    })()""")
     page = await ctx.new_page()
     errors, saved, downloads, packs = [], [], [], []
     page.on("request", lambda request: packs.append(request.url) if "moz-fx-translations" in request.url else None)
@@ -221,7 +233,7 @@ async def scenario(ctx, device, name):
         if device.get("is_mobile"):
             await expect(prepare_pack).to_be_in_viewport(ratio=1)
         selector = page.locator("#device-model")
-        assert await selector.locator("option").count() == 4
+        assert await selector.locator("option").count() == 5
         await expect(selector).to_have_value("bergamot")
         await expect(page.get_by_role("button", name="받아서 사용")).to_be_visible()
         await selector.select_option("translategemma")
@@ -251,7 +263,7 @@ async def scenario(ctx, device, name):
         await open_settings()
         await selector.select_option("bergamot")
         await page.get_by_role("button", name="저장된 모델 사용").click()
-        await expect(page.get_by_text("Mozilla 언어팩 (가장 빠름) 사용 중")).to_be_visible(timeout=60000)
+        await expect(page.get_by_text("Mozilla 언어팩 사용 중")).to_be_visible(timeout=60000)
         assert packs and not any("en-ko" in url for url in packs)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         # The small language pack keeps up with typing, even mid-composition.
@@ -265,6 +277,20 @@ async def scenario(ctx, device, name):
             await leave_composing("화요일 오후")
             await expect(literal).to_have_value(re.compile("Tuesday"), timeout=1500)
             await input_ko.blur()
+        # Chrome's own translator is another instant engine; the browser owns its files.
+        await open_settings()
+        await selector.select_option("chrome")
+        await expect(page.get_by_role("button", name="모델 삭제")).to_have_count(0)
+        await prepare_pack.click()
+        await expect(page.get_by_text("Chrome 내장 번역 (추천) 사용 중")).to_be_visible()
+        await page.get_by_role("button", name="설정 닫기", exact=True).click()
+        await input_ko.fill("목요일 오전")
+        await expect(literal).to_have_value("ko-en: 목요일 오전", timeout=1500)
+        await open_settings()
+        await selector.select_option("bergamot")
+        await page.get_by_role("button", name="저장된 모델 사용").click()
+        await expect(page.get_by_text("Mozilla 언어팩 사용 중")).to_be_visible(timeout=60000)
+        await page.get_by_role("button", name="설정 닫기", exact=True).click()
         # Only the AI button sends typed text to the server; a failure keeps what was shown.
         sent = "window.__recordingRequests.filter(r => r.action === 'translateMessage').length"
         await input_ko.fill("월요일 오후에 가능합니다.")

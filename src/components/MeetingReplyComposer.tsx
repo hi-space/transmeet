@@ -6,7 +6,7 @@ import Icon from '@/components/ui/Icon'
 import Switch from '@/components/ui/Switch'
 import { useReplyResult } from '@/hooks/useReplyResult'
 import { copyText } from '@/lib/clipboard'
-import type { DeviceModel } from '@/lib/localTranslationModels'
+import { isSlowModel, type DeviceModel } from '@/lib/localTranslationModels'
 import {
   prepareDeviceTranslation,
   releaseDeviceTranslation,
@@ -67,16 +67,16 @@ export default function MeetingReplyComposer({
   const intent = korean.trim()
   const onDevice = deviceTranslation && !useServer
   // 생성형 모델은 문장마다 몇 초가 걸려, 그동안 언어팩 번역을 먼저 보여 준다
-  const slowModel = onDevice && deviceModel !== 'bergamot'
+  const slowModel = onDevice && isSlowModel(deviceModel)
 
   // 첫 글자부터 바로 번역되도록 입력 전에 모델을 열어 둔다
   useEffect(() => {
     if (!deviceTranslation) return
     void prepareDeviceTranslation(deviceModel).catch(() => {})
-    if (deviceModel !== 'bergamot') void prepareDeviceTranslation('bergamot').catch(() => {})
+    if (isSlowModel(deviceModel)) void prepareDeviceTranslation('bergamot').catch(() => {})
     return () => {
       releaseDeviceTranslation(deviceModel)
-      if (deviceModel !== 'bergamot') releaseDeviceTranslation('bergamot')
+      if (isSlowModel(deviceModel)) releaseDeviceTranslation('bergamot')
     }
   }, [deviceTranslation, deviceModel])
 

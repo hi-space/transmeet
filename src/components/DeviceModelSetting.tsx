@@ -8,9 +8,10 @@ import {
   isDeviceModelStored,
   prepareDeviceTranslation,
   removeDeviceModel,
+  supportsBrowserTranslation,
   supportsDeviceTranslation,
 } from '@/lib/deviceTranslation'
-import { deviceModels, type DeviceModel } from '@/lib/localTranslationModels'
+import { deviceModels, isSlowModel, type DeviceModel } from '@/lib/localTranslationModels'
 
 export default function DeviceModelSetting({
   settings,
@@ -22,6 +23,7 @@ export default function DeviceModelSetting({
   const [selection, setChoice] = useState<DeviceModel>()
   const choice = selection ?? settings.replyModel
   const [supported, setSupported] = useState(false)
+  const [hasBrowserTranslation, setHasBrowserTranslation] = useState(false)
   const [stored, setStored] = useState(false)
   const [actionInProgress, setActionInProgress] = useState<'use' | 'remove' | null>(null)
   const busy = actionInProgress !== null
@@ -38,6 +40,7 @@ export default function DeviceModelSetting({
 
   useEffect(() => {
     setSupported(supportsDeviceTranslation())
+    setHasBrowserTranslation(supportsBrowserTranslation())
     return () => operation.current?.abort()
   }, [])
 
@@ -65,7 +68,7 @@ export default function DeviceModelSetting({
     setChoice(choice)
     setActionInProgress(action)
     try {
-      if (action === 'remove') {
+      if (action === 'remove' && choice !== 'chrome') {
         setNotice('모델 삭제 중…')
         await removeDeviceModel(choice)
         if (current) {
@@ -77,7 +80,7 @@ export default function DeviceModelSetting({
         setNotice(
           stored
             ? '저장된 모델 여는 중…'
-            : choice === 'bergamot'
+            : !isSlowModel(choice)
               ? '언어팩 받는 중…'
               : '다운로드 연결 중…'
         )
@@ -150,7 +153,7 @@ export default function DeviceModelSetting({
         }}
       >
         {Object.entries(deviceModels).map(([id, item]) => (
-          <option key={id} value={id}>
+          <option key={id} value={id} disabled={id === 'chrome' && !hasBrowserTranslation}>
             {item.name} · {item.size}
           </option>
         ))}
@@ -158,7 +161,8 @@ export default function DeviceModelSetting({
       {on && (
         <>
           <p className="ui-setting-hint">
-            {choice !== 'bergamot' &&
+            {choice === 'chrome' && '언어팩은 브라우저가 한 번 받아 관리합니다. '}
+            {isSlowModel(choice) &&
               '이 모델은 문장마다 몇 초가 걸려, 그동안 Mozilla 언어팩(37MB) 번역을 먼저 보여 줍니다. '}
             {choice === 'kanana' && 'Powered by Kanana · '}
             <a href={model.terms} target="_blank" rel="noopener noreferrer" className="underline">
@@ -185,7 +189,7 @@ export default function DeviceModelSetting({
                 취소
               </button>
             )}
-            {stored && (
+            {stored && choice !== 'chrome' && (
               <button
                 type="button"
                 className="ui-button ui-button-secondary"

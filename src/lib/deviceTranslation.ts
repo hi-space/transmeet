@@ -203,12 +203,59 @@ function getGenerative(): Promise<GenerativeRuntime> {
   return generative!
 }
 
+// 브라우저 내장 번역(데스크톱 Chrome·Edge). 언어팩은 브라우저가 받아 관리하므로 앱에서 지울 수 없다
+interface BrowserTranslator {
+  translate(text: string): Promise<string>
+  destroy(): void
+}
+interface BrowserTranslatorApi {
+  availability(pair: object): Promise<string>
+  create(options: object): Promise<BrowserTranslator>
+}
+const replyPair = { sourceLanguage: 'ko', targetLanguage: 'en' }
+let browserTranslator: Promise<BrowserTranslator> | undefined
+
+function browserTranslatorApi() {
+  return (globalThis as { Translator?: BrowserTranslatorApi }).Translator
+}
+
+export function supportsBrowserTranslation() {
+  return browserTranslatorApi() !== undefined
+}
+
+/** 언어팩을 처음 받을 때는 클릭 직후여야 하므로, 부르기 전에 다른 작업을 기다리지 않는다 */
+function openBrowserTranslator(options?: {
+  signal?: AbortSignal
+  onProgress?: (percent: number) => void
+}) {
+  if (!browserTranslator) {
+    const api = browserTranslatorApi()
+    if (!api) return Promise.reject(new Error('이 브라우저에는 내장 번역이 없습니다.'))
+    const opening = api.create({
+      ...replyPair,
+      signal: options?.signal,
+      monitor(target: EventTarget) {
+        target.addEventListener('downloadprogress', (event) =>
+          options?.onProgress?.(Math.round((event as ProgressEvent).loaded * 100))
+        )
+      },
+    })
+    browserTranslator = opening
+    opening.catch(() => {
+      if (browserTranslator === opening) browserTranslator = undefined
+    })
+  }
+  return browserTranslator
+}
+
 export async function isDeviceModelStored(id: DeviceModel) {
+  if (id === 'chrome')
+    return (await browserTranslatorApi()?.availability(replyPair)) === 'available'
   if (id === 'bergamot') return isPackStored()
   return (await getGenerative()).isStored(id)
 }
 
-export async function removeDeviceModel(id: DeviceModel) {
+export async function removeDeviceModel(id: Exclude<DeviceModel, 'chrome'>) {
   if (id === 'bergamot') return removePack()
   await (await getGenerative()).remove(id)
 }
@@ -223,6 +270,11 @@ export async function translateOnDevice(
   if (from === to || !text.trim()) return text
   if (!supportsDeviceTranslation())
     throw new Error('이 기기에서는 로컬 번역 엔진을 실행할 수 없습니다.')
+  if (id === 'chrome') {
+    const translated = (await (await openBrowserTranslator()).translate(text)).trim()
+    if (!translated) throw new Error('기기 번역 결과가 비어 있습니다.')
+    return translated
+  }
   if (id !== 'bergamot') return (await getGenerative()).translate(id, text, from, to, signal)
   engine ??= new DeviceTranslator()
   return engine.translate(text, from, to)
@@ -232,11 +284,15 @@ export async function prepareDeviceTranslation(
   id: DeviceModel,
   options?: { download?: boolean; signal?: AbortSignal; onProgress?: (percent: number) => void }
 ) {
-  if (id !== 'bergamot') return (await getGenerative()).prepare(id, options)
+  if (id === 'chrome') await openBrowserTranslator(options)
+  else if (id !== 'bergamot') return (await getGenerative()).prepare(id, options)
   await translateOnDevice('안녕하세요.', 'ko', 'en', id)
 }
 
 export function releaseDeviceTranslation(id: DeviceModel) {
   if (id === 'bergamot') engine?.close()
-  else if (generative) void generative.then((runtime) => runtime.release(id)).catch(() => {})
+  else if (id === 'chrome') {
+    void browserTranslator?.then((translator) => translator.destroy()).catch(() => {})
+    browserTranslator = undefined
+  } else if (generative) void generative.then((runtime) => runtime.release(id)).catch(() => {})
 }
