@@ -147,7 +147,7 @@ export default function DeviceModelSetting({
         ))}
       </select>
       <p className="ui-setting-hint">
-        자막과 문장을 기기에서 번역합니다. 음성 인식과 AI 답변 추천은 서버를 사용합니다.{' '}
+        자막과 문장을 기기에서 번역합니다. 음성 인식과 답변 제안은 서버를 사용합니다.{' '}
         {choice === 'kanana' && 'Powered by Kanana · '}
         <a href={model.terms} target="_blank" rel="noopener noreferrer" className="underline">
           모델 이용 조건

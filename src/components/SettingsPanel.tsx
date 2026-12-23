@@ -270,9 +270,9 @@ export default function SettingsPanel({
                     </div>
                     {replySuggestions && (
                       <div className="flex items-center justify-between gap-3">
-                        <span className="ui-setting-label">이 회의의 AI 답변 추천</span>
+                        <span className="ui-setting-label">이 회의에서 제안 받기</span>
                         <Switch
-                          label="이 회의의 AI 답변 추천"
+                          label="이 회의에서 제안 받기"
                           checked={replySuggestions.enabled}
                           onChange={replySuggestions.onChange}
                         />

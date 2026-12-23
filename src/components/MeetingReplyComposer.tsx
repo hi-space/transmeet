@@ -38,7 +38,7 @@ interface OutputProps {
 }
 
 function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdit }: OutputProps) {
-  const label = ai ? 'AI 답변' : '일반 번역'
+  const label = ai ? '제안 답변' : '일반 번역'
   return (
     <div role="group" aria-label={label} className="flex h-full min-h-0 items-start gap-1.5">
       <div className="relative h-full min-w-0 flex-1">
@@ -46,7 +46,7 @@ function ReplyOutput({ ai, text, editable, stale, status, failed, onRetry, onEdi
           aria-hidden="true"
           className="pointer-events-none absolute left-2 top-2 text-xs font-medium text-muted"
         >
-          {ai ? 'AI' : '번역'}
+          {ai ? '제안' : '번역'}
         </span>
         <textarea
           id={ai ? 'meeting-reply-ai' : 'meeting-reply-english'}
@@ -115,13 +115,13 @@ export default function MeetingReplyComposer({
 
   const translate = useMemo(
     () =>
-      !intent || editedTranslation !== null
+      suggestions.enabled || !intent || editedTranslation !== null
         ? null
         : (id: string, signal: AbortSignal) =>
             deviceTranslation
               ? translateOnDevice(intent, 'ko', 'en', deviceModel, signal)
               : onTranslate(id, intent),
-    [intent, editedTranslation, deviceTranslation, deviceModel, onTranslate]
+    [suggestions.enabled, intent, editedTranslation, deviceTranslation, deviceModel, onTranslate]
   )
   const prepare = useMemo(
     () =>
@@ -188,54 +188,51 @@ export default function MeetingReplyComposer({
       }}
     >
       {showOutputs && (
-        <div className="mb-1 grid h-28 min-w-0 grid-rows-2 gap-y-1">
+        <div className="mb-1 h-20 min-w-0">
           {intent ? (
-            <>
-              <div className={suggestions.enabled ? 'min-h-0' : 'row-span-2 min-h-0'}>
-                <ReplyOutput
-                  text={literalText ?? (literalFailed ? '' : previous.translation)}
-                  editable={editedTranslation !== null || translation.result?.phase === 'done'}
-                  stale={literalText === undefined}
-                  failed={literalFailed}
-                  status={
-                    literalFailed
-                      ? '번역에 실패했습니다.'
-                      : literalText !== undefined
-                        ? ''
-                        : !deviceTranslation && !connected
-                          ? '서버 연결 대기 중…'
-                          : '번역 중…'
-                  }
-                  onRetry={translation.runNow}
-                  onEdit={setEditedTranslation}
-                />
-              </div>
-              {suggestions.enabled && (
-                <ReplyOutput
-                  ai
-                  text={aiText ?? (aiFailed ? '' : previous.ai)}
-                  editable={editedAi !== null || ai.result?.phase === 'done'}
-                  stale={aiText === undefined}
-                  failed={aiFailed}
-                  status={
-                    aiFailed
-                      ? '답변을 준비하지 못했습니다.'
-                      : aiText !== undefined
-                        ? ''
-                        : !connected
-                          ? '서버 연결 대기 중…'
-                          : '작성 중…'
-                  }
-                  onRetry={ai.runNow}
-                  onEdit={setEditedAi}
-                />
-              )}
-            </>
+            suggestions.enabled ? (
+              <ReplyOutput
+                ai
+                text={aiText ?? (aiFailed ? '' : previous.ai)}
+                editable={editedAi !== null || ai.result?.phase === 'done'}
+                stale={aiText === undefined}
+                failed={aiFailed}
+                status={
+                  aiFailed
+                    ? '답변을 준비하지 못했습니다.'
+                    : aiText !== undefined
+                      ? ''
+                      : !connected
+                        ? '서버 연결 대기 중…'
+                        : '작성 중…'
+                }
+                onRetry={ai.runNow}
+                onEdit={setEditedAi}
+              />
+            ) : (
+              <ReplyOutput
+                text={literalText ?? (literalFailed ? '' : previous.translation)}
+                editable={editedTranslation !== null || translation.result?.phase === 'done'}
+                stale={literalText === undefined}
+                failed={literalFailed}
+                status={
+                  literalFailed
+                    ? '번역에 실패했습니다.'
+                    : literalText !== undefined
+                      ? ''
+                      : !deviceTranslation && !connected
+                        ? '서버 연결 대기 중…'
+                        : '번역 중…'
+                }
+                onRetry={translation.runNow}
+                onEdit={setEditedTranslation}
+              />
+            )
           ) : choices.length > 0 && suggestions.enabled ? (
             <div
               role="group"
               aria-label="상대 발언에 맞는 답변"
-              className="row-span-2 flex min-h-0 flex-wrap content-start gap-1 overflow-y-auto"
+              className="flex h-full flex-wrap content-start gap-1 overflow-y-auto"
             >
               {choices.map((choice) => (
                 <button
@@ -249,7 +246,7 @@ export default function MeetingReplyComposer({
               ))}
             </div>
           ) : suggestions.enabled && (aiFailed || ai.result?.phase === 'pending') ? (
-            <div role="status" className="row-span-2 flex items-end gap-2 text-xs text-muted">
+            <div role="status" className="flex h-full items-end gap-2 text-xs text-muted">
               {aiFailed ? '답변을 준비하지 못했습니다.' : '방금 발언에 맞는 답변 준비 중…'}
               {aiFailed && connected && (
                 <button type="button" onClick={ai.runNow} className="ui-button px-2">
@@ -306,15 +303,11 @@ export default function MeetingReplyComposer({
           )}
         </div>
         <label
-          className="flex w-16 shrink-0 cursor-pointer items-center justify-center text-xs font-medium text-muted"
-          title="AI 답변 추천 · 켜면 상대 발언과 키워드를 서버로 보냅니다"
+          className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-xs font-medium text-muted"
+          title="답변 제안 · 켜면 상대 발언과 키워드를 서버로 보냅니다"
         >
-          AI{' '}
-          <Switch
-            label="AI 답변 추천"
-            checked={suggestions.enabled}
-            onChange={suggestions.onChange}
-          />
+          제안{' '}
+          <Switch label="답변 제안" checked={suggestions.enabled} onChange={suggestions.onChange} />
         </label>
       </div>
     </section>
