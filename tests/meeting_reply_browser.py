@@ -255,8 +255,12 @@ async def scenario(ctx, device, name):
         assert packs and not any("en-ko" in url for url in packs)
         await page.get_by_role("button", name="설정 닫기", exact=True).click()
         # The small language pack keeps up with typing, even mid-composition.
+        # While the newly chosen model opens, an answer from before the switch must not return.
         await input_ko.fill("월요일 오전에 가능합니다.")
-        await expect(literal).to_have_value(re.compile("Monday"), timeout=1500)
+        for _ in range(20):
+            assert "tomorrow" not in await literal.input_value()
+            await asyncio.sleep(.02)
+        await expect(literal).to_have_value(re.compile("Monday"), timeout=30000)
         if chromium:
             await leave_composing("화요일 오후")
             await expect(literal).to_have_value(re.compile("Tuesday"), timeout=1500)

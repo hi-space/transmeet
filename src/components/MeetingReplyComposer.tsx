@@ -106,6 +106,8 @@ export default function MeetingReplyComposer({
     REPLY_TRANSLATION_PREFIX,
     !useServer && !slowModel
   )
+  // 모델을 바꾸면 이전 모델이 예전에 보낸 결과를 다시 보여 주지 않는다
+  useEffect(() => forget, [deviceTranslation, deviceModel, forget])
   const previewRequest = useMemo(
     () =>
       slowModel && intent && !pinned
