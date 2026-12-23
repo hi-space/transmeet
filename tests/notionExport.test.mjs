@@ -563,6 +563,90 @@ test('a failed save removes what it wrote and keeps the previous one', async () 
   )
 })
 
+const INLINE = { ...doc, kind: 'inline' }
+const shown = (app, id = PAGE) =>
+  app.server.live(id).map((kid) => [app.server.blocks.get(kid).type, app.server.text(kid)])
+const INLINE_SHAPE = [
+  ['divider', ''],
+  ['heading_2', doc.label],
+  ['heading_3', '요약'],
+  ['bulleted_list_item', '비밀 결론'],
+  ['toggle', '전체 대화'],
+]
+
+test('inline: a divider, the title and the body are laid out where the target says', async () => {
+  const app = setup()
+  await connect(app, blockLink(TEXT))
+  app.server.blocks.get(PAGE).kids.reverse() // 메모, 2026년
+  await app.call('POST', MEETING, INLINE)
+  await app.work()
+  const { saved, job } = (await app.call('GET', MEETING)).body
+  assert.deepEqual([job.status, job.done, job.total], ['done', 6, 6])
+  assert.deepEqual(shown(app), [['paragraph', '메모'], ...INLINE_SHAPE, ['toggle', '2026년']])
+  assert.equal(app.server.text(saved.id), doc.label)
+})
+
+test('inline: replacing keeps lines the user added and can switch to a toggle', async () => {
+  const app = setup()
+  await connect(app)
+  await app.call('POST', MEETING, INLINE)
+  await app.work()
+  const { saved } = (await app.call('GET', MEETING)).body
+  const mine = await quick(app.server).insert(PAGE, markdownToBlocks('내가 적은 줄')[0], {
+    type: 'after_block',
+    after_block: { id: saved.ids[2] },
+  })
+  app.server.blocks.delete(saved.ids.at(-1)) // 사용자가 마지막 블록을 지웠다
+  app.server.blocks
+    .get(PAGE)
+    .kids.splice(app.server.blocks.get(PAGE).kids.indexOf(saved.ids.at(-1)), 1)
+  await app.call('POST', MEETING, { ...INLINE, replace: true })
+  await app.work()
+  const before = [
+    ['toggle', '2026년'],
+    ['paragraph', '메모'],
+    ['paragraph', '내가 적은 줄'],
+  ]
+  assert.deepEqual(shown(app), [...before, ...INLINE_SHAPE])
+  assert.ok(app.server.live(PAGE).includes(mine))
+  await app.call('POST', MEETING, { ...doc, replace: true })
+  await app.work()
+  assert.deepEqual(shown(app), [...before, ['toggle', doc.label]])
+})
+
+test('inline: a failure halfway removes every block it added, and long bodies stay contiguous', async () => {
+  const app = setup()
+  await connect(app)
+  const long = {
+    ...INLINE,
+    transcript: '',
+    markdown: Array.from({ length: 250 }, (_, i) => `문단 ${i}`).join('\n\n'),
+  }
+  const before = shown(app)
+  let patches = 0
+  app.server.intercept = (method) =>
+    method === 'PATCH' && ++patches === 3 ? reply(503, {}) : undefined
+  await app.call('POST', MEETING, long)
+  await app.work()
+  assert.equal((await app.call('GET', MEETING)).body.job.status, 'failed')
+  assert.deepEqual(shown(app), before)
+
+  // 쓰는 도중 다른 사람이 페이지 끝에 글을 적는다
+  patches = 0
+  app.server.intercept = (method) => {
+    if (method === 'PATCH' && ++patches === 2) app.server.blocks.get(PAGE).kids.push(TEXT)
+  }
+  await app.call('POST', MEETING, long)
+  await app.work()
+  const body = shown(app)
+    .slice(before.length + 2, -1)
+    .map(([, text]) => text)
+  assert.deepEqual(
+    body,
+    Array.from({ length: 250 }, (_, i) => `문단 ${i}`)
+  )
+})
+
 test('a new page is created under the page that holds the target', async () => {
   const app = setup()
   await connect(app, blockLink(TOGGLE))

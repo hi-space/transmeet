@@ -150,11 +150,16 @@ export function createNotion(initialToken: string, options: Options = {}) {
       notifications: { mode: 'silent' },
     })
 
-  /** 블록 트리를 제한에 맞게 나눠 parentId 의 맨 아래에 순서대로 쓴다. */
+  /**
+   * 블록 트리를 제한에 맞게 나눠 순서대로 쓴다. onCreated 는 첫 단계 블록을 만들 때마다 부른다.
+   * 두 번째 요청부터는 방금 쓴 블록 뒤에 이어, 그사이 누가 적은 글이 가운데 끼지 않게 한다.
+   */
   async function write(
     parentId: string,
     blocks: BlockNode[],
-    onWritten: (count: number) => Promise<void> | void = () => {}
+    onWritten: (count: number) => Promise<void> | void = () => {},
+    position: Position = { type: 'end' },
+    onCreated: (ids: string[]) => void = () => {}
   ): Promise<void> {
     let start = 0
     while (start < blocks.length) {
@@ -176,8 +181,10 @@ export function createNotion(initialToken: string, options: Options = {}) {
         total += 1 + inlined
         size += itemSize
       }
-      const { results } = await append(parentId, payload, { type: 'end' })
+      const { results } = await append(parentId, payload, position)
+      onCreated(results.map(({ id }) => id))
       if (results.length !== batch.length) throw new NotionError(502, 'unexpected_response')
+      position = { type: 'after_block', after_block: { id: results[results.length - 1].id } }
       await onWritten(total)
       for (const [index, { block, inlined }] of batch.entries()) {
         const rest = block.children.slice(inlined)

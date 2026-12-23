@@ -12,7 +12,7 @@ import {
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { callerId, ownsMeeting } from '../shared/owner'
-import { countBlocks, markdownToBlocks, toggle } from './blocks'
+import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
 import { createNotion, NotionError, type Notion } from './client'
 import {
   authorizeUrl,
@@ -64,10 +64,13 @@ const PAYLOAD_MAX = 240_000
 const TEXT_MAX = 3_000_000
 // Lambda 제한 시간(10분)이 지나면 작업은 끝난 것이 확실하다
 const JOB_STALE_MS = 11 * 60_000
-const CLEANUP_MS = 40_000
+// 펼쳐 넣은 블록은 초당 3개쯤만 지울 수 있다
+const CLEANUP_MS = 120_000
 const PROGRESS_EVERY_MS = 2_000
 
-type Kind = 'toggle' | 'page'
+/** inline: 구분선 아래에 펼쳐서 · toggle: 토글 하나로 · page: 새 하위 페이지로 */
+type Kind = 'inline' | 'toggle' | 'page'
+const KINDS: unknown[] = ['inline', 'toggle', 'page'] satisfies Kind[]
 
 interface Connection {
   token: Uint8Array
@@ -82,6 +85,8 @@ interface Connection {
 
 interface Saved {
   id: string
+  /** inline 으로 넣은 블록 전부. 교체할 때 이것만 지운다 */
+  ids?: string[]
   url: string
   kind: Kind
   savedAt: string
@@ -110,7 +115,7 @@ export interface WorkerEvent {
     kind: Kind
     label: string
     target: Target
-    previousId?: string
+    previousIds?: string[]
     /** gzip + base64 로 줄인 { markdown, transcript } */
     content: string
   }
@@ -443,6 +448,8 @@ async function loadRecord(userId: string, meetingId: string): Promise<ExportReco
   return { saved, job }
 }
 
+const MAX_PLACE_CHECKS = 20
+
 /** 교체할 때는 이전에 저장한 블록의 바로 뒤에 새로 쓰고, 다 쓴 뒤 이전 것을 지운다. */
 async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
   const missing = new UserError(
@@ -450,6 +457,18 @@ async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
     '이전에 저장한 내용을 Notion에서 찾지 못했습니다. 새로 추가해 주세요.',
     'previous_missing'
   )
+  if (saved.ids) {
+    // 사용자가 몇 개를 지웠을 수 있어 뒤에서부터 남아 있는 블록을 찾는다
+    for (const id of saved.ids.slice(-MAX_PLACE_CHECKS).reverse()) {
+      try {
+        const block = await notion.block(id)
+        if (!block.in_trash) return await placeAfter(notion, block)
+      } catch (error) {
+        if (!(error instanceof NotionError && error.status === 404)) throw error
+      }
+    }
+    throw missing
+  }
   try {
     const block = await notion.block(saved.id)
     if (block.in_trash) throw missing
@@ -469,7 +488,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   const transcript = typeof input.transcript === 'string' ? input.transcript : ''
   if (!label || !(markdown.trim() || transcript.trim()))
     throw new UserError(400, '저장할 내용이 없습니다.')
-  if (input.kind !== 'toggle' && input.kind !== 'page')
+  if (!KINDS.includes(input.kind))
     throw new UserError(400, '저장 방식이 올바르지 않습니다.')
   const content = gzipSync(JSON.stringify({ markdown, transcript })).toString('base64')
   if (markdown.length + transcript.length > TEXT_MAX || content.length > PAYLOAD_MAX)
@@ -521,16 +540,20 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
     if (error instanceof ConditionalCheckFailedException) throw busy
     throw error
   }
+  // 페이지로 만든 것은 페이지로만 바꾼다. 나머지는 펼치기와 토글 사이를 오갈 수 있다.
+  const chosen = input.kind as Kind
+  const kind =
+    previous && (previous.kind === 'page' || chosen === 'page') ? previous.kind : chosen
   const event: WorkerEvent = {
     notionJob: {
       userId,
       meetingId,
       jobId: job.id,
       startedAt: job.startedAt,
-      kind: previous?.kind ?? input.kind,
+      kind,
       label,
       target,
-      previousId: previous?.id,
+      previousIds: previous && (previous.ids ?? [previous.id]),
       content,
     },
   }
@@ -578,8 +601,19 @@ async function updateJob(
   }
 }
 
+/** 사용자가 이미 지운 블록(404, 휴지통에 있어 400)은 건너뛴다. */
+async function removeAll(notion: Notion, ids: string[]) {
+  for (const id of ids) {
+    try {
+      await notion.remove(id)
+    } catch (error) {
+      if (!(error instanceof NotionError && [400, 404].includes(error.status))) throw error
+    }
+  }
+}
+
 async function runExport(input: WorkerEvent['notionJob'], context: Context) {
-  const { userId, kind, label, target, previousId } = input
+  const { userId, kind, label, target, previousIds } = input
   const job: Job = {
     id: input.jobId,
     status: 'running',
@@ -589,7 +623,7 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
   }
   const endsAt = Date.now() + context.getRemainingTimeInMillis()
   let connection: Connection | undefined
-  let createdId: string | undefined
+  let created: string[] = []
   try {
     connection = await loadConnection(userId)
     if (!connection) throw new UserError(400, 'Notion 연결이 해제됐습니다.')
@@ -599,34 +633,44 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
     const { markdown, transcript } = JSON.parse(
       gunzipSync(Buffer.from(input.content, 'base64')).toString('utf8')
     ) as { markdown: string; transcript: string }
-    const blocks = markdownToBlocks(markdown)
+    let blocks = markdownToBlocks(markdown)
     if (transcript.trim()) blocks.push(toggle('전체 대화', markdownToBlocks(transcript)))
+    if (kind === 'inline') blocks = section(label, blocks)
     job.total = countBlocks(blocks)
     await updateJob(input, job)
 
-    let url: string
-    if (kind === 'page') {
-      const page = await notion.createPage(target.pageId, label)
-      createdId = page.id
-      url = page.url
-    } else {
-      createdId = await notion.insert(target.parentId, toggle(label), target.position)
-      url = blockUrl(target.pageId, createdId)
-    }
     let reportedAt = Date.now()
-    await notion.write(createdId, blocks, async (count) => {
+    const report = async (count: number) => {
       job.done += count
       if (Date.now() - reportedAt < PROGRESS_EVERY_MS) return
       reportedAt = Date.now()
       await updateJob(input, job)
-    })
+    }
+    let place: Pick<Saved, 'id' | 'url' | 'ids'>
+    if (kind === 'inline') {
+      await notion.write(target.parentId, blocks, report, target.position, (ids) => {
+        created.push(...ids)
+      })
+      // 링크는 구분선 다음의 회의 제목으로 연다
+      place = { id: created[1], url: blockUrl(target.pageId, created[1]), ids: created }
+    } else {
+      if (kind === 'page') {
+        const { id, url } = await notion.createPage(target.pageId, label)
+        place = { id, url }
+      } else {
+        const id = await notion.insert(target.parentId, toggle(label), target.position)
+        place = { id, url: blockUrl(target.pageId, id) }
+      }
+      created = [place.id]
+      await notion.write(place.id, blocks, report)
+    }
 
-    const saved: Saved = { id: createdId, url, kind, savedAt: new Date().toISOString() }
+    const saved: Saved = { ...place, kind, savedAt: new Date().toISOString() }
     // 여기부터는 새 내용이 온전하다. 이전 것을 못 지워도 새로 쓴 것을 되돌리지 않는다.
-    createdId = undefined
-    if (previousId) {
+    created = []
+    if (previousIds) {
       try {
-        await notion.remove(previousId)
+        await removeAll(notion, previousIds)
       } catch (error) {
         console.error('Notion previous block removal failed:', String(error))
         job.message = '새로 저장했지만 이전 내용은 지우지 못했습니다. Notion에서 직접 지워 주세요.'
@@ -642,9 +686,9 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
         : error instanceof UserError
           ? error.message
           : '저장하지 못했습니다. 다시 시도해 주세요.'
-    if (createdId && connection) {
+    if (created.length && connection) {
       try {
-        await (await openNotion(userId, connection, endsAt - 5_000)).remove(createdId)
+        await removeAll(await openNotion(userId, connection, endsAt - 5_000), created)
       } catch (cleanupError) {
         console.error('Notion cleanup failed:', String(cleanupError))
         message += ' 쓰다 만 내용이 Notion에 남아 있을 수 있습니다.'

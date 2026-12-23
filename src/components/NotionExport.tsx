@@ -45,7 +45,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
   const [record, setRecord] = useState<NotionRecord>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [setup, setSetup] = useState(false)
-  const [kind, setKind] = useState<NotionKind>('toggle')
+  const [kind, setKind] = useState<NotionKind>('inline')
   const [replace, setReplace] = useState(false)
   const [picking, setPicking] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -102,13 +102,15 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
 
   const saved = record?.saved
   const replacing = replace && !!saved
+  // 교체는 같은 자리에 하므로 새 페이지로는 바꾸지 않는다
+  const layout = replacing && kind === 'page' ? 'inline' : kind
   const save = async () => {
     setStarting(true)
     setError(null)
     try {
       const next = await api.notion.save(meetingId, {
         ...content(),
-        kind,
+        kind: layout,
         ...(replacing ? { replace: true } : {}),
       })
       setRecord(next)
@@ -180,29 +182,41 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
             </Option>
           </div>
         )}
-        {replacing ? (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            이전 {saved?.kind === 'page' ? '페이지' : '토글'}를 휴지통으로 옮깁니다. 그 안에 직접
-            적은 메모도 함께 옮겨집니다.
-          </p>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-x-4">
+        {!(replacing && saved?.kind === 'page') && (
+          <div className="flex flex-wrap gap-x-4">
+            <Option
+              name={`${id}-kind`}
+              checked={layout === 'inline'}
+              onSelect={() => setKind('inline')}
+            >
+              펼쳐서 추가
+            </Option>
+            <Option
+              name={`${id}-kind`}
+              checked={layout === 'toggle'}
+              onSelect={() => setKind('toggle')}
+            >
+              토글로 접어서 추가
+            </Option>
+            {!replacing && (
               <Option
                 name={`${id}-kind`}
-                checked={kind === 'toggle'}
-                onSelect={() => setKind('toggle')}
-              >
-                페이지에 토글로 추가
-              </Option>
-              <Option
-                name={`${id}-kind`}
-                checked={kind === 'page'}
+                checked={layout === 'page'}
                 onSelect={() => setKind('page')}
               >
                 새 하위 페이지로 만들기
               </Option>
-            </div>
+            )}
+          </div>
+        )}
+        {replacing ? (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            {saved?.kind === 'inline'
+              ? '이전에 저장한 블록을 휴지통으로 옮깁니다. 그 블록을 고친 내용은 사라지고, 사이에 새로 적은 줄은 남습니다.'
+              : `이전 ${saved?.kind === 'page' ? '페이지' : '토글'}를 휴지통으로 옮깁니다. 그 안에 직접 적은 메모도 함께 옮겨집니다.`}
+          </p>
+        ) : (
+          <>
             {picking ? (
               <NotionPicker
                 oauth={!!connection.oauth && !connection.last4}
@@ -217,7 +231,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 break-words text-xs text-ink">
                     저장 위치:{' '}
-                    {kind === 'toggle'
+                    {layout !== 'page'
                       ? describeTarget(connection.target)
                       : describeParent(connection.target)}
                   </p>

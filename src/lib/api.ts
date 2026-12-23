@@ -165,7 +165,8 @@ export function toMeeting(m: ApiMeeting): Meeting {
 
 // ─── Notion ─────────────────────────────────────────────────────────────────
 
-export type NotionKind = 'toggle' | 'page'
+/** inline: 구분선 아래에 펼쳐서 · toggle: 토글 하나로 · page: 새 하위 페이지로 */
+export type NotionKind = 'inline' | 'toggle' | 'page'
 
 export interface NotionConnection {
   connected: boolean

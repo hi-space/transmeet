@@ -79,7 +79,7 @@ async def check(browser, width):
                 state["record"]["job"].update(done=5, total=10)
                 if state["polls"] > 1:
                     state["record"]["job"]["status"] = "done"
-                    state["record"]["saved"] = {"id": "s", "url": PAGE_URL + "#s", "kind": "toggle", "savedAt": "2026-12-23T02:00:05Z"}
+                    state["record"]["saved"] = {"id": "s", "url": PAGE_URL + "#s", "kind": "inline", "savedAt": "2026-12-23T02:00:05Z"}
             result = state["record"]
         elif path == "/meetings" and method == "GET":
             result = [{key: MEETING[key] for key in ("meetingId", "title", "createdAt", "messageCount")}]
@@ -144,18 +144,20 @@ async def check(browser, width):
     await expect(dialog.get_by_text("50%")).to_be_visible()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await expect(dialog.get_by_role("link", name="Notion에서 열기")).to_have_attribute("href", PAGE_URL + "#s")
-    assert saves[0]["label"].endswith("주간 회의") and saves[0]["kind"] == "toggle"
+    assert saves[0]["label"].endswith("주간 회의") and saves[0]["kind"] == "inline"
     assert "# 주간 회의" not in saves[0]["markdown"] and "출시 연기" in saves[0]["markdown"]
     assert "First words." in saves[0]["transcript"] and "First words." not in saves[0]["markdown"]
     assert "replace" not in saves[0]
     await shot("saved")
 
     await dialog.get_by_label("이전에 저장한 내용 교체").check()
-    await expect(dialog.get_by_text("직접 적은 메모도")).to_be_visible()
+    await expect(dialog.get_by_text("사이에 새로 적은 줄은 남습니다")).to_be_visible()
+    await expect(dialog.get_by_label("새 하위 페이지로 만들기")).to_have_count(0)
+    await dialog.get_by_label("토글로 접어서 추가").check()
     await shot("replace")
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
-    assert saves[1]["replace"] is True
+    assert saves[1]["replace"] is True and saves[1]["kind"] == "toggle"
     # 닫았다 열어도 진행 중인 저장을 이어서 보여 준다
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
