@@ -169,12 +169,12 @@ async def scenario(ctx, device, name):
         await emit({"type":"meeting_reply","messageId":edited["messageId"],"phase":"done","text":"Too late"})
         await expect(literal).to_have_value("Monday morning is best.")
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
-        # With suggestions off, the server translation replaces the instant one.
+        # With suggestions off, the on-device translation is final and nothing is sent.
         await switch.click()
         await input_ko.fill("다음 주 가능")
-        cloud_only = await translation_request("다음 주 가능")
-        await translated(cloud_only,"Next week is possible.")
-        await expect(literal).to_have_value("Next week is possible.")
+        await expect(literal).to_have_value(re.compile("next week", re.I), timeout=900)
+        await page.wait_for_timeout(1200)
+        assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'translateMessage')")
         assert not await page.evaluate("window.__recordingRequests.some(r => r.action === 'prepareReply' && r.intent === '다음 주 가능')")
         assert await page.locator(".voice-translation").count() == 1
 
@@ -188,8 +188,7 @@ async def scenario(ctx, device, name):
         chromium = not name.startswith("iPhone")
         if chromium:
             await leave_composing("내일 오전에 봐요")
-            await translated(await translation_request("내일 오전에 봐요"), "See you tomorrow morning.")
-            await expect(literal).to_have_value("See you tomorrow morning.")
+            await expect(literal).to_have_value(re.compile("tomorrow", re.I), timeout=1500)
             await input_ko.blur()
 
         await open_settings()

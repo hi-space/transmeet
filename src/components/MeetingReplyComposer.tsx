@@ -151,14 +151,17 @@ export default function MeetingReplyComposer({
         : (_id: string, signal: AbortSignal) => translateWhileTyping(intent, fallbackModel, signal),
     [intent, pinned, fallbackModel]
   )
-  // 2) 문장이 어느 정도 완성되면: 제안(끄면 서버 번역)으로 바꾼다. 기기 번역이면 1)로 끝난다
+  const draft = useReplyResult(translateDraft, visible, 30)
+  const draftFailed = draft.result?.phase === 'error'
+  // 2) 문장이 어느 정도 완성되면 제안으로 바꾼다. 제안을 끄면 1)로 끝나고,
+  //    언어팩을 못 쓰는 브라우저에서만 서버 번역으로 대신한다
+  const needsServer = draftFailed && !deviceTranslation
   const requestFinal = useMemo(() => {
     if (pinned) return null
     if (suggesting) return context || intent ? (id: string) => onRequest(id, context, intent) : null
-    return intent && !deviceTranslation ? (id: string) => onTranslate(id, intent) : null
-  }, [suggesting, context, intent, pinned, deviceTranslation, onRequest, onTranslate])
+    return intent && needsServer ? (id: string) => onTranslate(id, intent) : null
+  }, [suggesting, context, intent, pinned, needsServer, onRequest, onTranslate])
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
-  const draft = useReplyResult(translateDraft, visible, 30)
   const final = useReplyResult(
     requestFinal,
     visible && connected,
@@ -170,7 +173,6 @@ export default function MeetingReplyComposer({
 
   const choices = final.result?.choices ?? []
   const finalFailed = final.result?.phase === 'error'
-  const draftFailed = draft.result?.phase === 'error'
   const finalText = final.result?.text
   const draftText = draft.result?.text
   // 완성된 제안 > 언어팩 번역 > 쓰는 중인 제안. 번역이 보이면 제안은 다 됐을 때 한 번에 바꾼다
