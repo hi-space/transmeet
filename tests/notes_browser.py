@@ -82,6 +82,8 @@ async def scenario(browser, width):
             result = other_meeting
         elif path == "/me/summary-templates":
             result = {"templates": []}
+        elif path == "/me/notion":
+            result = {"available": True, "connected": False}
         elif path == "/me/email":
             result = {"email": "test@example.com", "status": "none"}
         else:
@@ -203,6 +205,23 @@ async def scenario(browser, width):
     await page.get_by_role("button", name="설정 닫기", exact=True).click()
     await expect(page.get_by_role("tabpanel", name="대화", exact=True)).to_have_count(0)
     await expect(textbox).to_be_visible()
+    # The heading button drives the same setting, and hiding keeps the open tool.
+    conversation = page.get_by_role("tabpanel", name="대화", exact=True)
+    await page.get_by_role("button", name="대화 보이기", exact=True).click()
+    await expect(conversation).to_be_visible()
+    if width >= 1024:
+        await page.get_by_role("tab", name="요약", exact=True).click()
+        await page.get_by_role("button", name="대화 숨기기", exact=True).click()
+        await page.get_by_role("button", name="대화 보이기", exact=True).click()
+        await page.get_by_role("button", name="대화 숨기기", exact=True).click()
+        await expect(page.get_by_role("tabpanel", name="요약", exact=True)).to_be_visible()
+        await page.get_by_role("tab", name="내 메모", exact=True).click()
+    else:
+        await page.get_by_role("button", name="대화 숨기기", exact=True).click()
+    await expect(conversation).to_have_count(0)
+    await expect(textbox).to_be_visible()
+    await page.get_by_role("button", name="대화 보이기", exact=True).click()
+    await page.get_by_role("button", name="대화 숨기기", exact=True).click()
     count = await page.evaluate("window.__recordingRequests.filter(r => r.action === 'sendAudio').length")
     await page.wait_for_function("count => window.__recordingRequests.filter(r => r.action === 'sendAudio').length > count", arg=count)
     await page.evaluate("""async () => {

@@ -2948,6 +2948,14 @@ export default function Home() {
     }
   }
 
+  const toggleConversation = () => {
+    const showConversation = !settings.showConversation
+    updateSettings({ showConversation })
+    if (showConversation) changeTab('voice')
+    // 대화를 숨겨도 옆에서 보던 요약·페이지가 메모로 바뀌지 않게 한다
+    else if (activeTab === 'voice') setActiveTab(rightPanel)
+  }
+
   const openNote = (id: string) => {
     changeTab('notes')
     setMessageJump({ id, target: 'notes' })
@@ -3102,6 +3110,15 @@ export default function Home() {
                   )}
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={toggleConversation}
+                aria-label={settings.showConversation ? '대화 숨기기' : '대화 보이기'}
+                title={settings.showConversation ? '대화 숨기기' : '대화 보이기'}
+                className="ui-icon-button"
+              >
+                <Icon name={settings.showConversation ? 'eye' : 'eyeOff'} className="h-3.5 w-3.5" />
+              </button>
               {(activeMeeting?.brief || isBriefRefreshing) && (
                 <button
                   type="button"
