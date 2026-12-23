@@ -37,7 +37,8 @@ const withPWA = withPWAInit({
   },
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
-  reloadOnOnline: true,
+  // 온라인으로 돌아올 때 새로고침하면 진행 중인 녹음과 보관해 둔 오디오가 사라진다
+  reloadOnOnline: false,
 })
 
 /** @type {import('next').NextConfig} */

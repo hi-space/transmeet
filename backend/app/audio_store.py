@@ -83,6 +83,13 @@ async def upload_part(
     return key
 
 
+async def put_wav(key: str, wav: bytes) -> None:
+    if not config.AUDIO_BUCKET:
+        raise RuntimeError("녹음 저장소가 설정되지 않았습니다.")
+    async with s3_client() as s3:
+        await s3.put_object(Bucket=config.AUDIO_BUCKET, Key=key, Body=wav, ContentType="audio/wav")
+
+
 async def _list_parts(s3, meeting_id: str) -> List[dict]:
     parts: List[dict] = []
     paginator = s3.get_paginator("list_objects_v2")

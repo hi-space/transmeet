@@ -14,7 +14,7 @@ function statusText(item: FileImportState): string {
     case 'translating':
       return item.total ? `대화로 등록 중… ${item.done ?? 0}/${item.total}` : '대화로 등록 중…'
     case 'done':
-      return `${item.done ?? 0}개 발화를 등록했습니다`
+      return item.done ? `${item.done}개 발화를 등록했습니다` : '등록할 말소리가 없었습니다'
     case 'error':
       return item.message ?? '파일을 가져오지 못했습니다'
   }

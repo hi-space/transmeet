@@ -51,6 +51,13 @@ export default function EmailNotifySetting({ settings, onUpdate }: Props) {
             {notice && <p className="text-muted">{notice}</p>}
           </div>
 
+          {info?.step === 'delivery' && info.sandbox && (
+            <p className="ui-setting-hint">
+              지금은 메일 서비스가 시험 환경이라 인증한 주소로만 보냅니다.
+              {info.dailyLimit ? ` 전체 사용자를 합쳐 하루 ${info.dailyLimit}통까지 보냅니다.` : ''}
+            </p>
+          )}
+
           {info?.step === 'account' && (
             <form
               className="space-y-2"

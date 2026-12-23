@@ -122,6 +122,16 @@ export interface SttFallbackServerMessage {
 export interface PongServerMessage {
   type: 'pong'
   timestamp: string
+  /** 서버가 이 연결에서 마지막으로 처리한 녹음 조각 순번 */
+  audioSeq?: number | null
+}
+
+/** 끊긴 동안 보관했다가 다시 보낸 조각을 서버가 받았다 (error 면 받을 수 없는 조각이다) */
+export interface RecoverAckServerMessage {
+  type: 'recover_ack'
+  audioStream: string
+  audioSeq: number
+  error?: string
 }
 
 // ─── 파일 가져오기 ────────────────────────────────────────────────────────────
@@ -197,6 +207,7 @@ export type WsServerMessage =
   | AudioReadyServerMessage
   | ErrorServerMessage
   | PongServerMessage
+  | RecoverAckServerMessage
 import type { SttProvider, SttStatus } from '@/lib/sttProviders'
 
 export interface SttStatusServerMessage extends SttStatus {

@@ -77,6 +77,7 @@ from .auth import AuthError, owns_meeting, verify_id_token_async
 from .config import config
 from .language_settings import parse_language_settings, resolve_translation_target
 from .meeting_replies import prepare_reply
+from . import recovery
 from .page_agent import (
     PageRequestError,
     check_meeting_id,
@@ -127,6 +128,10 @@ SEGMENT_MERGE_DELAY_SECS = 2.0  # Transcribe: wait this long before translating 
 # 무한 반복되어 0.5 vCPU 태스크를 태우고, 같은 태스크를 쓰는 다른 연결까지 느려진다.
 TRANSCRIBE_MAX_START_FAILURES = 3
 TRANSCRIBE_RETRY_COOLDOWN_SECS = 2.0
+# 쉼 없이 말하면 Transcribe 가 문장을 오래 확정하지 않는다. 이 시간을 넘기면 세션을 바꿔 확정시킨다.
+TRANSCRIBE_MAX_PARTIAL_SECS = 30.0
+# 세션을 바꿀 때 이전 세션의 마지막 확정을 기다리는 시간. 넘으면 미확정 문장을 그대로 저장한다.
+TRANSCRIBE_ROTATE_WAIT_SECS = 8.0
 
 # 녹음 오디오를 S3 구간으로 올리는 크기. 16 kHz × 2 바이트 × 60초 — 예기치 않게 죽어도 잃는 건 1분 이내.
 AUDIO_PART_BYTES = 1_920_000
@@ -241,6 +246,14 @@ class ConnectionState:
     # 실시간 엔진 확정 발화의 동시 번역 수. 녹음 스냅샷(replace)끼리 같은 객체를 공유한다.
     translation_slots: asyncio.Semaphore = field(
         default_factory=lambda: asyncio.Semaphore(TRANSLATION_CONCURRENCY))
+    # 아직 확정되지 않은 Transcribe 문장 (result_id, text, language). 확정 없이 세션이 끝나면 이것을 저장한다.
+    pending_partial: Optional[tuple] = None
+    # 마지막으로 인식 결과를 받은 시각. 끊긴 연결을 늦게 마무리해도 발화가 제 시각에 놓인다.
+    last_stt_at: Optional[str] = None
+    # 끊겼다가 다시 붙은 화면의 연결 — 끊긴 동안 확정된 발화를 여기로 보낸다.
+    resumed: bool = False
+    # 이 연결에서 마지막으로 처리한 녹음 조각 순번 (pong 으로 알려 준다)
+    audio_seq: Optional[int] = None
     seg_last_speaker: Optional[str] = None  # 버퍼에 있는 마지막 화자 (화자 변경 감지용)
     # Translation timing: "sentence" | "realtime" | "manual"
     translation_timing: str = "sentence"
@@ -326,7 +339,10 @@ def _start_flush(state: "ConnectionState", conn_id: str) -> None:
     started_at = state.audio_started_at
     state.audio_pcm.clear()
     state.audio_started_at = None
+    _start_upload(meeting_id, conn_id, pcm, started_at)
 
+
+def _start_upload(meeting_id: str, conn_id: str, pcm: bytes, started_at: Optional[datetime]) -> None:
     async def _upload() -> None:
         try:
             await audio_store.upload_part(meeting_id, conn_id, pcm, started_at)
@@ -378,6 +394,8 @@ async def flush_all_audio() -> None:
     """프로세스 종료(SIGTERM) 때 main.py lifespan 이 부른다. ECS 는 기본 30초를 기다려 준다."""
     for conn_id, st in list(active_connections.items()):
         _start_flush(st, conn_id)
+    for key in list(_recoveries):
+        _finish_recovery(key, transcribe=False)
     tasks = [t for pending in _pending_uploads.values() for t in pending]
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -592,6 +610,7 @@ async def _process_segment(
     if device_fields:
         await persist()
 
+    delivered = True
     # ── 3: Push final subtitle ─────────────────────────────────────────────────
     try:
         await _safe_send(ws, {
@@ -608,10 +627,56 @@ async def _process_segment(
             "timestamp": timestamp,
         })
     except Exception:
+        delivered = False
         logger.warning("[process_segment] WS send (done) failed for message_id=%s", message_id)
 
     if not device_fields:
         await persist()
+    if not delivered and meeting_id:
+        await _deliver_missed(state.user_id, meeting_id, {
+            "id": message_id, "speaker": speaker,
+            "originalText": original_text, "translatedText": translated_text,
+            "detectedLanguage": detected_language, "targetLanguage": translation_target,
+            "timestamp": timestamp,
+        })
+
+
+# 연결이 끊긴 뒤 확정돼 화면에 못 보낸 발화: user_id → [(만든 시각, 이벤트)]. DB 에는 이미 있다.
+_missed_messages: Dict[str, List[tuple]] = {}
+MISSED_TTL_SECS = 600
+MISSED_MAX = 200
+
+
+async def _deliver_missed(user_id: str, meeting_id: str, message: dict) -> None:
+    """다시 붙은 화면이 있으면 바로 보내고, 없으면 붙을 때까지 잠시 둔다."""
+    payload = {"type": "import_message", "importId": "", "meetingId": meeting_id, "message": message}
+    delivered = False
+    for st in list(active_connections.values()):
+        if st.user_id == user_id and st.resumed:
+            try:
+                await _safe_send(st.ws, payload)
+                delivered = True
+            except Exception:
+                pass
+    if delivered:
+        return
+    now = asyncio.get_running_loop().time()
+    for owner, items in list(_missed_messages.items()):
+        fresh = [item for item in items if now - item[0] < MISSED_TTL_SECS]
+        if fresh:
+            _missed_messages[owner] = fresh
+        else:
+            _missed_messages.pop(owner)
+    items = _missed_messages.setdefault(user_id, [])
+    items.append((now, payload))
+    del items[:-MISSED_MAX]
+
+
+async def _send_missed(state: "ConnectionState") -> None:
+    now = asyncio.get_running_loop().time()
+    for created, payload in _missed_messages.pop(state.user_id, []):
+        if now - created < MISSED_TTL_SECS:
+            await _safe_send(state.ws, payload)
 
 
 def _apply_segment_filters(
@@ -716,7 +781,7 @@ async def _flush_seg_buffer(state: "ConnectionState", ws: WebSocket) -> None:
         else:
             merged.append((text, speaker, lang))
 
-    timestamp = _iso_now()
+    timestamp = state.last_stt_at or _iso_now()
     for text, speaker, lang in merged:
         task = asyncio.create_task(_process_segment(ws, text, speaker, lang, replace(state), timestamp))
         state.segment_tasks.add(task)
@@ -725,13 +790,41 @@ async def _flush_seg_buffer(state: "ConnectionState", ws: WebSocket) -> None:
 
 # ─── Transcribe: persistent streaming session ────────────────────────────────
 
+def _keep_pending_partial(state: "ConnectionState") -> bool:
+    """확정되지 못한 문장을 번역·저장 버퍼로 옮긴다. 옮긴 것이 있으면 True."""
+    pending, state.pending_partial = state.pending_partial, None
+    if pending is None:
+        return False
+    _, text, language = pending
+    if not _apply_segment_filters(text, language):
+        return False
+    logger.info("[Transcribe] Keeping unfinished sentence: transcript=%r", text)
+    state.seg_buffer.append((text, state.speaker, language))
+    state.seg_last_speaker = state.speaker
+    return True
+
+
 async def _run_transcribe_streaming(
     state: ConnectionState,
     ws: WebSocket,
     connection_id: str,
 ) -> None:
+    """한 녹음의 Transcribe 세션을 이어 간다. 오래 확정되지 않는 문장이 있으면 세션만 바꾼다.
+
+    오디오 큐는 세션끼리 이어 쓰므로 바꾸는 동안 들어온 오디오도 다음 세션이 받는다.
     """
-    Persistent AWS Transcribe Streaming session for one recording.
+    while await _transcribe_session(state, ws, connection_id):
+        logger.info("[Transcribe] Session rotated to finalize a long sentence: connection_id=%s", connection_id)
+
+
+async def _transcribe_session(
+    state: ConnectionState,
+    ws: WebSocket,
+    connection_id: str,
+) -> bool:
+    """
+    One AWS Transcribe Streaming session. Returns True when it ended only to
+    finalize an overlong sentence, so the recording continues in a new session.
 
     Lifecycle:
       startRecording → this task is created
@@ -791,11 +884,18 @@ async def _run_transcribe_streaming(
                 })
             except Exception:
                 pass
-        return
+        return False
+
+    rotate = False        # 긴 문장을 확정시키려고 세션을 끝내는 중
+    sender_done = False   # 큐를 더 읽지 않는다
+    rotated = False       # 녹음 종료가 아니라 교체로 끝났다
+    partial_id: Optional[str] = None
+    partial_since = 0.0
 
     detected_lang: str = mapped_lang[:2].lower() if mapped_lang else "en"
 
     async def _send_audio() -> None:
+        nonlocal sender_done, rotated
         try:
             while True:
                 chunk = await state.audio_queue.get()
@@ -803,15 +903,21 @@ async def _run_transcribe_streaming(
                     await stream.input_stream.end_stream()
                     break
                 await stream.input_stream.send_audio_event(audio_chunk=chunk)
+                if rotate:
+                    rotated = True
+                    await stream.input_stream.end_stream()
+                    break
         except asyncio.CancelledError:
             await stream.input_stream.end_stream()
             raise
         except Exception:
             logger.exception("[Transcribe] _send_audio error for connection_id=%s", connection_id)
             await stream.input_stream.end_stream()
+        finally:
+            sender_done = True
 
     async def _collect_results() -> None:
-        nonlocal detected_lang
+        nonlocal detected_lang, rotate, partial_id, partial_since
         # TranscriptResultStream은 AsyncIterable이므로 __aiter__()로 iterator를 먼저 획득
         output_iter = stream.output_stream.__aiter__()
         try:
@@ -819,14 +925,14 @@ async def _run_transcribe_streaming(
                 try:
                     event = await asyncio.wait_for(
                         output_iter.__anext__(),
-                        timeout=30.0,
+                        timeout=TRANSCRIBE_ROTATE_WAIT_SECS if rotate else 30.0,
                     )
                 except StopAsyncIteration:
                     break
                 except asyncio.TimeoutError:
                     logger.warning(
-                        "[Transcribe] Stream idle 30s — ending session for connection_id=%s",
-                        connection_id,
+                        "[Transcribe] Stream idle (rotating=%s) — ending session for connection_id=%s",
+                        rotate, connection_id,
                     )
                     break
                 if not isinstance(event, TranscribeEvent):
@@ -835,6 +941,10 @@ async def _run_transcribe_streaming(
                     lc = getattr(result, "language_code", None) or ""
                     if lc:
                         detected_lang = lc[:2].lower()
+
+                    if not result.is_partial:
+                        # 빈 확정이라도 Transcribe 가 결론을 낸 것이므로 미확정 문장은 버린다
+                        state.pending_partial = None
 
                     alts = result.alternatives or []
                     if not alts:
@@ -846,8 +956,15 @@ async def _run_transcribe_streaming(
 
                     # partial 번역도 방향을 알아야 하므로 partial/final 모두 언어를 해석한다.
                     language = resolve_detected_language(detected_lang, transcript_text)
+                    state.last_stt_at = _iso_now()
 
                     if result.is_partial:
+                        state.pending_partial = (result.result_id, transcript_text, language)
+                        clock = asyncio.get_running_loop().time()
+                        if result.result_id != partial_id:
+                            partial_id, partial_since = result.result_id, clock
+                        elif clock - partial_since >= TRANSCRIBE_MAX_PARTIAL_SECS:
+                            rotate = True
                         # Live partial → pending bubble on frontend (not committed)
                         # last_confirmed_speaker: 마지막 final에서 확인된 화자 사용
                         # (첫 발화 전엔 default "speaker1", 이후엔 실제 화자 반영)
@@ -934,18 +1051,22 @@ async def _run_transcribe_streaming(
         finally:
             # output stream이 어떤 이유로 끝나든 _send_audio()가 queue.get()에 블록되지 않도록 sentinel 전송
             # → gather()가 완료되고 transcribe_task.done()이 True → 다음 sendAudio에서 자동 재시작 발동
-            try:
+            # 이미 읽기를 끝냈으면 넣지 않는다 — 큐를 이어받는 다음 세션이 시작하자마자 끝난다
+            if not sender_done:
                 state.audio_queue.put_nowait(None)
-            except Exception:
-                pass
 
     try:
         await asyncio.gather(_send_audio(), _collect_results())
         logger.info("[Transcribe] Session ended: connection_id=%s", connection_id)
     except asyncio.CancelledError:
+        # 미확정 문장은 취소한 쪽(_stop_recording)이 저장한다
         logger.info("[Transcribe] Session cancelled: connection_id=%s", connection_id)
+        return False
     except Exception:
         logger.exception("[Transcribe] Session failed for connection_id=%s", connection_id)
+    if _keep_pending_partial(state):
+        await _flush_seg_buffer(state, ws)
+    return rotated
 
 
 # 일시 오류(모델 지연·타임아웃) 뒤 같은 녹음을 새 연결로 이어 가는 횟수. 인식 결과가
@@ -1387,11 +1508,11 @@ async def _feed_stt(
             logger.warning("[ws] restarting Transcribe: connection_id=%s failures=%d",
                            connection_id, state.transcribe_fail_count)
             state.audio_queue = asyncio.Queue()
-            state.seg_buffer.clear()
-            state.seg_last_speaker = None
             if state.seg_flush_task and not state.seg_flush_task.done():
                 state.seg_flush_task.cancel()
                 state.seg_flush_task = None
+            # 이전 세션이 확정한 문장은 번역을 기다리던 중이라도 버리지 않는다
+            await _flush_seg_buffer(state, ws)
             state.transcribe_task = asyncio.create_task(_run_transcribe_streaming(state, ws, connection_id))
         if state.native_recording:
             # A retained native part can span multiple one-second Transcribe AudioEvents.
@@ -1882,6 +2003,9 @@ async def _end_meeting(
         # Transcribe의 마지막 확정 발언은 정지 후에도 번역·저장 중일 수 있다.
         if state.segment_tasks:
             await asyncio.gather(*list(state.segment_tasks), return_exceptions=True)
+        if await _wait_recoveries(meeting_id):
+            # 방금 등록된 발화는 화면이 보낸 목록에 없다 — 저장된 대화로 요약한다
+            inline_messages = None
         async with dynamodb_client() as ddb:
             try:
                 await ddb.update_item(
@@ -2120,14 +2244,128 @@ async def _handle_start_import(state: ConnectionState, ws: WebSocket, data: dict
         await _send_to_user(user_id, payload)
 
     # 연결이 끊겨도 끝까지 저장한다 — 연결 상태와 무관한 모듈 태스크로 둔다
-    task = asyncio.create_task(importer.run_import(
+    _track_import(job.meeting_id, importer.run_import(
         job, send=send, translate=_translate_text, persist=_persist_import_message,
     ))
+
+
+def _track_import(meeting_id: str, coroutine) -> None:
+    task = asyncio.create_task(coroutine)
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
-    running = _running_imports.setdefault(job.meeting_id, set())
+    running = _running_imports.setdefault(meeting_id, set())
     running.add(task)
     task.add_done_callback(running.discard)
+
+
+# ─── 끊긴 동안의 녹음 ─────────────────────────────────────────────────────────
+
+_received_audio = recovery.ReceivedAudio()
+# (user_id, meeting_id, 녹음 ID) → 모으는 중인 조각. 연결이 다시 끊겨도 이어지도록 프로세스에 둔다.
+_recoveries: Dict[tuple, recovery.Recovery] = {}
+
+
+async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dict) -> None:
+    """재연결한 화면이 보관해 둔 조각 하나를 받는다. 처리했거나 받을 수 없으면 ack 로 지우게 한다."""
+    ref = recovery.audio_ref(data)
+    if ref is None:
+        return
+    stream, seq = ref
+
+    async def ack(**extra) -> None:
+        await _safe_send(ws, {"type": "recover_ack", "audioStream": stream, "audioSeq": seq, **extra})
+
+    if (state.user_id, stream, seq) in _received_audio:
+        await ack()
+        return
+    try:
+        # 일시 오류면 ack 하지 않는다 — 화면이 보관했다가 다시 보낸다
+        meeting_id = await _claim_meeting(state, data.get("meetingId"), raise_on_error=True)
+    except Exception:
+        return
+    try:
+        if not meeting_id:
+            raise ValueError("녹음을 저장할 회의를 확인할 수 없습니다.")
+        captured, sent = recovery.capture_times(data)
+        pcm = _streaming_pcm(data.get("audioData") or "")
+        source_lang, target = parse_language_settings("transcribe", data)
+    except ValueError as exc:
+        logger.warning("[recover] rejected chunk seq=%s: %s", seq, exc)
+        await ack(error=str(exc))
+        return
+    key = (state.user_id, meeting_id, stream)
+    current = _recoveries.get(key)
+    if current is None:
+        current = _recoveries[key] = recovery.Recovery(
+            state.user_id, meeting_id, source_lang, target, data.get("modelId") or config.TRANSLATION_MODEL_ID,
+        )
+    if not current.add(seq, captured, sent, pcm, datetime.now(timezone.utc)):
+        await ack(error="보관한 녹음이 너무 길어 일부를 저장하지 못했습니다.")
+        return
+    _received_audio.add(state.user_id, stream, seq)
+    if current.idle_task is not None:
+        current.idle_task.cancel()
+
+    async def finish_when_idle() -> None:
+        await asyncio.sleep(recovery.IDLE_SECS)
+        current.idle_task = None
+        _finish_recovery(key)
+
+    current.idle_task = asyncio.create_task(finish_when_idle())
+    await ack()
+
+
+def _finish_recovery(key: tuple, *, transcribe: bool = True) -> None:
+    """모은 조각을 구간별로 보관하고 받아쓰기를 시작한다. 프로세스가 내려갈 때는 보관만 한다."""
+    current = _recoveries.pop(key, None)
+    if current is None:
+        return
+    if current.idle_task is not None:
+        current.idle_task.cancel()
+    for started_at, pcm in recovery.split_runs(current.chunks):
+        _start_upload(current.meeting_id, uuid4().hex, pcm, started_at)
+        if not transcribe or len(pcm) < recovery.BYTES_PER_SEC:
+            continue  # 1초 미만은 받아쓸 말이 없다
+        _track_import(current.meeting_id, _transcribe_recovered(current, started_at, pcm))
+
+
+async def _transcribe_recovered(item: recovery.Recovery, started_at: datetime, pcm: bytes) -> None:
+    import_id = uuid4().hex
+    seconds = round(len(pcm) / recovery.BYTES_PER_SEC)
+    length = f"{seconds // 60}분 {seconds % 60}초" if seconds >= 60 else f"{seconds}초"
+    job = importer.ImportJob(
+        meeting_id=item.meeting_id, import_id=import_id, file_name=f"연결이 끊긴 동안의 녹음 ({length})",
+        kind="audio", ext="wav", key=importer.upload_key(item.meeting_id, import_id, "wav"),
+        source_lang=item.source_lang, translation_target=item.translation_target,
+        model_id=item.model_id, started_at=started_at,
+    )
+
+    async def send(payload: dict) -> None:
+        await _send_to_user(item.user_id, payload)
+
+    try:
+        await audio_store.put_wav(job.key, _pcm_wav(pcm))
+    except Exception:
+        logger.exception("[recover] upload failed meeting_id=%s bytes=%d", item.meeting_id, len(pcm))
+        await send({"type": "import_status", "meetingId": job.meeting_id, "importId": import_id,
+                    "fileName": job.file_name, "kind": "audio", "phase": "error",
+                    "message": "끊긴 동안의 녹음을 받아 적지 못했습니다. 녹음 파일에는 남아 있습니다."})
+        return
+    await importer.run_import(job, send=send, translate=_translate_text, persist=_persist_import_message)
+
+
+async def _wait_recoveries(meeting_id: str) -> bool:
+    """종료 처리 전에 끊긴 구간의 받아쓰기를 기다린다. 기다린 것이 있으면 True."""
+    for key in [k for k in _recoveries if k[1] == meeting_id]:
+        _finish_recovery(key)
+    tasks = [t for t in _running_imports.get(meeting_id, set()) if not t.done()]
+    if tasks:
+        await asyncio.wait(tasks, timeout=RECOVERY_WAIT_SECS)
+    return bool(tasks)
+
+
+# 종료 화면은 6분까지 기다린다. 요약 시간을 남기고 이만큼만 기다린다.
+RECOVERY_WAIT_SECS = 150
 
 
 async def _handle_clear_messages(state: ConnectionState, ws: WebSocket, data: dict) -> None:
@@ -2144,6 +2382,8 @@ async def _handle_clear_messages(state: ConnectionState, ws: WebSocket, data: di
     for import_id, (owner, job, _) in list(_pending_imports.items()):
         if owner == state.user_id and job.meeting_id == meeting_id:
             _pending_imports.pop(import_id, None)
+    for key in [k for k in _recoveries if k[:2] == (state.user_id, meeting_id)]:
+        _finish_recovery(key, transcribe=False)  # 대화만 지운다 — 녹음은 남긴다
     stopped = [t for t in _running_imports.get(meeting_id, set()) if not t.done()]
     for task in stopped:
         task.cancel()
@@ -2220,6 +2460,7 @@ async def _stop_recording(state: ConnectionState, ws: WebSocket, connection_id: 
         if state.seg_flush_task and not state.seg_flush_task.done():
             state.seg_flush_task.cancel()
             state.seg_flush_task = None
+        _keep_pending_partial(state)
         await _flush_seg_buffer(state, ws)
     else:
         # Finish all buffered utterances before ending the recording.
@@ -2342,7 +2583,12 @@ async def ws_endpoint(
             data = await _receive_action(state)
             action = data.get("action")
             if action == "ping":
-                await _safe_send(ws, {"type": "pong", "timestamp": _iso_now()})
+                await _safe_send(ws, {"type": "pong", "timestamp": _iso_now(), "audioSeq": state.audio_seq})
+
+            elif action == "resume":
+                # 연결이 끊겼다가 다시 붙은 화면 — 그 사이 확정된 발화를 보낸다
+                state.resumed = True
+                await _send_missed(state)
 
             elif action == "refreshAuth":
                 # 이메일 인증 뒤 새 클레임을 반영하되, 진행 중인 녹음과 미팅 소유자는 유지한다.
@@ -2670,7 +2916,17 @@ async def ws_endpoint(
             elif action == "sendNativeAudio":
                 await _receive_native_audio(state, data, connection_id)
 
+            elif action == "recoverAudio":
+                await _handle_recover_audio(state, ws, data)
+
+            elif action == "recoverEnd":
+                _finish_recovery((state.user_id, data.get("meetingId"), data.get("audioStream")))
+
             elif action == "sendAudio":
+                ref = recovery.audio_ref(data)
+                if ref is not None:
+                    _received_audio.add(state.user_id, *ref)
+                    state.audio_seq = ref[1]
                 if not state.stt_ready or state.native_recording:
                     continue
                 capacity.touch(state.stt_provider)
@@ -2702,9 +2958,10 @@ async def ws_endpoint(
             state.native_session.drained.add_done_callback(lambda _: _cleanup_ws_lock(ws))
         else:
             try:
-                if state.speech_stream is not None:
+                if state.stt_ready or state.speech_stream is not None or state.seg_buffer:
+                    # 확정 대기·병합 대기 중인 문장까지 저장하고 끝낸다
                     await _stop_recording(state, ws, connection_id)
-                if state.stt_streaming and state.segment_tasks:
+                if state.segment_tasks:
                     # 밀린 번역은 취소하지 않고 마저 저장되게 둔다.
                     await asyncio.wait(list(state.segment_tasks), timeout=30)
             finally:

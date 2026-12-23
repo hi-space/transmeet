@@ -28,6 +28,7 @@ import {
   releaseDeviceTranslation,
 } from '@/lib/deviceTranslation'
 import { mergeNotesAfterLoad } from '@/lib/notes'
+import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
 import MeetingContentStatus from '@/components/MeetingContentStatus'
@@ -48,6 +49,8 @@ import { iosRecordingChannel, iosRecordingCommand } from '@/lib/iosRecording'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { IMPORT_ACCEPT, useFileImport } from '@/hooks/useFileImport'
 import FileImportStatus from '@/components/FileImportStatus'
+import ExportDialog from '@/components/ExportDialog'
+import HeldAudioStatus from '@/components/HeldAudioStatus'
 import { useSettings } from '@/hooks/useSettings'
 import { useSummaryResize } from '@/hooks/useSummaryResize'
 import { useMeetingBrief } from '@/hooks/useMeetingBrief'
@@ -1696,6 +1699,7 @@ export default function Home() {
     sendEndMeeting,
     sendPrepareAudio,
     sendImportAction,
+    heldAudio,
   } = useWebSocket({
     meetingId: activeMeetingId,
     onMessage: handleWsMessage,
@@ -1733,7 +1737,7 @@ export default function Home() {
           meeting.id === meetingId && !meeting.messages.some((m) => m.id === message.id)
             ? {
                 ...meeting,
-                messages: [...meeting.messages, message],
+                messages: insertByTime(meeting.messages, message),
                 messageCount: (meeting.messageCount ?? meeting.messages.length) + 1,
               }
             : meeting
@@ -1768,6 +1772,7 @@ export default function Home() {
     if (!sendImportAction({ action: 'clearMessages', meetingId: activeMeetingId }))
       setRecordingNotice('서버에 연결되지 않아 대화를 지우지 못했습니다.')
   }, [activeMeetingId, sendImportAction])
+  const [exportOpen, setExportOpen] = useState(false)
   const activeImports = Object.values(fileImport.imports).filter(
     (item) => item.meetingId === activeMeetingId
   )
@@ -1885,6 +1890,7 @@ export default function Home() {
   if (nativeState.protectedMeetingIds)
     nativeProtectedMeetings.current = new Set(nativeState.protectedMeetingIds)
   const isRecording = webRecording || nativeRecording
+  const recordingOffline = HAS_API && webRecording && wsStatus !== 'connected'
   const nativeSettings = useMemo(
     () => ({
       sttProvider: settings.sttProvider,
@@ -1972,6 +1978,8 @@ export default function Home() {
       console.warn('[WS] Reconnected during recording — resending startRecording')
       // 백엔드가 선택한 엔진을 다시 시도한다 — 안 되면 다시 stt_fallback 이 온다
       setSttFallback(null)
+      // 끊기기 전의 미확정 자막 — 서버가 확정해 따로 보내 준다
+      setPendingTranscript(null)
       startRecording({
         sttProvider: settings.sttProvider,
         sttStreaming: sttStreamingRequested,
@@ -3059,6 +3067,7 @@ export default function Home() {
       <Header
         isRecording={isRecording}
         wsStatus={HAS_API ? wsStatus : undefined}
+        recordingOffline={recordingOffline}
         onToggleSidebar={() => setSidebarOpen((value) => !value)}
         sidebarOpen={sidebarOpen}
         onToggleQuickTranslate={() => setQuickTranslateOpen((value) => !value)}
@@ -3242,7 +3251,7 @@ export default function Home() {
                     key={activeMeetingId}
                     isVisible={desktopLayout || activeTab === 'voice'}
                     messages={activeMeeting?.messages ?? []}
-                    isRecording={isRecording}
+                    isRecording={isRecording && !recordingOffline}
                     isProcessing={isTtsPending}
                     playingMessageId={playingMessageId}
                     isMessageLoading={isMessageLoading}
@@ -3463,6 +3472,7 @@ export default function Home() {
                   wsConnected={wsStatus === 'connected'}
                   audioPrep={activeAudioPrep}
                   onDownloadAudio={handleDownloadAudio}
+                  onExport={() => setExportOpen(true)}
                   onImportFile={() => importInputRef.current?.click()}
                   onClearMessages={
                     (activeMeeting?.messages.length ?? 0) > 0 ||
@@ -3483,6 +3493,13 @@ export default function Home() {
                   >
                     {nativeError || nativeState.message}
                   </div>
+                )}
+                {(recordingOffline || heldAudio.ms > 0 || heldAudio.error) && (
+                  <HeldAudioStatus
+                    held={heldAudio}
+                    connected={wsStatus === 'connected'}
+                    onRetry={wsStatus === 'error' ? connect : undefined}
+                  />
                 )}
                 {captureInterruption && (
                   <div
@@ -3568,6 +3585,9 @@ export default function Home() {
         >
           <MeetingSidebar {...sidebarProps} />
         </Dialog>
+      )}
+      {exportOpen && activeMeeting && (
+        <ExportDialog meeting={activeMeeting} onClose={() => setExportOpen(false)} />
       )}
       {clearConfirmOpen && (
         <Dialog labelledBy="clear-messages-title" onClose={() => setClearConfirmOpen(false)}>

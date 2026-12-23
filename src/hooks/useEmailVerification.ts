@@ -8,9 +8,7 @@ import {
   verifyAccountEmailCode,
 } from '@/lib/cognito'
 
-type Info =
-  | { step: 'account'; email: string }
-  | { step: 'delivery'; email: string; status: EmailStatus['status'] }
+type Info = { step: 'account'; email: string } | ({ step: 'delivery' } & EmailStatus)
 type Action = 'check' | 'start' | 'resend' | 'confirm'
 
 function errorMessage(error: unknown): string {

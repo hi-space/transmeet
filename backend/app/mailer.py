@@ -214,7 +214,13 @@ def build_meeting_email(
 
 
 async def email_verified(email: str) -> bool:
+    """이 주소로 보낼 수 있는지. 샌드박스가 풀린 계정이면 수신자 인증이 필요 없다."""
     async with sesv2_client() as ses:
+        try:
+            if (await ses.get_account()).get("ProductionAccessEnabled"):
+                return True
+        except ClientError:
+            logger.warning("[mail] get_account failed — assuming sandbox", exc_info=True)
         try:
             identity = await ses.get_email_identity(EmailIdentity=email)
         except ClientError as e:

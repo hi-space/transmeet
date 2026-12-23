@@ -347,6 +347,9 @@ export class TransmeetStack extends cdk.Stack {
         resources: [`arn:aws:ses:${REGION}:${this.account}:identity/*`],
       })
     );
+    emailRole.addToPolicy(
+      new iam.PolicyStatement({ actions: ['ses:GetAccount'], resources: ['*'] })
+    );
     // 발신 도메인 identity 는 CDK 만 관리한다 — 코드 실수로 지워지면 메일 발송이 통째로 멈춘다
     emailRole.addToPolicy(
       new iam.PolicyStatement({
@@ -531,6 +534,14 @@ export class TransmeetStack extends cdk.Stack {
       assumedBy: new iam.ServicePrincipal('ecs-tasks.amazonaws.com'),
     });
 
+    // 직접 입력한 문장의 음성 (backend/app/ws_handler.py _handle_tts_request)
+    wsTaskRole.addToPolicy(
+      new iam.PolicyStatement({ actions: ['polly:SynthesizeSpeech'], resources: ['*'] })
+    );
+    // 샌드박스가 풀린 계정이면 수신자 인증을 건너뛴다 (backend/app/mailer.py)
+    wsTaskRole.addToPolicy(
+      new iam.PolicyStatement({ actions: ['ses:GetAccount'], resources: ['*'] })
+    );
     wsTaskRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['sagemaker:InvokeEndpoint', 'sagemaker:DescribeEndpoint'],

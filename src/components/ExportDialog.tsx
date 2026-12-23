@@ -1,0 +1,124 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import type { Meeting } from '@/types/meeting'
+import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
+import { fetchPageHtml } from '@/lib/pageHtml'
+import { buildMeetingMarkdown, exportFileName, saveMarkdown } from '@/lib/meetingExport'
+import Dialog from '@/components/ui/Dialog'
+import Icon from '@/components/ui/Icon'
+import Switch from '@/components/ui/Switch'
+
+interface Props {
+  meeting: Meeting
+  onClose: () => void
+}
+
+/** 요약·회의 페이지·대화를 Markdown 파일 하나로 저장한다. */
+export default function ExportDialog({ meeting, onClose }: Props) {
+  const pageUrl = meeting.page?.url
+  const [includeTranscript, setIncludeTranscript] = useState(false)
+  // 저장 창은 클릭 직후에만 열 수 있어(사용자 제스처) 페이지는 미리 받아 둔다
+  const [page, setPage] = useState<{ text?: string; failed?: boolean }>({})
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPage({})
+    if (!pageUrl) return
+    const controller = new AbortController()
+    fetchPageHtml(pageUrl, controller.signal)
+      .then((html) => {
+        if (!controller.signal.aborted) setPage({ text: htmlToMarkdown(html) })
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        console.error('Failed to load page for export:', cause)
+        setPage({ failed: true })
+      })
+    return () => controller.abort()
+  }, [pageUrl])
+
+  const pageLoading = !!pageUrl && page.text === undefined && !page.failed
+  const hasTranscript = meeting.messages.length > 0
+  const empty = !meeting.summary?.trim() && !page.text && !(includeTranscript && hasTranscript)
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const markdown = buildMeetingMarkdown({ meeting, pageMarkdown: page.text, includeTranscript })
+      if (await saveMarkdown(exportFileName(meeting), markdown)) onClose()
+    } catch (cause) {
+      console.error('Failed to export meeting:', cause)
+      setError('파일을 저장하지 못했습니다. 다시 시도해 주세요.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const rows = [
+    { label: '요약', state: meeting.summary?.trim() ? '포함' : '없음' },
+    {
+      label: '회의 페이지',
+      state: !pageUrl
+        ? '없음'
+        : pageLoading
+          ? '불러오는 중…'
+          : page.failed
+            ? '불러오지 못해 링크만 포함'
+            : '포함',
+    },
+  ]
+
+  return (
+    <Dialog labelledBy="export-title" onClose={onClose}>
+      <div className="ui-panel-header">
+        <h2 id="export-title" className="text-sm font-semibold text-ink">
+          회의록 내보내기
+        </h2>
+        <button type="button" className="ui-icon-button" aria-label="닫기" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="space-y-4 p-4">
+        <dl className="space-y-2 text-sm">
+          {rows.map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-3">
+              <dt className="text-ink">{row.label}</dt>
+              <dd className="text-xs text-muted">{row.state}</dd>
+            </div>
+          ))}
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-ink">대화 전체</dt>
+            <dd>
+              {hasTranscript ? (
+                <Switch
+                  label="대화 전체 포함"
+                  checked={includeTranscript}
+                  onChange={setIncludeTranscript}
+                />
+              ) : (
+                <span className="text-xs text-muted">없음</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+        {error && (
+          <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          className="ui-button ui-button-primary min-h-11 w-full"
+          disabled={saving || pageLoading || empty}
+          onClick={save}
+        >
+          <Icon name="download" className="h-4 w-4" />
+          Markdown 파일로 저장
+        </button>
+      </div>
+    </Dialog>
+  )
+}

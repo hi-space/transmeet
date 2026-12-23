@@ -13,6 +13,8 @@ import type { SttProvider } from '@/lib/sttProviders'
 interface Props {
   isRecording: boolean
   wsStatus?: WsStatus
+  /** 녹음 중인데 서버와 끊겨 받아쓰기가 멈춰 있다 */
+  recordingOffline?: boolean
   onToggleSidebar: () => void
   sidebarOpen?: boolean
   onToggleQuickTranslate: () => void
@@ -32,6 +34,7 @@ interface Props {
 export default function Header({
   isRecording,
   wsStatus,
+  recordingOffline = false,
   onToggleSidebar,
   sidebarOpen,
   onToggleQuickTranslate,
@@ -61,15 +64,17 @@ export default function Header({
     return () => desktop.removeEventListener('change', closeOnDesktop)
   }, [mobileSettingsOpen])
 
-  const status = isRecording
-    ? { label: '녹음 중', color: 'bg-red-500', pulse: true }
-    : wsStatus === 'connected'
-      ? { label: '연결됨', color: 'bg-emerald-500', pulse: false }
-      : wsStatus === 'connecting'
-        ? { label: '연결 중', color: 'bg-amber-500', pulse: true }
-        : wsStatus === 'error' || wsStatus === 'disconnected'
-          ? { label: '연결 끊김', color: 'bg-red-500', pulse: false }
-          : null
+  const status = recordingOffline
+    ? { label: '받아쓰기 멈춤', color: 'bg-amber-500', pulse: true }
+    : isRecording
+      ? { label: '녹음 중', color: 'bg-red-500', pulse: true }
+      : wsStatus === 'connected'
+        ? { label: '연결됨', color: 'bg-emerald-500', pulse: false }
+        : wsStatus === 'connecting'
+          ? { label: '연결 중', color: 'bg-amber-500', pulse: true }
+          : wsStatus === 'error' || wsStatus === 'disconnected'
+            ? { label: '연결 끊김', color: 'bg-red-500', pulse: false }
+            : null
 
   return (
     <header className="app-header relative z-20 flex h-12 shrink-0 items-center border-b border-subtle bg-panel px-2 lg:h-14 lg:px-4">

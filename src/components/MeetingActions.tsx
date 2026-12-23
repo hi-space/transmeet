@@ -18,6 +18,8 @@ interface Props {
   wsConnected: boolean
   audioPrep: AudioPrepState | null
   onDownloadAudio: () => void
+  /** 요약·페이지·대화를 Markdown 파일로 저장한다 */
+  onExport?: () => void
   /** 텍스트·오디오 파일을 골라 대화로 등록한다 */
   onImportFile?: () => void
   /** 대화를 모두 지운다 (확인 창은 부르는 쪽이 띄운다) */
@@ -97,6 +99,7 @@ export default function MeetingActions({
   wsConnected,
   audioPrep,
   onDownloadAudio,
+  onExport,
   onImportFile,
   onClearMessages,
 }: Props) {
@@ -145,6 +148,18 @@ export default function MeetingActions({
         />
         <span>{preparing ? '파일 준비 중…' : '녹음 다운로드'}</span>
       </button>
+      {onExport && (
+        <button
+          type="button"
+          onClick={onExport}
+          aria-label="회의록 내보내기"
+          title="요약·회의 페이지·대화를 Markdown 파일로 저장합니다"
+          className="ui-button min-h-11 w-full justify-start gap-2"
+        >
+          <Icon name="summary" className="h-4 w-4" />
+          <span>회의록 내보내기</span>
+        </button>
+      )}
     </>
   )
 }

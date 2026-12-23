@@ -7,16 +7,32 @@ import type { SttProvider } from '@/lib/sttProviders'
 import type { SourceLanguage, TranslationTarget } from '@/lib/speechLanguages'
 import type { PageStyle } from '@/lib/pageStyles'
 import type { SummaryStyle } from '@/lib/summaryStyles'
+import { AudioBacklog, type AudioChunk } from '@/lib/audioBacklog'
 
 const RECONNECT_DELAY_MS = 2000
-const MAX_RECONNECT_ATTEMPTS = 50
-const PONG_TIMEOUT_MS = 60000
+const RECONNECT_MAX_DELAY_MS = 15000
+const MAX_RECONNECT_ATTEMPTS = 200
+// 온라인인데도 토큰을 계속 못 얻으면 로그인이 만료된 것으로 본다
+const MAX_TOKEN_FAILURES = 5
+const PING_INTERVAL_MS = 10000
+const PONG_TIMEOUT_MS = 25000
+// 보관한 녹음은 실시간 오디오를 밀어내지 않게 조금씩 보낸다
+const RECOVERY_INTERVAL_MS = 250
+const RECOVERY_BATCH = 4
+const RECOVERY_MAX_BUFFERED = 256 * 1024
 // 백엔드가 토큰 없음·검증 실패로 닫는 코드 (backend/app/ws_handler.py WS_CLOSE_UNAUTHORIZED). 재연결해도 소용없다.
 const WS_CLOSE_UNAUTHORIZED = 4401
 
 interface UseWebSocketOptions {
   meetingId?: string
   onMessage: (msg: WsServerMessage) => void
+}
+
+/** 서버로 보내지 못해 이 기기에 보관 중인 녹음 */
+export interface HeldAudio {
+  ms: number
+  overflowed: boolean
+  error?: string
 }
 
 export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
@@ -38,6 +54,72 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
   const authRevisionRef = useRef(0)
   const refreshedTokenRef = useRef('')
   const authenticatedSocketRef = useRef<WebSocket | null>(null)
+  const [heldAudio, setHeldAudio] = useState<HeldAudio>({ ms: 0, overflowed: false })
+  const backlogRef = useRef<AudioBacklog | null>(null)
+  // startRecording 을 보낸 소켓. 그 전에 보낸 오디오는 서버가 버리므로 보관한다.
+  const recordingSocketRef = useRef<WebSocket | null>(null)
+  const recoveryTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const lostConnectionRef = useRef(false)
+  const loseConnectionRef = useRef<((reason: string) => void) | null>(null)
+
+  const backlog = useCallback(() => {
+    backlogRef.current ??= new AudioBacklog(crypto.randomUUID())
+    return backlogRef.current
+  }, [])
+  const publishHeld = useCallback((error?: string) => {
+    const current = backlogRef.current
+    if (!current) return
+    setHeldAudio((previous) => {
+      const next = {
+        ms: current.heldMs,
+        overflowed: current.overflowed,
+        error: error ?? previous.error,
+      }
+      return next.ms === previous.ms &&
+        next.overflowed === previous.overflowed &&
+        next.error === previous.error
+        ? previous
+        : next
+    })
+  }, [])
+
+  const sendHeld = useCallback(
+    (ws: WebSocket, limit: number) => {
+      const current = backlog()
+      for (const chunk of current.take(limit)) {
+        ws.send(
+          JSON.stringify({
+            action: 'recoverAudio',
+            audioStream: current.streamId,
+            audioSeq: chunk.seq,
+            meetingId: chunk.meetingId,
+            capturedAt: chunk.capturedAt,
+            sentAt: Date.now(),
+            audioData: chunk.audio,
+            ...chunk.settings,
+          })
+        )
+      }
+    },
+    [backlog]
+  )
+
+  /** 이 소켓에 걸린 타이머를 정리하고, 확인받지 못한 녹음을 보관함으로 옮긴다. */
+  const releaseSocket = useCallback(() => {
+    for (const ref of [keepaliveRef, recoveryTimerRef]) {
+      if (ref.current) clearInterval(ref.current)
+      ref.current = null
+    }
+    if (pongTimeoutRef.current) {
+      clearTimeout(pongTimeoutRef.current)
+      pongTimeoutRef.current = null
+    }
+    wsRef.current = null
+    recordingSocketRef.current = null
+    connectedMeetingIdRef.current = undefined
+    backlogRef.current?.connectionLost()
+    publishHeld()
+  }, [publishHeld])
 
   useEffect(() => {
     const refreshAuth = (event: Event) => {
@@ -89,9 +171,34 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
 
     // Clean up any existing connection
     if (wsRef.current) {
-      wsRef.current.onclose = null
-      wsRef.current.close(1000)
-      wsRef.current = null
+      const previous = wsRef.current
+      previous.onclose = null
+      previous.onmessage = null
+      previous.close(1000)
+      releaseSocket()
+    }
+
+    const scheduleReconnect = (reason: string) => {
+      if (reconnectCountRef.current >= MAX_RECONNECT_ATTEMPTS) {
+        console.error('[WS] Max reconnect attempts reached, giving up')
+        setStatus('error')
+        shouldReconnectRef.current = false
+        return
+      }
+      reconnectCountRef.current++
+      const delay = Math.min(RECONNECT_DELAY_MS * reconnectCountRef.current, RECONNECT_MAX_DELAY_MS)
+      console.warn(
+        '[WS] %s, reconnecting in %dms (attempt %d/%d)',
+        reason,
+        delay,
+        reconnectCountRef.current,
+        MAX_RECONNECT_ATTEMPTS
+      )
+      setStatus('connecting')
+      reconnectTimerRef.current = setTimeout(() => {
+        reconnectTimerRef.current = null
+        connect()
+      }, delay)
     }
 
     shouldReconnectRef.current = true
@@ -106,6 +213,16 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     setStatus('connecting')
     getIdToken().then((token) => {
       if (seq !== connectSeqRef.current || !shouldReconnectRef.current) return
+      if (!token && process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID) {
+        // 오프라인이면 만료된 토큰을 갱신하지 못한다. 빈 토큰으로 붙으면 4401 로 끝나 다시 시도하지 않는다.
+        if (navigator.onLine && reconnectCountRef.current >= MAX_TOKEN_FAILURES) {
+          setStatus('error')
+          shouldReconnectRef.current = false
+        } else {
+          scheduleReconnect('No valid session token')
+        }
+        return
+      }
       const ws = new WebSocket(url)
       wsRef.current = ws
 
@@ -116,35 +233,55 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
           authRevisionRef.current === authRevision ? token : refreshedTokenRef.current
         ws.send(JSON.stringify({ action: 'auth', token: currentToken }))
         authenticatedSocketRef.current = ws
+        if (lostConnectionRef.current) {
+          // 끊긴 사이 서버가 마무리한 발화를 받는다
+          ws.send(JSON.stringify({ action: 'resume' }))
+          lostConnectionRef.current = false
+        }
+        recoveryTimerRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount < RECOVERY_MAX_BUFFERED)
+            sendHeld(ws, RECOVERY_BATCH)
+        }, RECOVERY_INTERVAL_MS)
         // Reset counter only on successful connection (preserves backoff on reconnect)
         reconnectCountRef.current = 0
         setStatus('connected')
-        // Keepalive: send ping every 30s to prevent API Gateway idle timeout
+        // 응답이 없으면 끊긴 것으로 본다. 이미 기다리는 중이면 타이머를 다시 걸지 않는다 —
+        // ping 마다 새로 걸면 만료되지 않아 조용히 끊긴 연결을 알아채지 못한다.
         keepaliveRef.current = setInterval(() => {
-          if (wsRef.current?.readyState === WebSocket.OPEN) {
-            wsRef.current.send(JSON.stringify({ action: 'ping' }))
-            // Clear previous pong timeout before setting a new one (prevents accumulation)
-            if (pongTimeoutRef.current) {
-              clearTimeout(pongTimeoutRef.current)
-              pongTimeoutRef.current = null
-            }
-            // If no pong within 60s, connection is dead — force reconnect
-            pongTimeoutRef.current = setTimeout(() => {
-              console.warn('[WS] Pong timeout — forcing reconnect')
-              wsRef.current?.close()
-            }, PONG_TIMEOUT_MS)
-          }
-        }, 30000)
+          if (ws.readyState !== WebSocket.OPEN) return
+          ws.send(JSON.stringify({ action: 'ping' }))
+          pongTimeoutRef.current ??= setTimeout(
+            () => loseConnection('Pong timeout'),
+            PONG_TIMEOUT_MS
+          )
+        }, PING_INTERVAL_MS)
       }
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data as string) as WsServerMessage
+          if (pongTimeoutRef.current) {
+            clearTimeout(pongTimeoutRef.current)
+            pongTimeoutRef.current = null
+          }
           if (msg.type === 'pong') {
-            if (pongTimeoutRef.current) {
-              clearTimeout(pongTimeoutRef.current)
-              pongTimeoutRef.current = null
+            if (typeof msg.audioSeq === 'number') backlogRef.current?.confirm(msg.audioSeq)
+            return
+          }
+          if (msg.type === 'recover_ack') {
+            const current = backlog()
+            if (msg.audioStream !== current.streamId) return
+            const finished = current.ack(msg.audioSeq)
+            if (finished) {
+              ws.send(
+                JSON.stringify({
+                  action: 'recoverEnd',
+                  meetingId: finished,
+                  audioStream: current.streamId,
+                })
+              )
             }
+            publishHeld(msg.error)
             return
           }
           onMessageRef.current(msg)
@@ -153,56 +290,80 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
         }
       }
 
-      ws.onclose = (event) => {
-        if (keepaliveRef.current) {
-          clearInterval(keepaliveRef.current)
-          keepaliveRef.current = null
-        }
-        if (pongTimeoutRef.current) {
-          clearTimeout(pongTimeoutRef.current)
-          pongTimeoutRef.current = null
-        }
-        wsRef.current = null
-        connectedMeetingIdRef.current = undefined
+      const handleClose = (code: number, reason: string) => {
+        releaseSocket()
 
         // Normal close (code 1000) or explicitly disconnected
-        if (!shouldReconnectRef.current || event.code === 1000) {
+        if (!shouldReconnectRef.current || code === 1000) {
           setStatus('disconnected')
           return
         }
 
-        if (event.code === WS_CLOSE_UNAUTHORIZED) {
+        lostConnectionRef.current = true
+        if (code === WS_CLOSE_UNAUTHORIZED) {
           console.error('[WS] Unauthorized — not reconnecting')
           setStatus('error')
           shouldReconnectRef.current = false
           return
         }
-
-        // Unexpected close — attempt reconnect with exponential backoff
-        if (reconnectCountRef.current < MAX_RECONNECT_ATTEMPTS) {
-          reconnectCountRef.current++
-          const delay = RECONNECT_DELAY_MS * reconnectCountRef.current
-          console.warn(
-            '[WS] Unexpected close (code=%d), reconnecting in %dms (attempt %d/%d)',
-            event.code,
-            delay,
-            reconnectCountRef.current,
-            MAX_RECONNECT_ATTEMPTS
-          )
-          setStatus('connecting')
-          reconnectTimerRef.current = setTimeout(connect, delay)
-        } else {
-          console.error('[WS] Max reconnect attempts reached, giving up')
-          setStatus('error')
-          shouldReconnectRef.current = false
-        }
+        scheduleReconnect(reason)
       }
+      ws.onclose = (event) => handleClose(event.code, `Unexpected close (code=${event.code})`)
+
+      // 죽은 네트워크에서는 close() 를 불러도 onclose 가 한참 뒤에 온다. 기다리지 않고 바로 정리한다.
+      const loseConnection = (reason: string) => {
+        if (wsRef.current !== ws) return
+        ws.onopen = null
+        ws.onclose = null
+        ws.onmessage = null
+        ws.close()
+        handleClose(1006, reason)
+      }
+      loseConnectionRef.current = loseConnection
 
       ws.onerror = () => {
         // onerror always precedes onclose; let onclose handle state transition
       }
     })
-  }, []) // stable — all deps via refs
+  }, [backlog, publishHeld, releaseSocket, sendHeld]) // stable — all deps via refs
+
+  useEffect(() => {
+    const offline = () => loseConnectionRef.current?.('Browser went offline')
+    const online = () => {
+      // 대기 시간을 다 채우지 않고 바로 다시 붙는다
+      if (!reconnectTimerRef.current) return
+      clearTimeout(reconnectTimerRef.current)
+      reconnectTimerRef.current = null
+      connect()
+    }
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', online)
+    return () => {
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', online)
+    }
+  }, [connect])
+
+  useEffect(() => {
+    if (!heldAudio.error) return
+    const timer = setTimeout(
+      () => setHeldAudio((previous) => ({ ...previous, error: undefined })),
+      15000
+    )
+    return () => clearTimeout(timer)
+  }, [heldAudio.error])
+
+  // 보관한 녹음은 이 탭의 메모리에만 있다
+  const hasHeldAudio = heldAudio.ms > 0
+  useEffect(() => {
+    if (!hasHeldAudio) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasHeldAudio])
 
   const disconnect = useCallback(() => {
     connectSeqRef.current++
@@ -230,10 +391,19 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       translationTarget?: TranslationTarget,
       modelId?: string
     ): boolean => {
+      const meetingId = meetingIdRef.current
+      if (!process.env.NEXT_PUBLIC_WS_ENDPOINT || !meetingId) return false
+      const current = backlog()
+      const settings: AudioChunk['settings'] = {
+        ...(sourceLang && { sourceLang }),
+        ...(translationTarget && { translationTarget }),
+        ...(modelId && { modelId }),
+      }
+      const chunk = current.create(meetingId, audioBase64, settings, Date.now())
       const ws = wsRef.current
-      const readyState = ws?.readyState
-      if (!ws || readyState !== WebSocket.OPEN) {
-        console.warn('[WS] sendAudio skipped — ws not open (readyState=%s)', readyState ?? 'null')
+      if (!ws || ws.readyState !== WebSocket.OPEN || recordingSocketRef.current !== ws) {
+        current.hold(chunk)
+        publishHeld()
         return false
       }
 
@@ -241,16 +411,17 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
         JSON.stringify({
           action: 'sendAudio',
           audioData: audioBase64,
-          meetingId: meetingIdRef.current,
+          audioStream: current.streamId,
+          audioSeq: chunk.seq,
+          meetingId,
           speaker,
-          ...(sourceLang && { sourceLang }),
-          ...(translationTarget && { translationTarget }),
-          ...(modelId && { modelId }),
+          ...settings,
         })
       )
+      current.sent(chunk)
       return true
     },
-    [] // stable — all deps via refs
+    [backlog, publishHeld]
   )
 
   const startRecording = useCallback(
@@ -274,6 +445,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
           ...opts,
         })
       )
+      recordingSocketRef.current = ws
     },
     [] // stable — all deps via refs
   )
@@ -376,6 +548,8 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     ): boolean => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return false
+      // 끊긴 동안의 녹음을 먼저 다 보내야 요약과 페이지에 들어간다. 서버가 받아쓰기를 기다린다.
+      sendHeld(ws, Infinity)
       ws.send(
         JSON.stringify({
           action: 'endMeeting',
@@ -387,7 +561,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       )
       return true
     },
-    []
+    [sendHeld]
   )
 
   // 그 순간까지의 녹음을 합친 MP3 서명 URL 을 요청한다 — 응답은 audio_ready
@@ -528,5 +702,6 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     sendEndMeeting,
     sendPrepareAudio,
     sendImportAction,
+    heldAudio,
   }
 }

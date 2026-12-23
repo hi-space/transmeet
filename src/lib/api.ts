@@ -54,6 +54,9 @@ export interface SummaryTemplateInput {
 export interface EmailStatus {
   email: string
   status: 'verified' | 'pending' | 'none'
+  /** 메일 서비스가 시험 환경(SES 샌드박스)이라 인증한 주소로만 보낼 수 있다 */
+  sandbox?: boolean
+  dailyLimit?: number
 }
 
 export interface TtsResponse {

@@ -77,6 +77,8 @@ class ImportJob:
     source_lang: str = "auto"
     translation_target: str = "auto"
     model_id: str = ""
+    # 끊긴 동안의 녹음이면 그 녹음이 시작된 시각. 발화를 실제 시각에 놓는다.
+    started_at: Optional[datetime] = None
 
 
 @dataclass
@@ -429,6 +431,9 @@ async def run_import(
         else:
             await status("transcribing")
             segments = await transcribe_file(job)
+        if not segments and job.started_at is not None:
+            await status("done", done=0, total=0)  # 끊긴 동안 아무도 말하지 않았다
+            return 0
         if not segments:
             raise ImportFailure("파일에서 등록할 내용을 찾지 못했습니다.")
         if len(segments) > MAX_SEGMENTS:
@@ -436,7 +441,10 @@ async def run_import(
 
         total = len(segments)
         await status("translating", done=0, total=total)
-        timestamps = message_timestamps(total, now or datetime.now(timezone.utc), await latest(job.meeting_id))
+        if job.started_at is not None:
+            timestamps = [(job.started_at + timedelta(seconds=s.start)).isoformat() for s in segments]
+        else:
+            timestamps = message_timestamps(total, now or datetime.now(timezone.utc), await latest(job.meeting_id))
         slots = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
         fixed_source = "" if job.source_lang in ("auto", "", None) else job.source_lang
 
