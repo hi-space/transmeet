@@ -22,12 +22,19 @@ export class NotionError extends Error {
 
 export type Position = { type: 'end' } | { type: 'after_block'; after_block: { id: string } }
 
+export interface NotionPage {
+  id: string
+  icon?: { type: string; emoji?: string } | null
+  properties: Record<string, { type: string; title?: { plain_text?: string }[] }>
+}
+
 export type Parent = { type: string; page_id?: string; block_id?: string }
 
 export interface NotionBlock {
   id: string
   type: string
   parent: Parent
+  has_children?: boolean
   in_trash?: boolean
   [key: string]: unknown
 }
@@ -37,6 +44,8 @@ interface Options {
   sleep?: (ms: number) => Promise<void>
   /** 이 시각(ms)을 넘기는 기다림은 하지 않고 실패로 끝낸다 */
   deadline?: number
+  /** 토큰이 만료됐을 때 새 토큰을 받아 온다. 못 받으면 undefined */
+  renew?: () => Promise<string | undefined>
 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -69,15 +78,17 @@ function inlineCount({ type, children }: BlockNode): number {
   return count
 }
 
-export function createNotion(token: string, options: Options = {}) {
+export function createNotion(initialToken: string, options: Options = {}) {
   const send = options.fetch ?? fetch
   const sleep = options.sleep ?? wait
   const deadline = options.deadline ?? Infinity
   let nextAt = 0
+  let token = initialToken
+  let renewed = false
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     // 추가 요청은 서버 오류 뒤에 이미 반영됐을 수 있어 다시 보내면 내용이 겹친다
-    const repeatable = method === 'GET' || method === 'DELETE'
+    const repeatable = method === 'GET' || method === 'DELETE' || path === '/search'
     for (let attempt = 1; ; attempt += 1) {
       const gap = nextAt - Date.now()
       if (gap > 0) await sleep(gap)
@@ -105,6 +116,15 @@ export function createNotion(token: string, options: Options = {}) {
       let delay = Math.min(30_000, 500 * 2 ** attempt)
       if (response) {
         const { status } = response
+        // 401 은 반영되지 않은 요청이라 새 토큰으로 그대로 다시 보내도 된다
+        if (status === 401 && options.renew && !renewed) {
+          renewed = true
+          const next = await options.renew()
+          if (next) {
+            token = next
+            continue
+          }
+        }
         const error = (await response.json().catch(() => ({}))) as {
           code?: string
           additional_data?: { rate_limit_reason?: string }
@@ -171,6 +191,20 @@ export function createNotion(token: string, options: Options = {}) {
     me: () =>
       request<{ name?: string | null; bot?: { workspace_name?: string | null } }>('GET', '/users/me'),
     block: (id: string) => request<NotionBlock>('GET', `/blocks/${id}`),
+    /** 연결이 볼 수 있는 페이지. 검색어가 없으면 최근에 고친 순서로. */
+    search: (query: string) =>
+      request<{ results: NotionPage[] }>('POST', '/search', {
+        ...(query
+          ? { query, sort: { property: 'relevance' } }
+          : { sort: { timestamp: 'last_edited_time', direction: 'descending' } }),
+        filter: { property: 'object', value: 'page' },
+        page_size: 30,
+      }),
+    children: (id: string, cursor?: string) =>
+      request<{ results: NotionBlock[]; next_cursor: string | null }>(
+        'GET',
+        `/blocks/${id}/children?page_size=100${cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : ''}`
+      ),
     remove: (id: string) => request<unknown>('DELETE', `/blocks/${id}`),
     async insert(parentId: string, block: BlockNode, position: Position): Promise<string> {
       const { results } = await append(parentId, [sent(block)], position)

@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult, Context } from 'aws-lambda'
-import { randomUUID } from 'crypto'
+import { randomBytes, randomUUID } from 'crypto'
 import { gunzipSync, gzipSync } from 'zlib'
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
@@ -15,18 +15,32 @@ import { callerId, ownsMeeting } from '../shared/owner'
 import { countBlocks, markdownToBlocks, toggle } from './blocks'
 import { createNotion, NotionError, type Notion } from './client'
 import {
+  authorizeUrl,
+  CALLBACK_PATH,
+  exchangeCode,
+  oauthApp,
+  OAuthError,
+  refreshGrant,
+  revokeToken,
+} from './oauth'
+import {
   blockUrl,
+  isFoldable,
   parseNotionLink,
   placeAfter,
+  plainText,
   resolveTarget,
   UserError,
   type Target,
 } from './target'
 
 // 회의록을 사용자의 Notion 에 저장한다.
-//   GET    /me/notion             → { connected, last4, workspace, target }
+//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }
 //   PUT    /me/notion             { token?, targetUrl? } → 같은 모양. 둘 다 Notion 에 확인한 뒤 저장한다
 //   DELETE /me/notion             → 204
+//   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글
+//   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
+//   PUT    /me/notion/oauth       { code, state } → 연결 정보. 팝업을 연 사용자 본인만 끝낼 수 있다
 //   GET    /meetings/{id}/notion  → { saved?, job? }
 //   POST   /meetings/{id}/notion  { label, markdown, transcript?, kind, replace?, targetUrl? } → 202 { saved?, job }
 //
@@ -42,6 +56,8 @@ const lambda = new LambdaClient({ region: REGION })
 
 const TABLE = process.env.NOTION_TABLE
 const CONNECTION = 'connection'
+const OAUTH_STATE = 'oauth-state'
+const OAUTH_STATE_MS = 10 * 60_000
 const meetingKey = (meetingId: string) => `meeting#${meetingId}`
 // 비동기 호출 본문 한도(256KB) 안에서. 압축한 뒤의 크기라 한글 발언 수천 건이 들어간다.
 const PAYLOAD_MAX = 240_000
@@ -55,8 +71,12 @@ type Kind = 'toggle' | 'page'
 
 interface Connection {
   token: Uint8Array
-  last4: string
+  /** 팝업으로 연결했을 때만 있다 */
+  refreshToken?: Uint8Array
+  /** 토큰을 직접 넣었을 때만 있다 */
+  last4?: string
   workspace?: string
+  workspaceId?: string
   target?: { url: string; title: string; place: Target['place'] }
 }
 
@@ -122,26 +142,96 @@ async function loadConnection(userId: string): Promise<Connection | undefined> {
   return Item as Connection | undefined
 }
 
-async function decryptToken(userId: string, connection: Connection): Promise<string> {
+async function decrypt(userId: string, blob: Uint8Array): Promise<string> {
   const { Plaintext } = await kms.send(
     new DecryptCommand({
       KeyId: process.env.NOTION_KEY_ID,
-      CiphertextBlob: connection.token,
+      CiphertextBlob: blob,
       EncryptionContext: { userId },
     })
   )
   return Buffer.from(Plaintext!).toString('utf8')
 }
 
-const publicConnection = (connection?: Connection) =>
-  connection
+async function encrypt(userId: string, value: string): Promise<Uint8Array> {
+  const { CiphertextBlob } = await kms.send(
+    new EncryptCommand({
+      KeyId: process.env.NOTION_KEY_ID,
+      Plaintext: Buffer.from(value, 'utf8'),
+      EncryptionContext: { userId },
+    })
+  )
+  return CiphertextBlob!
+}
+
+const sameToken = (a: Connection, b: Connection) => Buffer.compare(a.token, b.token) === 0
+
+/** 만료된 토큰을 바꾼다. 다른 요청이 먼저 바꿨으면 그것을 쓴다. 바뀐 값은 connection 에도 반영한다. */
+async function renewToken(userId: string, connection: Connection): Promise<string | undefined> {
+  const takeNewer = async () => {
+    const latest = await loadConnection(userId)
+    if (!latest || sameToken(latest, connection)) return undefined
+    Object.assign(connection, latest)
+    return decrypt(userId, latest.token)
+  }
+  const newer = await takeNewer()
+  if (newer) return newer
+  const app = await oauthApp()
+  if (!app || !connection.refreshToken) return undefined
+  try {
+    const grant = await refreshGrant(app, await decrypt(userId, connection.refreshToken))
+    const token = await encrypt(userId, grant.access_token)
+    const refreshToken = grant.refresh_token
+      ? await encrypt(userId, grant.refresh_token)
+      : connection.refreshToken
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLE,
+        Key: { userId, sk: CONNECTION },
+        UpdateExpression: 'SET #token = :new, refreshToken = :refresh',
+        ConditionExpression: '#token = :token',
+        ExpressionAttributeNames: { '#token': 'token' },
+        ExpressionAttributeValues: {
+          ':new': token,
+          ':refresh': refreshToken,
+          ':token': connection.token,
+        },
+      })
+    )
+    Object.assign(connection, { token, refreshToken })
+    return grant.access_token
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) return takeNewer()
+    if (!(error instanceof OAuthError)) throw error
+    console.error('Notion token refresh failed:', error.message)
+    // 동시에 두 번 바꾸면 한쪽은 이미 쓴 refresh token 으로 거절된다
+    return takeNewer()
+  }
+}
+
+async function openNotion(userId: string, connection: Connection, deadline: number): Promise<Notion> {
+  return createNotion(await decrypt(userId, connection.token), {
+    deadline,
+    ...(connection.refreshToken ? { renew: () => renewToken(userId, connection) } : {}),
+  })
+}
+
+const publicConnection = async (connection?: Connection) => {
+  // 앱 정보를 못 읽어도 토큰으로 연결한 사용자는 계속 쓸 수 있어야 한다
+  const oauth = await oauthApp().then(Boolean, (error) => {
+    console.error('Notion OAuth settings unavailable:', String(error))
+    return false
+  })
+  return connection
     ? {
         connected: true,
+        oauth,
         last4: connection.last4,
         workspace: connection.workspace,
         target: connection.target,
       }
-    : { connected: false }
+    : { connected: false, oauth }
+}
 
 function targetId(link: string): string {
   const id = parseNotionLink(link)
@@ -154,55 +244,13 @@ const text = (value: unknown, max: number) =>
 
 // ─── 연결 ───────────────────────────────────────────────────────────────────
 
-async function saveConnection(userId: string, input: Record<string, unknown>) {
-  const current = await loadConnection(userId)
-  let next = current
-  let token: string
-  if (input.token !== undefined) {
-    const value = text(input.token, 500)
-    // 헤더에 그대로 들어가므로 공백·제어 문자를 막는다
-    if (!value || !/^[\x21-\x7e]{20,}$/.test(value))
-      throw new UserError(400, 'Notion 토큰 형식이 아닙니다.')
-    token = value
-    let me
-    try {
-      me = await createNotion(token, { deadline: Date.now() + 20_000 }).me()
-    } catch (error) {
-      if (error instanceof NotionError && error.status === 401)
-        throw new UserError(400, 'Notion이 이 토큰을 받지 않았습니다. 다시 복사해 주세요.')
-      throw error
-    }
-    const { CiphertextBlob } = await kms.send(
-      new EncryptCommand({
-        KeyId: process.env.NOTION_KEY_ID,
-        Plaintext: Buffer.from(token, 'utf8'),
-        EncryptionContext: { userId },
-      })
-    )
-    next = {
-      token: CiphertextBlob!,
-      last4: token.slice(-4),
-      workspace: me.bot?.workspace_name ?? undefined,
-      // 다른 워크스페이스의 토큰일 수 있어 기본 위치는 새로 확인받는다
-      target: undefined,
-    }
-  } else {
-    if (!current) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
-    token = await decryptToken(userId, current)
-  }
-  if (input.targetUrl !== undefined) {
-    const url = text(input.targetUrl, 2000)
-    if (!url) throw new UserError(400, 'Notion 페이지나 블록의 링크를 넣어 주세요.')
-    const notion = createNotion(token, { deadline: Date.now() + 20_000 })
-    const { title, place } = await resolveTarget(notion, targetId(url))
-    next = { ...next!, target: { url, title, place } }
-  }
+/** Notion 에 확인하는 동안 다른 창에서 해제하거나 바꾼 연결을 되살리지 않는다. */
+async function putConnection(userId: string, next: Connection, current?: Connection) {
   try {
     await ddb.send(
       new PutCommand({
         TableName: TABLE,
         Item: { userId, sk: CONNECTION, ...next },
-        // Notion 에 확인하는 동안 다른 창에서 해제하거나 바꾼 연결을 되살리지 않는다
         ...(current
           ? {
               ConditionExpression: '#token = :token',
@@ -218,6 +266,162 @@ async function saveConnection(userId: string, input: Record<string, unknown>) {
     throw error
   }
   return publicConnection(next)
+}
+
+async function saveConnection(userId: string, input: Record<string, unknown>) {
+  const current = await loadConnection(userId)
+  const deadline = Date.now() + 20_000
+  if (input.token !== undefined) {
+    const token = text(input.token, 500)
+    // 헤더에 그대로 들어가므로 공백·제어 문자를 막는다
+    if (!token || !/^[\x21-\x7e]{20,}$/.test(token))
+      throw new UserError(400, 'Notion 토큰 형식이 아닙니다.')
+    let me
+    try {
+      me = await createNotion(token, { deadline }).me()
+    } catch (error) {
+      if (error instanceof NotionError && error.status === 401)
+        throw new UserError(400, 'Notion이 이 토큰을 받지 않았습니다. 다시 복사해 주세요.')
+      throw error
+    }
+    // 다른 워크스페이스의 토큰일 수 있어 저장 위치는 새로 고르게 한다
+    return putConnection(
+      userId,
+      {
+        token: await encrypt(userId, token),
+        last4: token.slice(-4),
+        workspace: me.bot?.workspace_name ?? undefined,
+      },
+      current
+    )
+  }
+  if (!current) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
+  const url = text(input.targetUrl, 2000)
+  if (!url) throw new UserError(400, 'Notion 페이지나 블록의 링크를 넣어 주세요.')
+  const notion = await openNotion(userId, current, deadline)
+  const { title, place } = await resolveTarget(notion, targetId(url))
+  return putConnection(userId, { ...current, target: { url, title, place } }, current)
+}
+
+async function disconnect(userId: string) {
+  const connection = await loadConnection(userId)
+  await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { userId, sk: CONNECTION } }))
+  if (!connection?.refreshToken) return
+  // 우리 쪽에서는 이미 지웠다. Notion 쪽 취소는 실패해도 해제를 막지 않는다.
+  try {
+    const app = await oauthApp()
+    if (app) await revokeToken(app, await decrypt(userId, connection.token))
+  } catch (error) {
+    console.error('Notion token revocation failed:', error instanceof Error ? error.message : 'unknown')
+  }
+}
+
+// ─── 팝업 연결 ──────────────────────────────────────────────────────────────
+
+async function startOAuth(userId: string, input: Record<string, unknown>) {
+  const app = await oauthApp()
+  if (!app) throw new UserError(404, 'Notion 팝업 연결이 아직 준비되지 않았습니다.')
+  const origins = (process.env.APP_ORIGINS ?? '').split(',')
+  const origin = origins.find((allowed) => allowed && allowed === input.origin)
+  if (!origin) throw new UserError(400, '이 주소에서는 Notion 팝업으로 연결할 수 없습니다.')
+  const redirectUri = origin + CALLBACK_PATH
+  const state = randomBytes(32).toString('base64url')
+  await ddb.send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { userId, sk: OAUTH_STATE, state, redirectUri, expiresAt: Date.now() + OAUTH_STATE_MS },
+    })
+  )
+  return { url: authorizeUrl(app, redirectUri, state), state }
+}
+
+/**
+ * state 는 로그인한 사용자의 것과 같아야 한다. 남이 만든 팝업 주소로 허용한 Notion 이
+ * 그 사람의 계정에 연결되는 것을 막는다.
+ */
+async function finishOAuth(userId: string, input: Record<string, unknown>) {
+  const code = text(input.code, 2000)
+  const state = text(input.state, 200)
+  const app = await oauthApp()
+  const retry = 'Notion 연결을 마치지 못했습니다. 다시 연결해 주세요.'
+  if (!app || !code || !state) throw new UserError(400, retry)
+  let redirectUri: string
+  try {
+    // 한 번 쓴 state 는 바로 지운다
+    const { Attributes } = await ddb.send(
+      new DeleteCommand({
+        TableName: TABLE,
+        Key: { userId, sk: OAUTH_STATE },
+        ConditionExpression: '#state = :state AND expiresAt > :now',
+        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeValues: { ':state': state, ':now': Date.now() },
+        ReturnValues: 'ALL_OLD',
+      })
+    )
+    redirectUri = Attributes!.redirectUri
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException) throw new UserError(400, retry)
+    throw error
+  }
+  const current = await loadConnection(userId)
+  let grant
+  try {
+    grant = await exchangeCode(app, code, redirectUri)
+  } catch (error) {
+    if (!(error instanceof OAuthError)) throw error
+    console.error('Notion code exchange failed:', error.message)
+    throw new UserError(400, retry)
+  }
+  return putConnection(
+    userId,
+    {
+      token: await encrypt(userId, grant.access_token),
+      refreshToken: grant.refresh_token ? await encrypt(userId, grant.refresh_token) : undefined,
+      workspace: grant.workspace_name ?? undefined,
+      workspaceId: grant.workspace_id,
+      // 페이지를 더 허용하려고 다시 연결한 것이면 저장 위치를 지킨다
+      target:
+        current?.workspaceId && current.workspaceId === grant.workspace_id
+          ? current.target
+          : undefined,
+    },
+    current
+  )
+}
+
+// ─── 위치 고르기 ────────────────────────────────────────────────────────────
+
+const MAX_CHILD_REQUESTS = 5
+
+async function listPlaces(userId: string, query: Record<string, string | undefined>) {
+  const connection = await loadConnection(userId)
+  if (!connection) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
+  const notion = await openNotion(userId, connection, Date.now() + 20_000)
+  if (query.inside === undefined) {
+    const { results } = await notion.search((query.q ?? '').trim().slice(0, 200))
+    return {
+      items: results.map((page) => ({
+        id: page.id,
+        url: blockUrl(page.id),
+        icon: page.icon?.type === 'emoji' ? page.icon.emoji : undefined,
+        title: (Object.values(page.properties).find((value) => value.type === 'title')?.title ?? [])
+          .map((part) => part.plain_text ?? '')
+          .join('')
+          .slice(0, 200),
+      })),
+    }
+  }
+  const pageId = targetId(blockUrl(query.inside))
+  const items: { id: string; url: string; title: string }[] = []
+  let cursor: string | undefined
+  for (let i = 0; i < MAX_CHILD_REQUESTS; i += 1) {
+    const { results, next_cursor } = await notion.children(pageId, cursor)
+    for (const block of results.filter(isFoldable))
+      items.push({ id: block.id, url: blockUrl(pageId, block.id), title: plainText(block) })
+    if (!next_cursor) break
+    cursor = next_cursor
+  }
+  return { items }
 }
 
 // ─── 회의 저장 ──────────────────────────────────────────────────────────────
@@ -279,9 +483,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   const busy = new UserError(409, '이 회의를 Notion에 저장하고 있습니다.', 'running')
   if (record.job?.status === 'running') throw busy
 
-  const notion = createNotion(await decryptToken(userId, connection), {
-    deadline: Date.now() + 20_000,
-  })
+  const notion = await openNotion(userId, connection, Date.now() + 20_000)
   const previous = input.replace === true ? record.saved : undefined
   if (input.replace === true && !previous)
     throw new UserError(409, '이전에 저장한 내용이 없습니다. 새로 추가해 주세요.', 'previous_missing')
@@ -386,14 +588,13 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
     total: 0,
   }
   const endsAt = Date.now() + context.getRemainingTimeInMillis()
-  let token: string | undefined
+  let connection: Connection | undefined
   let createdId: string | undefined
   try {
-    const connection = await loadConnection(userId)
+    connection = await loadConnection(userId)
     if (!connection) throw new UserError(400, 'Notion 연결이 해제됐습니다.')
-    token = await decryptToken(userId, connection)
     // 실패했을 때 쓰던 블록을 치울 시간을 남긴다
-    const notion = createNotion(token, { deadline: endsAt - CLEANUP_MS })
+    const notion = await openNotion(userId, connection, endsAt - CLEANUP_MS)
 
     const { markdown, transcript } = JSON.parse(
       gunzipSync(Buffer.from(input.content, 'base64')).toString('utf8')
@@ -441,9 +642,9 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
         : error instanceof UserError
           ? error.message
           : '저장하지 못했습니다. 다시 시도해 주세요.'
-    if (createdId && token) {
+    if (createdId && connection) {
       try {
-        await createNotion(token, { deadline: endsAt - 5_000 }).remove(createdId)
+        await (await openNotion(userId, connection, endsAt - 5_000)).remove(createdId)
       } catch (cleanupError) {
         console.error('Notion cleanup failed:', String(cleanupError))
         message += ' 쓰다 만 내용이 Notion에 남아 있을 수 있습니다.'
@@ -470,12 +671,18 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
   }
 
   if (event.resource === '/me/notion') {
-    if (method === 'GET') return respond(200, publicConnection(await loadConnection(userId)))
+    if (method === 'GET') return respond(200, await publicConnection(await loadConnection(userId)))
     if (method === 'PUT') return respond(200, await saveConnection(userId, input))
     if (method === 'DELETE') {
-      await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { userId, sk: CONNECTION } }))
+      await disconnect(userId)
       return respond(204)
     }
+  }
+  if (event.resource === '/me/notion/pages' && method === 'GET')
+    return respond(200, await listPlaces(userId, event.queryStringParameters ?? {}))
+  if (event.resource === '/me/notion/oauth') {
+    if (method === 'POST') return respond(200, await startOAuth(userId, input))
+    if (method === 'PUT') return respond(200, await finishOAuth(userId, input))
   }
   const meetingId = event.pathParameters?.id
   if (event.resource === '/meetings/{id}/notion' && meetingId) {

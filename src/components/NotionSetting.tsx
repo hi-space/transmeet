@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionConnection } from '@/lib/api'
+import NotionConnect from '@/components/NotionConnect'
+import NotionPicker from '@/components/NotionPicker'
 
 const TOKEN_URL = 'https://www.notion.so/developers/tokens'
 
@@ -11,19 +13,24 @@ export function describeTarget({ title, place }: NonNullable<NotionConnection['t
   return { page: `${name} 페이지 맨 아래`, inside: `${name} 안`, after: `${name} 바로 뒤` }[place]
 }
 
+/** 새 하위 페이지가 생길 곳. */
+export function describeParent({ title, place }: NonNullable<NotionConnection['target']>): string {
+  if (!title) return '고른 위치가 있는 페이지의 하위'
+  return place === 'page' ? `‘${title}’ 페이지의 하위` : `‘${title}’ 블록이 있는 페이지의 하위`
+}
+
 interface Props {
   /** 이미 불러온 연결 정보. 없으면 직접 불러온다. */
   initial?: NotionConnection
   onChange?: (connection: NotionConnection) => void
 }
 
-/** Notion 토큰과 회의록을 넣을 기본 위치. 토큰은 서버에만 저장하고 다시 보여 주지 않는다. */
+/** Notion 연결과 회의록을 넣을 위치. 토큰은 서버에만 저장하고 다시 보여 주지 않는다. */
 export default function NotionSetting({ initial, onChange }: Props) {
   const [info, setInfo] = useState(initial)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [token, setToken] = useState('')
-  const [link, setLink] = useState('')
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,7 +56,6 @@ export default function NotionSetting({ initial, onChange }: Props) {
       const next = await action()
       setInfo(next)
       setToken('')
-      setLink('')
       setEditing(false)
       onChange?.(next)
     } catch (cause) {
@@ -66,18 +72,52 @@ export default function NotionSetting({ initial, onChange }: Props) {
       'Notion에 연결하지 못했습니다. 다시 시도해 주세요.'
     )
   }
-  const saveTarget = (event: FormEvent) => {
-    event.preventDefault()
-    void run(
-      () => api.notion.update({ targetUrl: link.trim() }),
-      '위치를 확인하지 못했습니다. 다시 시도해 주세요.'
-    )
+  const update = (next: NotionConnection) => {
+    setInfo(next)
+    setEditing(false)
+    setError(null)
+    onChange?.(next)
   }
   const disconnect = () =>
     run(async () => {
       await api.notion.disconnect()
-      return { connected: false }
+      return { connected: false, oauth: info?.oauth }
     }, '연결을 해제하지 못했습니다. 다시 시도해 주세요.')
+
+  const tokenForm = (
+    <form className="space-y-2" onSubmit={connect}>
+      <label htmlFor={`${id}-token`} className="block text-xs text-ink">
+        Notion 토큰
+      </label>
+      <div className="flex gap-2">
+        <input
+          id={`${id}-token`}
+          className="ui-input min-w-0 flex-1"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          required
+          maxLength={500}
+          value={token}
+          onChange={(event) => setToken(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="ui-button ui-button-primary min-h-11 shrink-0"
+          disabled={busy || !token.trim()}
+        >
+          {busy ? '확인 중…' : '연결'}
+        </button>
+      </div>
+      <p className="ui-setting-hint">
+        <a className="text-primary underline" href={TOKEN_URL} target="_blank" rel="noreferrer">
+          Notion 토큰 페이지
+        </a>
+        에서 콘텐츠 읽기·생성·업데이트 권한을 켠 토큰을 만들어 붙여 넣으세요. 토큰은 암호화해
+        보관하고 화면에 다시 표시하지 않습니다.
+      </p>
+    </form>
+  )
 
   return (
     <div className="space-y-2">
@@ -102,49 +142,25 @@ export default function NotionSetting({ initial, onChange }: Props) {
       ) : (
         <div className="space-y-3 rounded-lg border border-border p-3">
           {!info.connected ? (
-            <form className="space-y-2" onSubmit={connect}>
-              <label htmlFor={`${id}-token`} className="block text-xs text-ink">
-                Notion 토큰
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id={`${id}-token`}
-                  className="ui-input min-w-0 flex-1"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  required
-                  maxLength={500}
-                  value={token}
-                  onChange={(event) => setToken(event.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="ui-button ui-button-primary min-h-11 shrink-0"
-                  disabled={busy || !token.trim()}
-                >
-                  {busy ? '확인 중…' : '연결'}
-                </button>
-              </div>
-              <p className="ui-setting-hint">
-                <a
-                  className="text-primary underline"
-                  href={TOKEN_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Notion 토큰 페이지
-                </a>
-                에서 콘텐츠 읽기·생성·업데이트 권한을 켠 토큰을 만들어 붙여 넣으세요. 토큰은
-                암호화해 보관하고 화면에 다시 표시하지 않습니다.
-              </p>
-            </form>
+            info.oauth ? (
+              <>
+                <NotionConnect onConnected={update} />
+                <details>
+                  <summary className="min-h-9 cursor-pointer text-xs leading-9 text-muted">
+                    토큰으로 연결
+                  </summary>
+                  {tokenForm}
+                </details>
+              </>
+            ) : (
+              tokenForm
+            )
           ) : (
             <>
               <div className="flex items-center justify-between gap-3">
                 <p className="min-w-0 break-words text-xs text-ink">
                   연결됨{info.workspace ? ` · ${info.workspace}` : ''}{' '}
-                  <span className="text-muted">(토큰 끝 {info.last4})</span>
+                  {info.last4 && <span className="text-muted">(토큰 끝 {info.last4})</span>}
                 </p>
                 <button
                   type="button"
@@ -158,7 +174,7 @@ export default function NotionSetting({ initial, onChange }: Props) {
               {info.target && !editing ? (
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 break-words text-xs text-ink">
-                    기본 위치: {describeTarget(info.target)}
+                    저장 위치: {describeTarget(info.target)}
                   </p>
                   <button
                     type="button"
@@ -170,34 +186,11 @@ export default function NotionSetting({ initial, onChange }: Props) {
                   </button>
                 </div>
               ) : (
-                <form className="space-y-2" onSubmit={saveTarget}>
-                  <label htmlFor={`${id}-link`} className="block text-xs text-ink">
-                    회의록을 넣을 페이지나 블록의 링크
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id={`${id}-link`}
-                      className="ui-input min-w-0 flex-1"
-                      type="url"
-                      required
-                      maxLength={2000}
-                      placeholder="https://www.notion.so/…"
-                      value={link}
-                      onChange={(event) => setLink(event.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className="ui-button ui-button-primary min-h-11 shrink-0"
-                      disabled={busy || !link.trim()}
-                    >
-                      {busy ? '확인 중…' : '저장'}
-                    </button>
-                  </div>
-                  <p className="ui-setting-hint">
-                    페이지 링크는 맨 아래에, 토글·목록의 블록 링크는 그 안에, 다른 블록은 바로 뒤에
-                    넣습니다.
-                  </p>
-                </form>
+                <NotionPicker
+                  oauth={!!info.oauth && !info.last4}
+                  onPicked={update}
+                  onCancel={info.target ? () => setEditing(false) : undefined}
+                />
               )}
             </>
           )}

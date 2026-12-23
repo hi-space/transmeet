@@ -169,9 +169,18 @@ export type NotionKind = 'toggle' | 'page'
 
 export interface NotionConnection {
   connected: boolean
+  /** Notion 팝업으로 연결할 수 있는지 */
+  oauth?: boolean
   last4?: string
   workspace?: string
   target?: { url: string; title: string; place: 'page' | 'inside' | 'after' }
+}
+
+export interface NotionPlace {
+  id: string
+  url: string
+  title: string
+  icon?: string
 }
 
 export interface NotionRecord {
@@ -192,7 +201,6 @@ export interface NotionSaveInput {
   transcript?: string
   kind: NotionKind
   replace?: boolean
-  targetUrl?: string
 }
 
 // ─── Fetch helper ───────────────────────────────────────────────────────────
@@ -337,6 +345,24 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(input),
         signal: AbortSignal.timeout(30_000),
+      }),
+    pages: (query: string, signal?: AbortSignal) =>
+      apiFetch<{ items: NotionPlace[] }>(`/me/notion/pages?q=${encodeURIComponent(query)}`, {
+        signal,
+      }).then((r) => r.items),
+    toggles: (pageId: string, signal?: AbortSignal) =>
+      apiFetch<{ items: NotionPlace[] }>(`/me/notion/pages?inside=${encodeURIComponent(pageId)}`, {
+        signal,
+      }).then((r) => r.items),
+    startOAuth: () =>
+      apiFetch<{ url: string; state: string }>('/me/notion/oauth', {
+        method: 'POST',
+        body: JSON.stringify({ origin: window.location.origin }),
+      }),
+    finishOAuth: (input: { code: string; state: string }) =>
+      apiFetch<NotionConnection>('/me/notion/oauth', {
+        method: 'PUT',
+        body: JSON.stringify(input),
       }),
     disconnect: () => apiFetch<void>('/me/notion', { method: 'DELETE' }),
     record: (meetingId: string) => apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`),

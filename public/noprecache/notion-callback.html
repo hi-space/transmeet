@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Notion 연결 · TransMeet</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.6 system-ui, sans-serif; }
+      p { padding: 24px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <p id="message">TransMeet 창에서 연결을 마치고 있습니다. 이 창은 닫아도 됩니다.</p>
+    <script>
+      // 코드를 앱 창에 넘기기만 한다. 로그인한 앱이 서버에 보내 연결을 마친다(src/components/NotionConnect.tsx).
+      const query = new URLSearchParams(location.search)
+      history.replaceState(null, '', location.pathname)
+      if (query.get('state')) {
+        localStorage.setItem(
+          'transmeet-notion-oauth',
+          JSON.stringify({ code: query.get('code'), error: query.get('error'), state: query.get('state') })
+        )
+        window.close()
+      } else {
+        document.getElementById('message').textContent =
+          '연결 정보가 없습니다. TransMeet에서 다시 연결해 주세요.'
+      }
+    </script>
+  </body>
+</html>

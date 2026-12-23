@@ -197,10 +197,12 @@ public/
 
 같은 창에서 회의록을 내 Notion에 넣을 수 있습니다.
 
-1. [Notion 토큰 페이지](https://www.notion.so/developers/tokens)에서 콘텐츠 읽기·생성·업데이트 권한을 켠 토큰을 만들어 **설정 > Notion에 저장**에 붙여 넣습니다. 특정 페이지만 열어 주고 싶으면 [내부 연결](https://app.notion.com/developers/connections)의 토큰을 쓰고, 그 페이지의 ••• 메뉴 > 연결에서 추가합니다.
-2. 회의록을 넣을 페이지나 블록의 링크를 등록합니다. 페이지는 맨 아래, 토글·목록 블록은 그 안, 다른 블록은 바로 뒤에 들어갑니다.
+1. **설정 > Notion에 저장**이나 내보내기 창에서 **Notion 연결하기**를 누르고, Notion 창에서 TransMeet이 쓸 페이지를 고릅니다. iOS 홈 화면 앱은 Safari에서 한 번 연결하면 됩니다.
+2. 목록에서 회의록을 넣을 페이지를 고릅니다. 페이지 옆 화살표를 누르면 그 안의 토글도 고를 수 있습니다. 고른 위치는 다음에도 그대로 씁니다. 링크로 지정하면 페이지는 맨 아래, 토글·목록 블록은 그 안, 다른 블록은 바로 뒤에 들어갑니다.
 
 회의 하나가 토글 하나(`2026-12-23 주간 회의`)로 들어가고, 새 하위 페이지로 만들 수도 있습니다. 같은 회의를 다시 저장할 때는 새로 추가하거나 이전에 저장한 토글을 교체합니다. 교체하면 이전 토글은 그 안에 직접 적은 메모와 함께 Notion 휴지통으로 갑니다. 회의 페이지의 그림은 제목과 설명만 옮깁니다.
+
+팝업 연결을 쓰려면 [Notion 개발자 페이지](https://app.notion.com/developers/connections)에서 OAuth 연결을 한 번 등록합니다. Redirect URI는 `https://<앱 주소>/noprecache/notion-callback.html`(사용자 도메인과 CloudFront 기본 도메인 둘 다)이고, 권한은 콘텐츠 읽기·업데이트·삽입입니다. 발급된 값은 SSM 파라미터 `/transmeet/notion/client-id`(String)와 `/transmeet/notion/client-secret`(SecureString)에 넣습니다. 등록하지 않으면 [개인 토큰](https://www.notion.so/developers/tokens)을 직접 넣는 방식만 보입니다.
 
 토큰은 KMS로 암호화해 `transmeet-notion` 테이블에 두고 `transmeet-notion` Lambda만 복호화합니다. Notion 요청 제한 때문에 쓰기는 이 Lambda가 비동기로 이어서 합니다. 변환·분할 규칙은 `infra/lambda/notion/`에, 테스트는 `tests/notionExport.test.mjs`(먼저 `cd infra && npm ci`)와 `tests/notion_export_browser.py`에 있습니다.
 

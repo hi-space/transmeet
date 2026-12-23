@@ -32,6 +32,11 @@ const withPWA = withPWAInit({
           url.hostname === 'huggingface.co' && url.pathname.endsWith('.gguf'),
         handler: 'NetworkOnly',
       },
+      {
+        // 주소에 일회용 인증 코드가 붙어 오므로 캐시에 남기지 않는다
+        urlPattern: ({ url }) => url.pathname.endsWith('/notion-callback.html'),
+        handler: 'NetworkOnly',
+      },
       ...runtimeCaching,
     ],
   },

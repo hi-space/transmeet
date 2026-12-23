@@ -8,7 +8,8 @@ import {
   type NotionKind,
   type NotionRecord,
 } from '@/lib/api'
-import NotionSetting, { describeTarget } from '@/components/NotionSetting'
+import NotionPicker from '@/components/NotionPicker'
+import NotionSetting, { describeParent, describeTarget } from '@/components/NotionSetting'
 import Icon from '@/components/ui/Icon'
 
 const POLL_MS = 2_000
@@ -46,7 +47,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
   const [setup, setSetup] = useState(false)
   const [kind, setKind] = useState<NotionKind>('toggle')
   const [replace, setReplace] = useState(false)
-  const [link, setLink] = useState('')
+  const [picking, setPicking] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // 이 창에서 시작했거나 지켜본 저장의 결과만 알린다. 지난번 실패를 열 때마다 보여 주지 않는다.
@@ -108,7 +109,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
       const next = await api.notion.save(meetingId, {
         ...content(),
         kind,
-        ...(replacing ? { replace: true } : link.trim() ? { targetUrl: link.trim() } : {}),
+        ...(replacing ? { replace: true } : {}),
       })
       setRecord(next)
       setWatching(true)
@@ -136,7 +137,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
     )
   }
   if (needsSetup) {
-    return setup || connection.connected ? (
+    return setup || connection.connected || connection.oauth ? (
       <NotionSetting initial={connection} onChange={setConnection} />
     ) : (
       <button
@@ -202,28 +203,34 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
                 새 하위 페이지로 만들기
               </Option>
             </div>
-            {connection.target && (
-              <p className="break-words text-xs text-muted">
-                기본 위치:{' '}
-                {kind === 'toggle'
-                  ? describeTarget(connection.target)
-                  : `${connection.target.title ? `‘${connection.target.title}’` : '설정한 위치'}${
-                      connection.target.place === 'page' ? ' 페이지' : '이(가) 있는 페이지'
-                    }의 하위`}
-              </p>
+            {picking ? (
+              <NotionPicker
+                oauth={!!connection.oauth && !connection.last4}
+                onPicked={(next) => {
+                  setConnection(next)
+                  setPicking(false)
+                }}
+                onCancel={() => setPicking(false)}
+              />
+            ) : (
+              connection.target && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 break-words text-xs text-ink">
+                    저장 위치:{' '}
+                    {kind === 'toggle'
+                      ? describeTarget(connection.target)
+                      : describeParent(connection.target)}
+                  </p>
+                  <button
+                    type="button"
+                    className="ui-button ui-button-tinted min-h-11 shrink-0"
+                    onClick={() => setPicking(true)}
+                  >
+                    바꾸기
+                  </button>
+                </div>
+              )
             )}
-            <label htmlFor={`${id}-link`} className="block text-xs text-ink">
-              다른 위치에 저장 (선택)
-            </label>
-            <input
-              id={`${id}-link`}
-              className="ui-input"
-              type="url"
-              maxLength={2000}
-              placeholder="페이지나 블록 링크"
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-            />
           </>
         )}
       </fieldset>
@@ -245,7 +252,7 @@ export default function NotionExport({ meetingId, disabled, content }: Props) {
       <button
         type="button"
         className="ui-button ui-button-secondary min-h-11 w-full"
-        disabled={disabled || running || starting}
+        disabled={disabled || running || starting || (picking && !replacing)}
         onClick={save}
       >
         <Icon name="upload" className="h-4 w-4" />

@@ -57,7 +57,13 @@ const CONTAINERS = new Set([
 ])
 const MAX_ANCESTORS = 20
 
-function plainText(block: NotionBlock): string {
+const isToggleable = (block: NotionBlock) =>
+  (block[block.type] as { is_toggleable?: boolean } | undefined)?.is_toggleable === true
+
+/** 선택 목록에 보여 줄 접는 블록. 목록 항목까지 넣으면 너무 길어진다. */
+export const isFoldable = (block: NotionBlock) => block.type === 'toggle' || isToggleable(block)
+
+export function plainText(block: NotionBlock): string {
   const body = block[block.type] as
     | { title?: string; rich_text?: { plain_text?: string }[] }
     | undefined
@@ -76,8 +82,6 @@ async function pageOf(notion: Notion, block: NotionBlock): Promise<string> {
   throw new UserError(400, '이 블록이 있는 페이지를 찾지 못했습니다. 페이지 링크를 넣어 주세요.')
 }
 
-const isToggleable = (block: NotionBlock) =>
-  (block[block.type] as { is_toggleable?: boolean } | undefined)?.is_toggleable === true
 
 /** 블록 바로 뒤 자리. */
 export async function placeAfter(notion: Notion, block: NotionBlock): Promise<Target> {

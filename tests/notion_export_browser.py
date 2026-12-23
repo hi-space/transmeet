@@ -7,7 +7,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -22,7 +22,8 @@ MEETING = {
     "messages": [{"id": "a", "speaker": "speaker1", "originalText": "First words.", "translatedText": "첫 발언입니다.",
                   "detectedLanguage": "en", "targetLanguage": "ko", "timestamp": "2026-12-23T01:00:00Z"}],
 }
-PAGE_URL = "https://www.notion.so/11111111111141118111111111111111"
+PAGE_ID = "11111111-1111-4111-8111-111111111111"
+PAGE_URL = "https://www.notion.so/" + PAGE_ID.replace("-", "")
 
 
 async def check(browser, width):
@@ -31,7 +32,7 @@ async def check(browser, width):
     page.set_default_timeout(10_000)
     errors, saves = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    state = {"connection": {"connected": False}, "record": {}, "polls": 0}
+    state = {"connection": {"connected": False, "oauth": True}, "consent": "code=good", "record": {}, "polls": 0}
 
     async def api(route):
         path = urlparse(route.request.url).path.removeprefix("/__ui_api")
@@ -43,12 +44,30 @@ async def check(browser, width):
                 status, result = 400, {"error": "Notion이 이 토큰을 받지 않았습니다. 다시 복사해 주세요."}
             else:
                 if method == "PUT" and "token" in body:
-                    state["connection"] = {"connected": True, "last4": "1234", "workspace": "우리 팀"}
+                    state["connection"] = {"connected": True, "oauth": True, "last4": "1234", "workspace": "우리 팀"}
                 if method == "PUT" and "targetUrl" in body:
-                    state["connection"]["target"] = {"url": body["targetUrl"], "title": "팀 회의록", "place": "page"}
+                    state["connection"]["target"] = (
+                        {"url": body["targetUrl"], "title": "2026년", "place": "inside"} if "#" in body["targetUrl"]
+                        else {"url": body["targetUrl"], "title": "팀 회의록", "place": "page"})
                 if method == "DELETE":
-                    state["connection"] = {"connected": False}
+                    state["connection"] = {"connected": False, "oauth": True}
                 result = state["connection"]
+        elif path == "/me/notion/oauth":
+            if method == "POST":
+                assert body["origin"] == BASE
+                result = {"url": "https://api.notion.com/v1/oauth/authorize?state=s1", "state": "s1"}
+            else:
+                assert body == {"code": "good", "state": "s1"}
+                result = state["connection"] = {"connected": True, "oauth": True, "workspace": "우리 팀"}
+        elif path == "/me/notion/pages":
+            query = parse_qs(urlparse(route.request.url).query)
+            if "inside" in query:
+                assert query["inside"] == [PAGE_ID]
+                result = {"items": [{"id": "t", "url": PAGE_URL + "#t", "title": "2026년"}]}
+            else:
+                names = ["팀 회의록", "개인 메모"] + [f"문서 {i}" for i in range(12)]
+                result = {"items": [{"id": PAGE_ID, "url": PAGE_URL, "title": name, "icon": "📒"}
+                                    for name in names if query.get("q", [""])[0] in name]}
         elif path == "/meetings/m1/notion":
             if method == "POST":
                 saves.append(body)
@@ -76,7 +95,12 @@ async def check(browser, width):
         if SHOTS:
             await page.screenshot(path=str(Path(SHOTS) / f"{name}-{width}.png"))
 
+    async def consent(route):
+        await route.fulfill(status=302, headers={
+            "location": f"{BASE}/noprecache/notion-callback.html?{state['consent']}&state=s1"})
+
     await page.route("**/__ui_api/**", api)
+    await context.route("https://api.notion.com/**", consent)
     await page.goto(BASE + "/?meeting=m1", wait_until="domcontentloaded", timeout=60_000)
     await expect(page.get_by_text("First words.", exact=True)).to_be_visible(timeout=30_000)
 
@@ -86,15 +110,33 @@ async def check(browser, width):
         return page.get_by_role("dialog")
 
     dialog = await open_export()
-    await dialog.get_by_role("button", name="Notion 연결하기").click()
+    await dialog.get_by_text("토큰으로 연결").click()
     await dialog.get_by_label("Notion 토큰", exact=True).fill("bad")
     await dialog.get_by_role("button", name="연결", exact=True).click()
     await expect(dialog.get_by_role("alert")).to_contain_text("다시 복사해 주세요")
     await shot("connect")
-    await dialog.get_by_label("Notion 토큰", exact=True).fill("ntn_good")
-    await dialog.get_by_role("button", name="연결", exact=True).click()
-    await dialog.get_by_label("회의록을 넣을 페이지나 블록의 링크").fill(PAGE_URL)
-    await dialog.get_by_role("button", name="저장", exact=True).click()
+
+    connect = dialog.get_by_role("button", name="Notion 연결하기")
+    state["consent"] = "error=access_denied"
+    async with page.expect_popup() as popup:
+        await connect.click()
+    await expect(dialog.get_by_text("Notion에서 연결을 취소했습니다.")).to_be_visible()
+    assert (await popup.value).is_closed()
+    state["consent"] = "code=good"
+    async with page.expect_popup():
+        await connect.click()
+    pages = dialog.get_by_role("list", name="Notion 페이지")
+    await expect(pages.get_by_role("listitem")).to_have_count(14)
+    assert await page.evaluate("localStorage.getItem('transmeet-notion-oauth')") is None
+    await shot("picker")
+    await dialog.get_by_label("Notion 페이지 검색").fill("회의록")
+    await expect(pages.get_by_role("listitem")).to_have_count(1)
+    await dialog.get_by_role("button", name="팀 회의록 안의 토글 보기").click()
+    await shot("toggles")
+    await dialog.get_by_role("list", name="토글").get_by_role("button", name="2026년").click()
+    await expect(dialog.get_by_text("‘2026년’ 안")).to_be_visible()
+    await dialog.get_by_role("button", name="바꾸기").click()
+    await pages.get_by_role("button", name="팀 회의록", exact=True).click()
     await expect(dialog.get_by_text("‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
 
     await dialog.get_by_role("switch", name="대화 전체 포함").click()
@@ -105,7 +147,7 @@ async def check(browser, width):
     assert saves[0]["label"].endswith("주간 회의") and saves[0]["kind"] == "toggle"
     assert "# 주간 회의" not in saves[0]["markdown"] and "출시 연기" in saves[0]["markdown"]
     assert "First words." in saves[0]["transcript"] and "First words." not in saves[0]["markdown"]
-    assert "replace" not in saves[0] and "targetUrl" not in saves[0]
+    assert "replace" not in saves[0]
     await shot("saved")
 
     await dialog.get_by_label("이전에 저장한 내용 교체").check()
@@ -118,11 +160,15 @@ async def check(browser, width):
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
-    await dialog.get_by_label("다른 위치에 저장").fill(PAGE_URL + "#x")
+    await dialog.get_by_role("button", name="바꾸기").click()
+    await dialog.get_by_text("찾는 페이지가 없나요?").click()
+    await dialog.get_by_label("페이지나 블록 링크로 지정").fill(PAGE_URL + "#x")
+    await dialog.get_by_role("button", name="지정", exact=True).click()
+    await expect(dialog.get_by_text("‘2026년’ 안")).to_be_visible()
     await dialog.get_by_label("새 하위 페이지로 만들기").check()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
-    assert saves[2]["kind"] == "page" and saves[2]["targetUrl"] == PAGE_URL + "#x" and "replace" not in saves[2]
+    assert saves[2]["kind"] == "page" and "replace" not in saves[2]
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth")
     assert not overflow
     await dialog.get_by_role("button", name="닫기").click()
@@ -135,7 +181,7 @@ async def check(browser, width):
     await settings.get_by_text("연결됨 · 우리 팀").scroll_into_view_if_needed()
     await shot("settings")
     await settings.get_by_role("button", name="연결 해제").click()
-    await expect(settings.get_by_label("Notion 토큰", exact=True)).to_be_visible()
+    await expect(settings.get_by_role("button", name="Notion 연결하기")).to_be_visible()
     assert not errors, errors
     await context.close()
     print(f"ok {width}")

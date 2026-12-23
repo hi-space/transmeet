@@ -1,0 +1,217 @@
+'use client'
+
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { api, apiErrorMessage, type NotionConnection, type NotionPlace } from '@/lib/api'
+import NotionConnect from '@/components/NotionConnect'
+import Icon from '@/components/ui/Icon'
+
+const SEARCH_DELAY_MS = 300
+
+interface Props {
+  /** 팝업으로 연결했으면 여기서 페이지를 더 허용할 수 있다 */
+  oauth: boolean
+  onPicked: (connection: NotionConnection) => void
+  onCancel?: () => void
+}
+
+/** 연결이 볼 수 있는 Notion 페이지나 그 안의 토글을 골라 저장 위치로 정한다. */
+export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState<NotionPlace | null>(null)
+  const [items, setItems] = useState<NotionPlace[] | null>(null)
+  const [reload, setReload] = useState(0)
+  const [link, setLink] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const id = useId()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setItems(null)
+    setError(null)
+    const timer = setTimeout(
+      () => {
+        const request = page
+          ? api.notion.toggles(page.id, controller.signal)
+          : api.notion.pages(query.trim(), controller.signal)
+        request.then(
+          (next) => {
+            if (!controller.signal.aborted) setItems(next)
+          },
+          (cause: unknown) => {
+            if (controller.signal.aborted) return
+            setItems([])
+            setError(apiErrorMessage(cause, '목록을 불러오지 못했습니다. 새로고침해 주세요.'))
+          }
+        )
+      },
+      query && !page ? SEARCH_DELAY_MS : 0
+    )
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, page, reload])
+
+  const pick = async (targetUrl: string) => {
+    setSaving(true)
+    setError(null)
+    try {
+      onPicked(await api.notion.update({ targetUrl }))
+    } catch (cause) {
+      setError(apiErrorMessage(cause, '위치를 정하지 못했습니다. 다시 시도해 주세요.'))
+      setSaving(false)
+    }
+  }
+  const pickLink = (event: FormEvent) => {
+    event.preventDefault()
+    void pick(link.trim())
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        {page ? (
+          <button
+            type="button"
+            className="ui-button ui-button-secondary min-h-11 shrink-0"
+            onClick={() => setPage(null)}
+          >
+            페이지 목록
+          </button>
+        ) : (
+          <input
+            className="ui-input min-w-0 flex-1"
+            type="search"
+            aria-label="Notion 페이지 검색"
+            placeholder="페이지 제목 검색"
+            maxLength={200}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        )}
+        {page && (
+          <p className="min-w-0 flex-1 truncate text-xs text-ink">{page.title || '제목 없음'}</p>
+        )}
+        <button
+          type="button"
+          className="ui-icon-button shrink-0"
+          aria-label="목록 새로고침"
+          title="목록 새로고침"
+          onClick={() => setReload((value) => value + 1)}
+        >
+          <Icon name="refresh" />
+        </button>
+        {onCancel && (
+          <button
+            type="button"
+            className="ui-button ui-button-secondary min-h-11 shrink-0"
+            onClick={onCancel}
+          >
+            취소
+          </button>
+        )}
+      </div>
+      <div
+        className="scrollbar-thin max-h-60 overflow-y-auto rounded-lg border border-border"
+        aria-busy={!items || saving}
+      >
+        {page && (
+          <button
+            type="button"
+            className="ui-button min-h-11 w-full justify-start rounded-none text-left"
+            disabled={saving}
+            onClick={() => pick(page.url)}
+          >
+            페이지 맨 아래
+          </button>
+        )}
+        {!items ? (
+          <p role="status" className="p-3 text-xs text-muted">
+            불러오는 중…
+          </p>
+        ) : items.length === 0 ? (
+          !error && (
+            <p className="p-3 text-xs text-muted">
+              {page
+                ? '이 페이지에는 토글이 없습니다.'
+                : query.trim()
+                  ? '제목이 맞는 페이지가 없습니다.'
+                  : '아직 보이는 페이지가 없습니다. 방금 허용한 페이지는 잠시 뒤 새로고침하면 나타납니다.'}
+            </p>
+          )
+        ) : (
+          <ul aria-label={page ? '토글' : 'Notion 페이지'}>
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center">
+                <button
+                  type="button"
+                  className="ui-button min-h-11 min-w-0 flex-1 justify-start rounded-none text-left"
+                  disabled={saving}
+                  onClick={() => pick(item.url)}
+                >
+                  <span aria-hidden="true">{page ? '▸' : (item.icon ?? '📄')}</span>
+                  <span className="truncate">{item.title || '제목 없음'}</span>
+                </button>
+                {!page && (
+                  <button
+                    type="button"
+                    className="ui-icon-button shrink-0"
+                    aria-label={`${item.title || '제목 없음'} 안의 토글 보기`}
+                    title="이 페이지 안의 토글 보기"
+                    disabled={saving}
+                    onClick={() => setPage(item)}
+                  >
+                    <Icon name="chevronRight" className="h-4 w-4" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      <details>
+        <summary className="min-h-9 cursor-pointer text-xs leading-9 text-muted">
+          찾는 페이지가 없나요?
+        </summary>
+        <div className="space-y-3">
+          {oauth && (
+            <NotionConnect
+              label="Notion에서 페이지 더 허용하기"
+              onConnected={() => setReload((value) => value + 1)}
+            />
+          )}
+          <form className="space-y-2" onSubmit={pickLink}>
+            <label htmlFor={`${id}-link`} className="block text-xs text-ink">
+              페이지나 블록 링크로 지정
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={`${id}-link`}
+                className="ui-input min-w-0 flex-1"
+                type="url"
+                required
+                maxLength={2000}
+                placeholder="https://www.notion.so/…"
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+              />
+              <button
+                type="submit"
+                className="ui-button ui-button-tinted min-h-11 shrink-0"
+                disabled={saving || !link.trim()}
+              >
+                지정
+              </button>
+            </div>
+          </form>
+        </div>
+      </details>
+    </div>
+  )
+}

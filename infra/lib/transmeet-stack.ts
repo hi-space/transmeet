@@ -34,6 +34,8 @@ const MESSAGES_TABLE = 'transmeet-messages';
 // Notion 연결(암호화한 토큰)과 회의별 저장 기록
 const NOTION_TABLE = 'transmeet-notion';
 const NOTION_FUNCTION = 'transmeet-notion';
+// Notion 앱(팝업 연결) 정보. 비밀 값이라 CDK 가 만들지 않고 콘솔에서 넣는다.
+const NOTION_OAUTH_PREFIX = '/transmeet/notion';
 // 발행된 미팅 페이지 기록. 페이지 기록(수백 바이트)은 미팅 항목에 얹지 않고 별도 테이블에 둔다.
 const PAGES_TABLE = 'transmeet-pages';
 const ROOT_DOMAIN = 'hi-yoo.com';
@@ -433,6 +435,12 @@ export class TransmeetStack extends cdk.Stack {
         resources: [`arn:aws:lambda:${REGION}:${this.account}:function:${NOTION_FUNCTION}`],
       })
     );
+    notionRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameters'],
+        resources: [`arn:aws:ssm:${REGION}:${this.account}:parameter${NOTION_OAUTH_PREFIX}/*`],
+      })
+    );
     const notionFn = new NodejsFunction(this, 'NotionFn', {
       functionName: NOTION_FUNCTION,
       entry: path.join(__dirname, '../lambda/notion/index.ts'),
@@ -447,6 +455,7 @@ export class TransmeetStack extends cdk.Stack {
         MEETINGS_TABLE: meetingsTable.tableName,
         NOTION_TABLE: notionTable.tableName,
         NOTION_KEY_ID: notionKey.keyArn,
+        NOTION_OAUTH_PREFIX,
       },
     });
     const notionIntegration = new apigateway.LambdaIntegration(notionFn);
@@ -454,6 +463,10 @@ export class TransmeetStack extends cdk.Stack {
     for (const method of ['GET', 'PUT', 'DELETE']) {
       meNotionResource.addMethod(method, notionIntegration, authed);
     }
+    meNotionResource.addResource('pages').addMethod('GET', notionIntegration, authed);
+    const notionOAuthResource = meNotionResource.addResource('oauth');
+    notionOAuthResource.addMethod('POST', notionIntegration, authed);
+    notionOAuthResource.addMethod('PUT', notionIntegration, authed);
     const meetingNotionResource = meetingResource.addResource('notion');
     meetingNotionResource.addMethod('GET', notionIntegration, authed);
     meetingNotionResource.addMethod('POST', notionIntegration, authed);
@@ -571,6 +584,12 @@ export class TransmeetStack extends cdk.Stack {
         ],
         priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       }
+    );
+
+    // Notion 이 돌려보낼 수 있는 앱 주소. Notion 앱의 Redirect URI 에도 같은 주소를 등록한다.
+    notionFn.addEnvironment(
+      'APP_ORIGINS',
+      `https://${APP_DOMAIN},https://${distribution.distributionDomainName}`
     );
 
     new route53.ARecord(this, 'FrontendAliasRecord', {

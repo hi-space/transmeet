@@ -83,14 +83,34 @@ function fakeNotion() {
     blocks,
     calls,
     intercept: undefined,
+    token: TOKEN,
     fetch: async (url, { method, headers, body }) => {
       const path = url.replace('https://api.notion.com/v1', '')
       const input = body && JSON.parse(body)
       calls.push({ method, path, input })
       const custom = api.intercept?.(method, path, input)
       if (custom) return custom
-      if (headers.Authorization !== `Bearer ${TOKEN}`) return reply(401, { code: 'unauthorized' })
+      if (headers.Authorization !== `Bearer ${api.token}`)
+        return reply(401, { code: 'unauthorized' })
       if (body && Buffer.byteLength(body) > 500_000) return reply(400, { code: 'validation_error' })
+      if (path === '/search') {
+        const pages = [...blocks.values()].filter(
+          (block) =>
+            block.type === 'child_page' && block.child_page.title.includes(input.query ?? '')
+        )
+        return reply(200, {
+          results: pages.map(({ id, child_page }) => ({
+            id,
+            icon: { type: 'emoji', emoji: '📒' },
+            properties: { 이름: { type: 'title', title: [{ plain_text: child_page.title }] } },
+          })),
+        })
+      }
+      if (path.includes('/children?'))
+        return reply(200, {
+          results: blocks.get(path.split('/')[2]).kids.map((id) => blocks.get(id)),
+          next_cursor: null,
+        })
       if (path === '/users/me') return reply(200, { bot: { workspace_name: '우리 팀' } })
       if (path === '/pages') {
         const [id] = insert(input.parent.page_id, [
@@ -280,9 +300,25 @@ function setup() {
           throw new ConditionalCheckFailedException()
         return void store.set(key(input.Item), structuredClone(input.Item))
       }
-      if (name === 'Delete') return void store.delete(key(input.Key))
+      if (name === 'Delete') {
+        const item = store.get(key(input.Key))
+        const values = input.ExpressionAttributeValues
+        if (values && !(item?.state === values[':state'] && item.expiresAt > values[':now']))
+          throw new ConditionalCheckFailedException()
+        store.delete(key(input.Key))
+        return { Attributes: item }
+      }
       const item = store.get(key(input.Key))
       const values = input.ExpressionAttributeValues
+      if (values[':new']) {
+        if (!item || Buffer.compare(item.token, values[':token']))
+          throw new ConditionalCheckFailedException()
+        return void store.set(key(input.Key), {
+          ...item,
+          token: values[':new'],
+          refreshToken: values[':refresh'],
+        })
+      }
       const allowed = values[':id']
         ? item?.job?.id === values[':id']
         : !item?.job || item.job.status !== 'running' || item.job.startedAt < values[':stale']
@@ -318,9 +354,44 @@ function setup() {
     NOTION_KEY_ID: 'key',
   })
   const client = loadTypeScript('infra/lambda/notion/client.ts')
+  const params = {}
+  const oauthCalls = []
+  const grants = { next: 0 }
+  // oauth.ts 는 전역 fetch 를 쓴다
+  globalThis.fetch = async (url, { headers, body }) => {
+    const input = JSON.parse(body)
+    oauthCalls.push({ url, input })
+    if (headers.Authorization !== `Basic ${btoa('app:secret')}`)
+      return reply(401, { error: 'invalid_client' })
+    if (url.endsWith('/revoke')) return reply(200, {})
+    if (input.code === 'bad' || input.refresh_token === 'used')
+      return reply(400, { error: 'invalid_grant' })
+    server.token = `access-token-number-${++grants.next}`
+    return reply(200, {
+      access_token: server.token,
+      refresh_token: `refresh-${grants.next}`,
+      workspace_id: 'w',
+      workspace_name: '우리 팀',
+    })
+  }
+  Object.assign(process.env, {
+    NOTION_OAUTH_PREFIX: '/notion',
+    APP_ORIGINS: 'https://app.example,https://cdn.example',
+  })
   const { handler } = loadTypeScript('infra/lambda/notion/index.ts', {
     ...markdown,
-    crypto: { randomUUID: () => crypto.randomUUID() },
+    crypto: infra('node:crypto'),
+    '@aws-sdk/client-ssm': {
+      SSMClient: class {
+        send = async ({ input }) => ({
+          Parameters: input.Names.filter((n) => params[n]).map((Name) => ({
+            Name,
+            Value: params[Name],
+          })),
+        })
+      },
+      GetParametersCommand: command('GetParameters'),
+    },
     zlib: infra('node:zlib'),
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {}, ConditionalCheckFailedException },
     '@aws-sdk/lib-dynamodb': {
@@ -350,9 +421,10 @@ function setup() {
         client.createNotion(token, { ...options, fetch: server.fetch, sleep: async () => {} }),
     },
   })
-  const call = async (method, resource, body, userId = 'u1', id = 'm1') => {
+  const call = async (method, resource, body, userId = 'u1', id = 'm1', query = null) => {
     const response = await handler({
       httpMethod: method,
+      queryStringParameters: query,
       resource,
       pathParameters: { id },
       body: body && JSON.stringify(body),
@@ -369,7 +441,7 @@ function setup() {
       console.error = original
     }
   }
-  return { server, store, jobs, logs, call, work }
+  return { server, store, jobs, logs, call, work, params, oauthCalls }
 }
 const ME = '/me/notion'
 const MEETING = '/meetings/{id}/notion'
@@ -388,19 +460,23 @@ const connect = async (app, target = link(PAGE)) => {
 
 test('the token is checked, encrypted, and never returned', async () => {
   const app = setup()
-  assert.deepEqual((await app.call('GET', ME)).body, { connected: false })
+  assert.deepEqual((await app.call('GET', ME)).body, { connected: false, oauth: false })
   const bad = await app.call('PUT', ME, { token: `${TOKEN}x` })
   assert.equal(bad.status, 400)
   assert.equal(app.store.size, 0)
   const { body } = await connect(app)
   assert.deepEqual(body, {
     connected: true,
+    oauth: false,
     last4: '1234',
     workspace: '우리 팀',
     target: { url: link(PAGE), title: '팀 회의록', place: 'page' },
   })
   assert.ok(!JSON.stringify([...app.store.values()]).includes(TOKEN))
-  assert.deepEqual((await app.call('GET', ME, undefined, 'u2')).body, { connected: false })
+  assert.deepEqual((await app.call('GET', ME, undefined, 'u2')).body, {
+    connected: false,
+    oauth: false,
+  })
   await app.call('DELETE', ME)
   assert.equal(app.store.size, 0)
 })
@@ -517,4 +593,89 @@ test("another user's meeting, an unshared page and a deleted meeting are handled
   app.store.delete('u1|meeting#m1')
   await app.work()
   assert.ok(!app.store.has('u1|meeting#m1'))
+})
+
+const PAGES = '/me/notion/pages'
+const OAUTH = '/me/notion/oauth'
+const withApp = () => {
+  const app = setup()
+  Object.assign(app.params, { '/notion/client-id': 'app', '/notion/client-secret': 'secret' })
+  return app
+}
+const popup = async (app, code = 'good') => {
+  const { body } = await app.call('POST', OAUTH, { origin: 'https://app.example' })
+  return app.call('PUT', OAUTH, { code, state: body.state })
+}
+
+test('pages and the toggles inside them can be picked and saved to', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  const pages = (await app.call('GET', PAGES)).body.items
+  assert.deepEqual(
+    pages.map(({ title, icon }) => [title, icon]),
+    [['팀 회의록', '📒']]
+  )
+  assert.deepEqual(
+    (await app.call('GET', PAGES, null, 'u1', 'm1', { q: '없는 제목' })).body.items,
+    []
+  )
+  const toggles = (await app.call('GET', PAGES, null, 'u1', 'm1', { inside: pages[0].id })).body
+    .items
+  assert.deepEqual(
+    toggles.map(({ title }) => title),
+    ['2026년']
+  )
+  const picked = (await app.call('PUT', ME, { targetUrl: toggles[0].url })).body.target
+  assert.deepEqual([picked.title, picked.place], ['2026년', 'inside'])
+  assert.equal((await app.call('GET', PAGES, null, 'u1', 'm1', { inside: '../users' })).status, 400)
+  assert.equal((await app.call('GET', PAGES, null, 'u2')).status, 400)
+})
+
+test('the popup connects only the user who opened it, once', async () => {
+  const app = withApp()
+  assert.equal((await app.call('POST', OAUTH, { origin: 'https://evil.example' })).status, 400)
+  const { body } = await app.call('POST', OAUTH, { origin: 'https://cdn.example' })
+  const url = new URL(body.url)
+  assert.equal(url.origin + url.pathname, 'https://api.notion.com/v1/oauth/authorize')
+  assert.equal(
+    url.searchParams.get('redirect_uri'),
+    'https://cdn.example/noprecache/notion-callback.html'
+  )
+  assert.equal(url.searchParams.get('state'), body.state)
+  assert.equal(
+    (await app.call('PUT', OAUTH, { code: 'good', state: body.state }, 'u2')).status,
+    400
+  )
+  assert.equal(app.oauthCalls.length, 0)
+  const done = await app.call('PUT', OAUTH, { code: 'good', state: body.state })
+  assert.deepEqual(done.body, { connected: true, oauth: true, workspace: '우리 팀' })
+  assert.equal((await app.call('PUT', OAUTH, { code: 'good', state: body.state })).status, 400)
+  const stored = JSON.stringify([...app.store.values()])
+  assert.ok(!stored.includes(app.server.token) && !stored.includes('refresh-1'))
+})
+
+test('allowing more pages keeps the chosen location, and disconnecting revokes the token', async () => {
+  const app = withApp()
+  await popup(app)
+  await app.call('PUT', ME, { targetUrl: link(PAGE) })
+  assert.equal((await popup(app)).body.target.title, '팀 회의록')
+  await app.call('DELETE', ME)
+  assert.equal(app.store.size, 0)
+  assert.ok(app.oauthCalls.at(-1).url.endsWith('/revoke'))
+  assert.equal(app.oauthCalls.at(-1).input.token, app.server.token)
+})
+
+test('an expired token is renewed in the middle of a save without repeating content', async () => {
+  const app = withApp()
+  await popup(app)
+  await app.call('PUT', ME, { targetUrl: link(PAGE) })
+  await app.call('POST', MEETING, doc)
+  app.server.token = 'expired'
+  await app.work()
+  const { job, saved } = (await app.call('GET', MEETING)).body
+  assert.equal(job.status, 'done')
+  assert.equal(app.server.live(PAGE).length, 3)
+  assert.equal(app.server.live(saved.id).length, 3)
+  assert.equal(app.oauthCalls.filter(({ input }) => input.grant_type === 'refresh_token').length, 1)
+  assert.equal((await app.call('GET', PAGES)).status, 200)
 })
