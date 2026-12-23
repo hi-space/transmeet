@@ -9,11 +9,15 @@ import asyncio
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 BYTES_PER_SEC = 32_000  # 16 kHz mono s16le
 # 브라우저가 보관하는 상한(30분)과 같다. 넘치면 받지 않는다.
 MAX_BYTES = 30 * 60 * BYTES_PER_SEC
+# 모든 사용자를 합친 상한. 태스크 메모리를 지킨다.
+MAX_TOTAL_BYTES = 2 * MAX_BYTES
+# 한 번의 복구에서 받아쓸 구간 수. 실제 끊김은 몇 구간이고, 넘는 구간은 녹음 파일에만 남긴다.
+MAX_RUNS = 20
 # 마지막 조각 뒤 이만큼 소식이 없으면(탭을 닫음, 다시 끊김) 받은 만큼만 처리한다.
 IDLE_SECS = 60.0
 # 순번이 이어져도 이만큼 시간이 비면 다른 구간이다 (녹음을 멈췄다 다시 시작한 경우)
@@ -37,19 +41,24 @@ class Recovery:
     clock_offset: Optional[timedelta] = None
     idle_task: Optional[asyncio.Task] = None
 
-    def add(self, seq: int, captured_ms: float, sent_ms: float, pcm: bytes, now: datetime) -> bool:
-        """조각을 담는다. 상한을 넘으면 False."""
-        if self.size + len(pcm) > MAX_BYTES:
-            return False
+    def add(self, seq: int, captured_ms: float, sent_ms: float, pcm: bytes, now: datetime) -> None:
         if self.clock_offset is None:
             self.clock_offset = now - _from_ms(sent_ms)
         self.chunks[seq] = (_from_ms(captured_ms) + self.clock_offset, pcm)
         self.size += len(pcm)
-        return True
 
 
 def _from_ms(value: float) -> datetime:
     return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+
+
+def over_user_limit(active: Iterable[Recovery], user_id: str, extra: int) -> bool:
+    """이 사용자가 모으는 중인 녹음 전체가 상한을 넘는지. 녹음 ID 를 바꿔도 합쳐서 센다."""
+    return sum(item.size for item in active if item.user_id == user_id) + extra > MAX_BYTES
+
+
+def over_total_limit(active: Iterable[Recovery], extra: int) -> bool:
+    return sum(item.size for item in active) + extra > MAX_TOTAL_BYTES
 
 
 def audio_ref(data: dict) -> Optional[Tuple[str, int]]:

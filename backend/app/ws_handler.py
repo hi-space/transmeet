@@ -798,7 +798,7 @@ def _keep_pending_partial(state: "ConnectionState") -> bool:
     _, text, language = pending
     if not _apply_segment_filters(text, language):
         return False
-    logger.info("[Transcribe] Keeping unfinished sentence: transcript=%r", text)
+    logger.info("[Transcribe] Keeping unfinished sentence: chars=%d language=%s", len(text), language)
     state.seg_buffer.append((text, state.speaker, language))
     state.seg_last_speaker = state.speaker
     return True
@@ -2263,6 +2263,8 @@ def _track_import(meeting_id: str, coroutine) -> None:
 _received_audio = recovery.ReceivedAudio()
 # (user_id, meeting_id, 녹음 ID) → 모으는 중인 조각. 연결이 다시 끊겨도 이어지도록 프로세스에 둔다.
 _recoveries: Dict[tuple, recovery.Recovery] = {}
+# 동시에 돌리는 끊긴 구간 받아쓰기 수
+_recovery_slots = asyncio.Semaphore(4)
 
 
 async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dict) -> None:
@@ -2279,9 +2281,9 @@ async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dic
         await ack()
         return
     try:
-        # 일시 오류면 ack 하지 않는다 — 화면이 보관했다가 다시 보낸다
         meeting_id = await _claim_meeting(state, data.get("meetingId"), raise_on_error=True)
     except Exception:
+        await ack(retry=True)  # 일시 오류 — 화면이 보관했다가 다시 보낸다
         return
     try:
         if not meeting_id:
@@ -2293,15 +2295,19 @@ async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dic
         logger.warning("[recover] rejected chunk seq=%s: %s", seq, exc)
         await ack(error=str(exc))
         return
+    if recovery.over_user_limit(_recoveries.values(), state.user_id, len(pcm)):
+        await ack(error="보관한 녹음이 너무 길어 일부를 저장하지 못했습니다.")
+        return
+    if recovery.over_total_limit(_recoveries.values(), len(pcm)):
+        await ack(retry=True)  # 다른 사용자의 복구가 끝나면 받을 수 있다
+        return
     key = (state.user_id, meeting_id, stream)
     current = _recoveries.get(key)
     if current is None:
         current = _recoveries[key] = recovery.Recovery(
             state.user_id, meeting_id, source_lang, target, data.get("modelId") or config.TRANSLATION_MODEL_ID,
         )
-    if not current.add(seq, captured, sent, pcm, datetime.now(timezone.utc)):
-        await ack(error="보관한 녹음이 너무 길어 일부를 저장하지 못했습니다.")
-        return
+    current.add(seq, captured, sent, pcm, datetime.now(timezone.utc))
     _received_audio.add(state.user_id, stream, seq)
     if current.idle_task is not None:
         current.idle_task.cancel()
@@ -2322,9 +2328,12 @@ def _finish_recovery(key: tuple, *, transcribe: bool = True) -> None:
         return
     if current.idle_task is not None:
         current.idle_task.cancel()
-    for started_at, pcm in recovery.split_runs(current.chunks):
+    runs = recovery.split_runs(current.chunks)
+    if len(runs) > recovery.MAX_RUNS:
+        logger.warning("[recover] too many runs meeting_id=%s runs=%d", current.meeting_id, len(runs))
+    for index, (started_at, pcm) in enumerate(runs):
         _start_upload(current.meeting_id, uuid4().hex, pcm, started_at)
-        if not transcribe or len(pcm) < recovery.BYTES_PER_SEC:
+        if not transcribe or index >= recovery.MAX_RUNS or len(pcm) < recovery.BYTES_PER_SEC:
             continue  # 1초 미만은 받아쓸 말이 없다
         _track_import(current.meeting_id, _transcribe_recovered(current, started_at, pcm))
 
@@ -2343,11 +2352,16 @@ async def _transcribe_recovered(item: recovery.Recovery, started_at: datetime, p
     async def send(payload: dict) -> None:
         await _send_to_user(item.user_id, payload)
 
+    async with _recovery_slots:
+        await _run_recovered_job(job, pcm, send)
+
+
+async def _run_recovered_job(job: importer.ImportJob, pcm: bytes, send) -> None:
     try:
         await audio_store.put_wav(job.key, _pcm_wav(pcm))
     except Exception:
-        logger.exception("[recover] upload failed meeting_id=%s bytes=%d", item.meeting_id, len(pcm))
-        await send({"type": "import_status", "meetingId": job.meeting_id, "importId": import_id,
+        logger.exception("[recover] upload failed meeting_id=%s bytes=%d", job.meeting_id, len(pcm))
+        await send({"type": "import_status", "meetingId": job.meeting_id, "importId": job.import_id,
                     "fileName": job.file_name, "kind": "audio", "phase": "error",
                     "message": "끊긴 동안의 녹음을 받아 적지 못했습니다. 녹음 파일에는 남아 있습니다."})
         return

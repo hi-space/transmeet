@@ -19,6 +19,7 @@ const PONG_TIMEOUT_MS = 25000
 // 보관한 녹음은 실시간 오디오를 밀어내지 않게 조금씩 보낸다
 const RECOVERY_INTERVAL_MS = 250
 const RECOVERY_BATCH = 4
+const RECOVERY_RETRY_MS = 5000
 const RECOVERY_MAX_BUFFERED = 256 * 1024
 // 백엔드가 토큰 없음·검증 실패로 닫는 코드 (backend/app/ws_handler.py WS_CLOSE_UNAUTHORIZED). 재연결해도 소용없다.
 const WS_CLOSE_UNAUTHORIZED = 4401
@@ -271,6 +272,10 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
           if (msg.type === 'recover_ack') {
             const current = backlog()
             if (msg.audioStream !== current.streamId) return
+            if (msg.retry) {
+              setTimeout(() => current.release(msg.audioSeq), RECOVERY_RETRY_MS)
+              return
+            }
             const finished = current.ack(msg.audioSeq)
             if (finished) {
               ws.send(

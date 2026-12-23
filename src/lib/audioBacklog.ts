@@ -89,6 +89,11 @@ export class AudioBacklog {
     return this.held.some((item) => item.meetingId === chunk.meetingId) ? null : chunk.meetingId
   }
 
+  /** 서버가 지금은 받을 수 없다고 했다 — 다음 take 에서 다시 꺼낸다 */
+  release(seq: number): void {
+    this.inFlight.delete(seq)
+  }
+
   get heldMs(): number {
     return this.held.reduce((total, chunk) => total + chunkDurationMs(chunk.audio), 0)
   }

@@ -132,6 +132,8 @@ export interface RecoverAckServerMessage {
   audioStream: string
   audioSeq: number
   error?: string
+  /** 지금은 받을 수 없다 — 잠시 뒤 다시 보낸다 */
+  retry?: boolean
 }
 
 // ─── 파일 가져오기 ────────────────────────────────────────────────────────────

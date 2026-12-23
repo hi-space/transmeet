@@ -304,7 +304,7 @@ async def test_ownership_lookup_failure_leaves_the_chunk_in_the_browser(monkeypa
     monkeypatch.setattr(ws_handler, "owns_meeting", AsyncMock(side_effect=RuntimeError("ddb")))
     ws = Socket(chunk(0, 1_700_000_000_000))
     await ws_handler.ws_endpoint(ws, "m1")
-    assert not [m for m in ws.sent if m["type"] == "recover_ack"]
+    assert [m.get("retry") for m in ws.sent if m["type"] == "recover_ack"] == [True]
 
 
 async def test_ending_waits_for_recovered_speech(monkeypatch, saved, recovered):
@@ -328,12 +328,22 @@ def test_runs_split_on_missing_chunks_and_pauses():
     assert [(s, len(p) // len(SECOND)) for s, p in runs] == [(at(1), 2), (at(5), 1), (at(60), 1)]
 
 
-def test_recovery_has_a_size_limit(monkeypatch):
+async def test_limits_count_every_stream_of_the_user(monkeypatch, saved, signed_in, recovered):
     monkeypatch.setattr(recovery, "MAX_BYTES", len(SECOND))
-    item = recovery.Recovery("u", "m")
-    now = datetime.now(timezone.utc)
-    assert item.add(0, 1000, 1000, SECOND, now)
-    assert not item.add(1, 2000, 2000, SECOND, now)
+    base = 1_700_000_000_000
+    ws = Socket(chunk(0, base), {**chunk(0, base), "audioStream": STREAM.replace("0f", "1a")})
+    await ws_handler.ws_endpoint(ws, "m1")
+    first, second = [m for m in ws.sent if m["type"] == "recover_ack"]
+    assert "error" not in first and second["error"]
+    assert len(ws_handler._recoveries) == 1
+
+
+async def test_a_full_server_asks_the_browser_to_retry(monkeypatch, saved, signed_in, recovered):
+    monkeypatch.setattr(recovery, "MAX_TOTAL_BYTES", 0)
+    ws = Socket(chunk(0, 1_700_000_000_000))
+    await ws_handler.ws_endpoint(ws, "m1")
+    assert [m.get("retry") for m in ws.sent if m["type"] == "recover_ack"] == [True]
+    assert not ws_handler._recoveries
 
 
 @pytest.mark.parametrize("segments, expected", [

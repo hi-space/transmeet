@@ -18,6 +18,11 @@ test('unconfirmed chunks are sent again after the connection is lost, confirmed 
     [1, 2, 3]
   )
   assert.equal(backlog.take(10).length, 0) // 응답을 기다리는 조각은 다시 보내지 않는다
+  backlog.release(2)
+  assert.deepEqual(
+    backlog.take(10).map((chunk) => chunk.seq),
+    [2]
+  )
 })
 
 test('chunks stay until acknowledged and are resent on the next connection', () => {
