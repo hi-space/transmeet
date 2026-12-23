@@ -356,11 +356,15 @@ async def test_visual_style_builds_page_in_stages_and_publishes(tmp_path):
     assert "CodeDeploy는 진행 중입니다." in html  # 리뷰 수정 적용 + 조사 띄어쓰기 보정
     assert "&lt;script&gt;" not in html and "<script" not in html
     assert html.count("<svg") == 3 and 'href="#topic-1"' in html and "파이프라인 마무리" in html
-    assert html.index('id="summary"') < html.index('id="flow"') < html.index('id="outcomes"') < html.index('id="refs"')
-    assert html.index('href="#flow"') < html.index('href="#outcomes"')  # 목차도 같은 순서
+    assert html.index('id="summary"') < html.index('id="flow"') < html.index('id="outcomes"')
+    assert html.index('href="#flow"') < html.index('href="#outcomes"') < html.index('href="#refs"')  # 목차도 같은 순서
     assert '<div class="narr"><p>배포 파이프라인은' in html and "<b>일정</b> — 금요일 완료<ul class=\"sub\"><li>알림 연동은 다음 주" in html
     assert '<h3>회의 정리</h3><ul class="bul cols"><li><b>전체 방향</b> — <mark>금요일 완료</mark>' in html
-    assert html.index('id="outcomes"') < html.index('id="wrapup"') < html.index('id="decisions"')  # 회의 정리가 목록보다 먼저
+    order = [html.index(f'id="{i}"') for i in ("outcomes", "wrapup", "implications", "refs", "decisions", "actions", "open")]
+    assert order == sorted(order)  # 정리 → 시사점 → 공식 자료 → 접힌 목록
+    for section, anchor in (("decisions", "decisions"), ("action-items", "actions"), ("open-questions", "open")):  # 결과는 접힌 채로
+        assert f'data-section="{section}"><summary>' in html and f'<div class="out-body" id="{anchor}">' in html
+    assert html.count('<details class="out ') == 3 and "용어 사전" not in html
     assert summary.startswith("금요일까지 파이프라인을 끝냅니다.") and title == PAYLOAD["meeting"]["title"]
     from runtime.stage import message_text
     plan_prompt = message_text(models["plan"].calls[0][1])

@@ -41,7 +41,6 @@ h4{font-size:17px;font-weight:700;margin:0 0 4px}
 .toc-topics span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* 상단: 회의 개요 / 핵심 메시지 / 백그라운드 */
-.hero{border-top:10px solid var(--new);padding-top:28px}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;margin-bottom:20px}
 .block{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 26px;min-width:0}
 .label{font-size:14px;font-weight:800;color:var(--muted);margin:0 0 12px;letter-spacing:0}
@@ -73,12 +72,16 @@ h4{font-size:17px;font-weight:700;margin:0 0 4px}
 .sec-head .anchor{color:var(--muted);text-decoration:none;font-weight:700;opacity:0;transition:opacity .15s}
 .sec-head:hover .anchor,.sec-head .anchor:focus-visible{opacity:1}
 .sec-head .hint{margin:0 0 0 auto;font-size:14px;color:var(--muted)}
-.sec:target,.out:target,.topic:target,.block:target{animation:flash 1.6s ease-out}
+.sec:target,.out-body:target,.topic:target,.block:target,.points>li:target{animation:flash 1.6s ease-out}
 @keyframes flash{0%{box-shadow:0 0 0 4px var(--new)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* 회의 요약 */
 .overview{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:20px;margin:4px 0 20px}
 .ov-tall{display:none}
+.ov-hint{margin:0 0 12px;font-size:14.5px;color:var(--muted)}
+.hit{cursor:pointer}
+.hit:hover rect,.hit:focus-visible rect{fill:var(--new);fill-opacity:.12;stroke:var(--new);stroke-width:2}
+.hit:focus-visible{outline:none}
 .legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 0;padding:0;list-style:none;font-size:14.5px;color:var(--muted)}
 .legend li{display:flex;align-items:center;gap:7px;min-width:0}
 .sw{display:inline-block;width:18px;height:12px;border-radius:2px;border:2px solid}
@@ -92,11 +95,14 @@ h4{font-size:17px;font-weight:700;margin:0 0 4px}
 .points>li>.num{font-weight:800;font-size:20px;line-height:1.4;color:var(--new)}
 .points .bul>li{margin:3px 0}
 
-/* 회의 결과: 위아래로 쌓고, 항목은 제목 | 설명 두 칸 */
-.wrap{margin-top:6px;padding:18px 22px;background:var(--soft);border:1px solid var(--line);border-radius:10px}
-.wrap h3{margin:0 0 10px}
-.out{margin-top:26px;border-left:6px solid var(--act);padding-left:20px}
-.out h3{margin:0 0 8px;display:flex;align-items:baseline;gap:10px}
+/* 회의 결과: 맨 아래에 접힌 채로 쌓고, 항목은 제목 | 설명 두 칸 */
+.out{margin-top:16px;border-left:6px solid var(--act);padding-left:12px}
+.out>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;transition:background .15s}
+.out>summary::-webkit-details-marker{display:none}
+.out>summary:hover{background:var(--soft)}
+.res+.out{margin-top:32px}
+.out h3{margin:0;display:flex;align-items:baseline;gap:10px}
+.out-body{padding-top:6px;scroll-margin-top:72px}
 .out.dec{border-color:var(--ok)}
 .out.open{border-color:var(--risk)}
 .count{font-size:14px;font-weight:600;color:var(--muted)}
@@ -119,8 +125,8 @@ table.actions td:nth-child(3){color:var(--muted)}
 .topic[open]{border-color:var(--muted)}
 .topic>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:16px 20px;font-size:19.5px;font-weight:800;line-height:1.45;border-radius:10px;transition:background .15s}
 .topic>summary::-webkit-details-marker{display:none}
-.topic>summary::after{content:"";width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg);margin:0 6px 4px 0;transition:transform .2s}
-.topic[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+.topic>summary::after,.out>summary::after{content:"";width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg);margin:0 6px 4px 0;transition:transform .2s}
+.topic[open]>summary::after,.out[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 .topic>summary:hover{background:var(--soft)}
 .topic .n{display:inline-flex;width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--panel);font-size:16px;font-weight:800;align-items:center;justify-content:center}
 .topic-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:36px;align-items:start;padding:4px 22px 22px}
@@ -131,13 +137,7 @@ table.actions td:nth-child(3){color:var(--muted)}
 .para p{margin:0}
 .topic figure{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:16px;position:sticky;top:16px}
 
-/* 참고 자료 */
-details.refs>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:0 -32px;padding:18px 32px;background:var(--band);font-size:22px;font-weight:800}
-details.refs>summary::-webkit-details-marker{display:none}
-details.refs>summary::before{content:"+";display:inline-block;width:1em;font-weight:800;color:var(--muted)}
-details.refs[open]>summary::before{content:"−"}
-details.refs[open]>summary{border-bottom:1px solid var(--line)}
-details.refs:not([open]){margin-bottom:-32px}
+/* 시사점, 공식 자료 대조 */
 .reflist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px}
 .reflist li{padding:12px 0;border-bottom:1px solid var(--line);font-size:15.5px;min-width:0}
 .reflist a{font-weight:600}
@@ -167,15 +167,15 @@ details.refs:not([open]){margin-bottom:-32px}
   .hero-grid,.points,.reflist,.impl{grid-template-columns:minmax(0,1fr)}
   .block{padding:18px}
   .sec{padding:0 18px 22px;border-radius:10px}
-  .sec-head,details.refs>summary{margin:0 -18px 8px;padding:14px 18px}
-  details.refs:not([open]){margin-bottom:-22px}
+  .sec-head{margin:0 -18px 8px;padding:14px 18px}
   .sec-head h2{font-size:21px}
   .sec-head .hint{margin-left:0;flex-basis:100%}
   .overview{padding:12px}
   .ov-wide{display:none}
   .ov-tall{display:block;max-width:440px;margin:0 auto}
   .rows>li{grid-template-columns:minmax(0,1fr);padding:10px 4px}
-  .out{padding-left:14px}
+  .out{padding-left:6px}
+  .out-body{scroll-margin-top:120px}
   table.actions thead{display:none}
   table.actions,table.actions tbody,table.actions tr,table.actions td{display:block;width:auto}
   table.actions tr{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -189,10 +189,11 @@ details.refs:not([open]){margin-bottom:-32px}
   :root{--paper:#fff;--panel:#fff;--band:#f0f3f5;--soft:#f7f9fa}
   body{background:#fff;font-size:11pt}
   .shell{display:block;padding:0}
-  .toc{display:none}
+  .toc,.ov-hint{display:none}
   .ov-wide{display:block}
   .ov-tall{display:none}
   .sec,.topic,figure{break-inside:avoid}
   .topic figure{position:static}
+  .out::details-content{content-visibility:visible;height:auto}
   a{color:inherit}
 }

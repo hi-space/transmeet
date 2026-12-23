@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from . import diagram_design, events
+from .figure_links import link_points
 from .model import astream_with_retry
 from .stage import message_text
 from .validator import validate_html
@@ -306,6 +307,10 @@ def apply_fixes(written: Dict[str, Any], fixes: List[Dict[str, Any]]) -> int:
 
 # ─── render ─────────────────────────────────────────────────────────────────
 
+EMPTY = '<p class="hint">해당 없음</p>'
+OVERVIEW_HINT = '<p class="ov-hint">번호가 붙은 항목을 누르면 아래 설명으로 이동합니다.</p>'
+
+
 def t(value: Any) -> str:
     return escape_keep_highlight(PARTICLE_GAP_RE.sub(r"\1", str(value or "").strip()))
 
@@ -352,6 +357,12 @@ def sec_head(title: str, anchor: str, hint: str = "") -> str:
     return f'<div class="sec-head"><h2>{title}</h2><a class="anchor" href="#{anchor}" aria-label="{title} 링크">#</a>{hint_html}</div>'
 
 
+def outcome(cls: str, anchor: str, section: str, title: str, count: int, body: str) -> str:
+    """회의 결과 항목 하나. 접힌 채로 시작한다. id 를 안쪽에 둬야 목차 링크로 이동할 때 브라우저가 펼친다."""
+    return (f'<details class="out {cls}" data-section="{section}"><summary><h3>{title} <span class="count">{count}건</span></h3></summary>'
+            f'<div class="out-body" id="{anchor}">{body or EMPTY}</div></details>')
+
+
 def share_summary(written: Dict[str, Any]) -> str:
     text = " ".join(str(written.get(k) or "") for k in ("headline", "about"))
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()[:300]
@@ -359,12 +370,13 @@ def share_summary(written: Dict[str, Any]) -> str:
 
 def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css: str) -> str:
     m, e = inp.meta, html_lib.escape
-    ov_svg = svgs.get("overview-wide", "") + svgs.get("overview-tall", "")
+    point_titles = {int(p["n"]): re.sub(r"<[^>]+>", "", str(p.get("title") or "")) for p in _dicts(w.get("points")) if str(p.get("n", "")).isdigit()}
+    ov_svg = "".join(link_points(svgs.get(k) or "", point_titles, e) for k in ("overview-wide", "overview-tall"))
     if not svgs.get("overview-tall"):  # 세로 판이 없으면 넓은 판을 모바일에서도 그대로 보여준다
         ov_svg = ov_svg.replace('class="ov-wide"', "", 1)
     decisions, actions, opens, topics_in = _dicts(w.get("decisions")), _dicts(w.get("actions")), _dicts(w.get("opens")), _dicts(w.get("topics"))
 
-    points = "".join(f'<li><span class="num">{circled(p.get("n"))}</span><div><h4>{t(p.get("title"))}</h4>{ul(p.get("bullets"))}</div></li>'
+    points = "".join(f'<li id="point-{e(str(p.get("n", "")))}"><span class="num">{circled(p.get("n"))}</span><div><h4>{t(p.get("title"))}</h4>{ul(p.get("bullets"))}</div></li>'
                      for p in _dicts(w.get("points")))
     rows = lambda items: "".join(f'<li><b>{t(r.get("title"))}</b><span>{t(r.get("detail"))}</span></li>' for r in items)  # noqa: E731
     action_rows = "".join(f'<tr><td>{t(a.get("what"))}</td><td>{t(a.get("who")) or "미정"}</td><td>{t(a.get("due")) or "미정"}</td></tr>'
@@ -382,25 +394,35 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
     refs = "".join(f'<li><a href="{e(r["url"])}">{e(str(r.get("title", "")))}</a><span class="badge {verdict(r)[0]}">{verdict(r)[1]}</span>'
                    f'<div>{t(r.get("note"))}</div></li>' for r in refs_in)
     impl = "".join(f'<div><h4>{t(x.get("title"))}</h4>{ul(x.get("bullets") or [x.get("body")])}</div>' for x in _dicts(w.get("implications")))
-    glossary = "".join(f'<tr><td>{e(str(g.get("term", "")))}</td><td>{e(str(g.get("meaning", "")))}</td></tr>'
-                       for g in _dicts(inp.analysis.get("terms")))
-    refs_block = "".join([
-        f'<h3>공식 자료 대조</h3><ul class="reflist">{refs}</ul>' if refs else "",
-        f'<h3>시사점</h3><div class="impl">{impl}</div>' if impl else "",
-        f'<h3>용어 사전</h3><table class="glossary"><thead><tr><th>용어</th><th>이 미팅에서의 뜻</th></tr></thead><tbody>{glossary}</tbody></table>' if glossary else "",
-    ]) or '<p class="hint">참고 자료가 없습니다.</p>'
-    overview = (f'<h3>전체 구조</h3><figure class="overview">{ov_svg}'
+    overview = (f'<h3>전체 구조</h3><figure class="overview">{OVERVIEW_HINT if "#point-" in ov_svg else ""}{ov_svg}'
                 '<ul class="legend"><li><span class="sw ok"></span>정해진 것</li><li><span class="sw new"></span>새로 추가</li>'
                 '<li><span class="sw risk"></span>미확인·위험</li><li><span class="sw prop"></span>조건부 제안</li></ul>'
                 f'<figcaption>{t(w.get("overview_caption"))}</figcaption></figure>') if ov_svg else ""
+    wrapup = lead_list(w.get("wrapup"), "bul cols")
+    actions_table = ('<table class="actions"><thead><tr><th>할 일</th><th>담당</th><th>기한</th></tr></thead>'
+                     f'<tbody>{action_rows}</tbody></table>') if actions else ""
+    results = [  # (id, 목차 이름, 내용) — 내용이 있는 것만
+        ("wrapup", "회의 정리", wrapup),
+        ("implications", "시사점", f'<div class="impl">{impl}</div>' if impl else ""),
+        ("refs", "공식 자료 대조", f'<ul class="reflist">{refs}</ul>' if refs else ""),
+    ]
+    results = [r for r in results if r[2]]
+    outcomes = "\n".join([
+        *(f'<div class="res" id="{i}"><h3>{name}</h3>{body}</div>' for i, name, body in results if i != "refs"),
+        f'<div class="res" id="refs" data-section="references"><h3>공식 자료 대조</h3>{results[-1][2] if refs else EMPTY}</div>',
+        outcome("dec", "decisions", "decisions", "결정 사항", len(decisions), f'<ul class="rows">{rows(decisions)}</ul>' if decisions else ""),
+        outcome("act", "actions", "action-items", "액션 아이템", len(actions), actions_table),
+        outcome("open", "open", "open-questions", "미결 사항", len(opens), f'<ul class="rows">{rows(opens)}</ul>' if opens else ""),
+    ])
     toc = ('<nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ol>'
            '<li><a href="#meeting">회의 개요</a></li><li><a href="#key">핵심 메시지</a></li><li><a href="#background">백그라운드</a></li>'
            '<li><a href="#summary">회의 요약</a></li>'
            f'<li><a href="#flow">논의 흐름</a><ol class="toc-topics">{"".join(toc_topics)}</ol></li>'
-           '<li><a href="#outcomes">회의 결과</a><ol><li><a href="#decisions">결정 사항</a></li><li><a href="#actions">액션 아이템</a></li>'
-           '<li><a href="#open">미결 사항</a></li></ol></li>'
-           '<li><a href="#refs">참고 자료</a></li></ol></nav>')
-    none = '<p class="hint">해당 없음</p>'
+           '<li><a href="#outcomes">회의 결과</a><ol>'
+           + "".join(f'<li><a href="#{i}">{name}</a></li>' for i, name, _ in results) +
+           '<li><a href="#decisions">결정 사항</a></li><li><a href="#actions">액션 아이템</a></li>'
+           '<li><a href="#open">미결 사항</a></li></ol></li></ol></nav>')
+    none = EMPTY
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -450,17 +472,7 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
 </section>
 
 <section class="sec" id="outcomes">{sec_head("회의 결과", "outcomes")}
-  {f'<div class="wrap" id="wrapup"><h3>회의 정리</h3>{wrapup}</div>' if (wrapup := lead_list(w.get('wrapup'), "bul cols")) else ''}
-  <div class="out dec" id="decisions" data-section="decisions"><h3>결정 사항 <span class="count">{len(decisions)}건</span></h3>{f'<ul class="rows">{rows(decisions)}</ul>' if decisions else none}</div>
-  <div class="out act" id="actions" data-section="action-items"><h3>액션 아이템 <span class="count">{len(actions)}건</span></h3>
-    {f'<table class="actions"><thead><tr><th>할 일</th><th>담당</th><th>기한</th></tr></thead><tbody>{action_rows}</tbody></table>' if actions else none}</div>
-  <div class="out open" id="open" data-section="open-questions"><h3>미결 사항 <span class="count">{len(opens)}건</span></h3>{f'<ul class="rows">{rows(opens)}</ul>' if opens else none}</div>
-</section>
-
-<section class="sec" id="refs">
-<details class="refs" data-section="references"><summary>참고 자료 <span class="count">공식 자료 {len(refs_in)}건 대조, 시사점, 용어 사전</span></summary>
-{refs_block}
-</details>
+{outcomes}
 </section>
 </main>
 </div>
