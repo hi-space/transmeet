@@ -152,12 +152,16 @@ export default function MeetingReplyComposer({
       className="space-y-1.5 border-t border-subtle bg-panel px-3 py-2"
     >
       {suggesting && utterance && (
-        <div className="flex min-h-9 items-center text-xs text-muted max-lg:min-h-11">
+        <div className="flex min-h-7 items-center text-xs text-muted max-lg:min-h-11">
           {suggestionFailed ? (
             <div role="status" className="flex items-center gap-2">
               답변을 준비하지 못했습니다.
               {connected && (
-                <button type="button" onClick={suggestion.runNow} className="ui-button px-2">
+                <button
+                  type="button"
+                  onClick={suggestion.runNow}
+                  className="ui-button px-2 lg:min-h-7 lg:py-1"
+                >
                   다시 시도
                 </button>
               )}
@@ -170,7 +174,7 @@ export default function MeetingReplyComposer({
                   type="button"
                   title={choice.en}
                   onClick={() => selectReply(choice)}
-                  className="ui-button ui-button-tinted max-w-full whitespace-normal break-words px-2 text-left text-xs"
+                  className="ui-button ui-button-tinted max-w-full whitespace-normal break-words px-2 text-left text-xs lg:min-h-7 lg:py-1"
                 >
                   {choice.ko}
                 </button>
@@ -224,9 +228,9 @@ export default function MeetingReplyComposer({
             {status && name + ' ' + status}
           </span>
         </div>
-        <div className="flex w-28 shrink-0 items-center">
+        <div className="flex w-[5.5rem] shrink-0 items-center lg:w-[4.5rem]">
           <CopyButton
-            compact
+            iconOnly
             label="복사"
             title={name + ' 복사'}
             disabled={!intent || !complete || !shown?.text.trim()}
@@ -291,7 +295,7 @@ export default function MeetingReplyComposer({
           )}
         </div>
         <label
-          className="flex w-28 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap pl-2 text-xs font-medium text-muted"
+          className="flex w-[5.5rem] shrink-0 cursor-pointer items-center justify-end gap-1 whitespace-nowrap lg:w-[4.5rem] text-xs font-medium text-muted"
           title="상대 발언에 맞는 답변을 버튼으로 추천합니다"
         >
           제안 <Switch label="답변 제안" checked={suggesting} onChange={setSuggesting} />

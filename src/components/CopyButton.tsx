@@ -11,6 +11,8 @@ interface Props {
   onCopy: () => Promise<ClipboardFormat | void>
   compact?: boolean
   compactLabel?: string
+  /** 화면 크기와 상관없이 아이콘만 보인다 */
+  iconOnly?: boolean
 }
 
 export default function CopyButton({
@@ -20,6 +22,7 @@ export default function CopyButton({
   onCopy,
   compact = false,
   compactLabel,
+  iconOnly = false,
 }: Props) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'text' | 'error'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout>>()
@@ -73,7 +76,7 @@ export default function CopyButton({
         disabled={disabled || state === 'busy'}
         aria-busy={state === 'busy'}
         title={description}
-        className={`ui-button gap-1.5 px-2 ${compact ? 'max-lg:h-11 max-lg:w-11 max-lg:gap-0 max-lg:p-0' : ''} ${state === 'error' ? 'text-red-600 dark:text-red-400' : ''}`}
+        className={`${iconOnly ? 'ui-icon-button' : 'ui-button gap-1.5 px-2'} ${compact ? 'max-lg:h-11 max-lg:w-11 max-lg:gap-0 max-lg:p-0' : ''} ${state === 'error' ? 'text-red-600 dark:text-red-400' : ''}`}
       >
         <Icon
           name={
@@ -92,7 +95,9 @@ export default function CopyButton({
             {compactLabel}
           </span>
         )}
-        <span className={compact ? 'sr-only lg:not-sr-only' : undefined}>{feedback || label}</span>
+        <span className={iconOnly ? 'sr-only' : compact ? 'sr-only lg:not-sr-only' : undefined}>
+          {feedback || label}
+        </span>
       </button>
       <span role="status" className="sr-only">
         {state === 'error' || state === 'text' ? description : feedback && `${label}: ${feedback}`}

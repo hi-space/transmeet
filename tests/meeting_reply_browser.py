@@ -155,7 +155,7 @@ async def scenario(ctx, device, name):
         await translated(old, "Obsolete translation")
         await expect(literal).to_have_value("The afternoon")
         await translated(latest, "")
-        await section.get_by_role("button",name="다시 시도").click()
+        await section.get_by_label("다시 시도", exact=True).click()
         newer = await page.wait_for_function("""old => window.__recordingRequests.find(r =>
             r.action === 'translateMessage' && r.originalText === '오후 가능' && r.messageId !== old)""", arg=latest["messageId"])
         await translated(await newer.json_value(), "The afternoon works.")
@@ -251,7 +251,7 @@ async def scenario(ctx, device, name):
         server = section.get_by_role("textbox", name="AI 번역", exact=True)
         await retranslate.click()
         await translated(await translation_request("월요일 오후에 가능합니다."), "")
-        await expect(section.get_by_role("button", name="다시 시도")).to_be_visible()
+        await expect(section.get_by_label("다시 시도", exact=True)).to_be_visible()
         await expect(literal).to_have_value(local_text)
         await retranslate.click()
         await page.wait_for_function("count => " + sent + " === count + 2", arg=count)
