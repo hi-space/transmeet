@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, apiErrorMessage } from '@/lib/api'
-import { readArchive, saveArchive, syncArchive, type ArchiveEntries } from '@/lib/archiveLibrary'
+import { readArchive, refreshArchive, type ArchiveEntries } from '@/lib/archiveLibrary'
+import { isSignedInAs } from '@/lib/cognito'
 
 const REFRESH_AFTER_MS = 5 * 60_000
 const PENDING_RETRIES = 3
@@ -25,21 +26,25 @@ export function useArchiveLibrary(owner: string, demo?: ArchiveEntries) {
       setEntries(next)
     }
     try {
-      await syncArchive(api.archiveLibrary, latest.current, update)
+      await refreshArchive(
+        owner,
+        api.archiveLibrary,
+        latest.current,
+        () => isSignedInAs(owner),
+        update
+      )
       syncedAt.current = Date.now()
       setLoaded(true)
     } catch (e) {
       setError(apiErrorMessage(e, '회의를 불러오지 못했습니다.'))
     } finally {
-      // Keep what arrived even if a later part failed.
-      saveArchive(owner, latest.current)
       running.current = false
       setSyncing(false)
     }
   }, [owner, demo])
 
   useEffect(() => {
-    if (demo) return
+    if (demo || !isSignedInAs(owner)) return
     const saved = readArchive(owner)
     if (Object.keys(saved).length) {
       latest.current = saved
@@ -50,8 +55,16 @@ export function useArchiveLibrary(owner: string, demo?: ArchiveEntries) {
     const onFocus = () => {
       if (Date.now() - syncedAt.current > REFRESH_AFTER_MS) sync()
     }
+    // Another tab signed out or switched accounts. Reload only here: a recording tab must keep going.
+    const onStorage = () => {
+      if (!isSignedInAs(owner)) window.location.reload()
+    }
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [owner, demo, sync])
 
   const topicsPending = Object.values(entries).some((e) => e.topicsPending)

@@ -3,7 +3,7 @@ import test from 'node:test'
 import crypto from 'node:crypto'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
-const { syncArchive } = loadTypeScript('src/lib/archiveLibrary.ts')
+const { readArchive, refreshArchive, syncArchive } = loadTypeScript('src/lib/archiveLibrary.ts')
 const {
   archiveView,
   libraryDocument,
@@ -350,6 +350,66 @@ test('a return visit asks once and downloads only changed or unfinished meetings
   assert.deepEqual(requests, [['m1', 'm5']])
   assert.equal(second.m6, undefined)
   assert.equal(second.m5.stamp, 'v2')
+})
+
+test('a sign-out or account switch in another tab cannot write meetings back', async (t) => {
+  const storage = Object.create({
+    getItem(key) {
+      return this[key] ?? null
+    },
+    setItem(key, value) {
+      this[key] = value
+    },
+    removeItem(key) {
+      delete this[key]
+    },
+  })
+  globalThis.localStorage = storage
+  t.after(() => delete globalThis.localStorage)
+  let account = 'alice'
+  let onDownload = () => {}
+  const client = {
+    stamps: async () => ({ stamps: { m1: 'v1' } }),
+    documents: async () => {
+      onDownload()
+      return { entries: { m1: { stamp: 'v1', doc: { title: 'secret' } } } }
+    },
+  }
+  const shown = []
+  const refresh = () =>
+    refreshArchive(
+      'alice',
+      client,
+      {},
+      () => account === 'alice',
+      (e) => shown.push(e)
+    )
+
+  await refresh()
+  assert.equal(readArchive('alice').m1.doc.title, 'secret')
+  for (const next of [null, 'bob']) {
+    account = 'alice'
+    shown.length = 0
+    onDownload = () => {
+      account = next
+    }
+    await assert.rejects(refresh(), /account changed/)
+    assert.deepEqual(Object.keys(storage), [])
+    assert.ok(shown.every((e) => !e.m1))
+  }
+  account = 'alice'
+  onDownload = () => {}
+  await refresh()
+  onDownload = () => {
+    throw new Error('API 401: expired')
+  }
+  await assert.rejects(refresh(), /401/)
+  assert.deepEqual(Object.keys(storage), [])
+  onDownload = () => {
+    throw new Error('API 503: busy')
+  }
+  await assert.rejects(refresh(), /503/)
+  assert.deepEqual(Object.keys(storage), ['transmeet-archive:alice'])
 })
 
 test('browsing the downloaded library matches the server, with evidence and combined search', () => {

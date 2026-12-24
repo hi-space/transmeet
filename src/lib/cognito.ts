@@ -197,6 +197,12 @@ export function getIdToken(): Promise<string | null> {
   })
 }
 
+// 다른 탭에서 로그아웃하거나 계정을 바꾸면 이 탭의 user 는 옛 값이다. 저장소의 현재 사용자와 비교한다.
+export function isSignedInAs(username: string): boolean {
+  if (!process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID) return true
+  return getPool().getCurrentUser()?.getUsername() === username
+}
+
 export function signOut(user: CognitoUser): void {
   user.signOut()
 }

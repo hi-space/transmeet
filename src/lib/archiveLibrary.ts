@@ -37,6 +37,14 @@ export function saveArchive(owner: string, entries: ArchiveEntries) {
   }
 }
 
+function removeArchive(owner: string) {
+  try {
+    localStorage.removeItem(PREFIX + owner)
+  } catch {
+    // Storage is blocked, so nothing was saved.
+  }
+}
+
 // Meeting content must not outlive the session of the person it belongs to.
 export function clearArchive(exceptOwner?: string) {
   try {
@@ -44,6 +52,37 @@ export function clearArchive(exceptOwner?: string) {
       if (key.startsWith(PREFIX) && key !== PREFIX + exceptOwner) localStorage.removeItem(key)
   } catch {
     // Storage is blocked, so nothing was saved.
+  }
+}
+
+// Another tab can sign out or switch accounts during a sync. Requests carry the account signed in at
+// that moment, so accept and save a response only while it is still the owner's.
+export async function refreshArchive(
+  owner: string,
+  client: ArchiveClient,
+  known: ArchiveEntries,
+  isOwner: () => boolean,
+  onUpdate: (entries: ArchiveEntries) => void
+) {
+  let latest: ArchiveEntries | undefined
+  let denied = false
+  function check() {
+    if (!isOwner()) throw new Error('Signed-in account changed')
+  }
+  try {
+    check()
+    await syncArchive(client, known, (entries) => {
+      check()
+      latest = entries
+      onUpdate(entries)
+    })
+  } catch (error) {
+    denied = /^API 40[13]\b/.test((error as Error).message)
+    throw error
+  } finally {
+    // Keep what arrived even if a later part failed.
+    if (denied || !isOwner()) removeArchive(owner)
+    else if (latest) saveArchive(owner, latest)
   }
 }
 
