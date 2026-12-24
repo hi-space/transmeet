@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get("TRANSMEET_TEST_URL", "http://127.0.0.1:3176").rstrip("/")
+# 정적 빌드에서는 서비스 워커가 가짜 API 를 우회한다. 없는 것처럼 만들면 앱이 등록을 건너뛴다.
+NO_SERVICE_WORKER = "delete Navigator.prototype.serviceWorker"
 TITLE = "직접 정한 제품 출시 회의"
 BRIEF = "다음 주 출시를 목표로 결제 오류를 우선 해결하고 담당별 검증 일정을 확정함"
 
@@ -19,7 +21,8 @@ BRIEF = "다음 주 출시를 목표로 결제 오류를 우선 해결하고 담
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
-        context = await browser.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
+        context = await browser.new_context(viewport={"width": 1280, "height": 900})
+        await context.add_init_script(NO_SERVICE_WORKER)
         await context.add_init_script("""
           localStorage.setItem('transmeet-settings', JSON.stringify({
             autoSummarizeMessageCount: 0, ttsAutoPlay: false
@@ -74,6 +77,8 @@ async def main():
                 if delay_load:
                     stale_load_started.set()
                     await release_stale_load.wait()
+            elif request.method == "GET" and path == "/meetings/meeting-1/messages":
+                result = {"messages": json.loads(json.dumps(meeting["messages"]))}
             elif request.method == "POST" and path == "/meetings":
                 result = {"meetingId": "empty", "title": "Meeting new", "createdAt": "2026-10-28T01:00:00Z", "messages": [], "messageCount": 0}
             elif request.method == "POST" and path == "/meetings/meeting-1/summarize":

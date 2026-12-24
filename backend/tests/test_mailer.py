@@ -1,4 +1,5 @@
 """mailer: 미팅 종료 메일 본문. 요약 실패·오디오 없음에도 메일은 쓸모 있어야 한다."""
+import re
 from xml.etree import ElementTree
 
 import pytest
@@ -157,3 +158,29 @@ def test_email_does_not_turn_an_invalid_page_url_into_a_link(url):
     mail = build(page_url=url)
     assert "회의 페이지 보기" not in mail["html"]
     assert "회의 페이지 보기" not in mail["text"]
+
+
+def _second_cell(text):
+    rendered = mailer.summary_to_html(f"| 주제 | 내용 |\n|---|---|\n| A | {text} |")
+    ElementTree.fromstring(f"<main>{rendered}</main>")
+    return re.sub(r' style="[^"]*"', "", rendered).split("<td>")[2].split("</td>")[0]
+
+
+@pytest.mark.parametrize("text", [
+    "- 하나<br>- **둘** 설명", "• 하나<br>• **둘** 설명", "- 하나 <br/> - **둘** 설명",
+])
+def test_table_cell_br_bullets_become_a_list(text):
+    assert _second_cell(text) == "<ul><li>하나</li><li><strong>둘</strong> 설명</li></ul>"
+
+
+def test_table_cell_keeps_plain_lines_around_the_list():
+    assert _second_cell("**제목**<br>- 하나<br>- 둘<br>마무리") == (
+        "<strong>제목</strong><ul><li>하나</li><li>둘</li></ul>마무리"
+    )
+    assert _second_cell("첫 줄<br>둘째 줄") == "첫 줄<br/>둘째 줄"
+    assert _second_cell("**제목<br>부제**") == "<strong>제목<br/>부제</strong>"
+    assert _second_cell("- 하나") == "- 하나"
+
+
+def test_only_br_is_rendered_outside_tables():
+    assert mailer.summary_to_html("가<br>나 <b>다</b>") == "<p>가<br/>나 &lt;b&gt;다&lt;/b&gt;</p>"

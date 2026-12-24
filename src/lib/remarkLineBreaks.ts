@@ -56,12 +56,11 @@ function cellContent(children: PhrasingContent[]): (PhrasingContent | BlockConte
 }
 
 function visit(parent: Parent) {
-  if (parent.type === 'tableCell' && parent.children.some(isBreak)) {
-    parent.children = cellContent(parent.children as PhrasingContent[]) as RootContent[]
-    return
-  }
   parent.children = parent.children.map((node) => (isBreak(node) ? { type: 'break' } : node))
   for (const node of parent.children) if ('children' in node) visit(node as Parent)
+  if (parent.type === 'tableCell' && parent.children.some(isBreak)) {
+    parent.children = cellContent(parent.children as PhrasingContent[]) as RootContent[]
+  }
 }
 
 /** `<br>` 만 줄바꿈으로 살린다. 다른 HTML 태그는 지금처럼 글자로 남는다. */

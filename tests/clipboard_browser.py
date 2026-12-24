@@ -13,6 +13,9 @@ from urllib.parse import urlparse
 from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get("TRANSMEET_TEST_URL", "http://127.0.0.1:3177").rstrip("/")
+# 정적 빌드에서는 서비스 워커가 가짜 API 를 우회한다. 없는 것처럼 만들면 앱이 등록을 건너뛴다.
+NO_SERVICE_WORKER = "delete Navigator.prototype.serviceWorker"
+
 SUMMARY = """## 결정 사항
 - **다음 주 출시** 확정
 - [출시 문서](https://example.com/release) 확인
@@ -80,6 +83,7 @@ async def main():
             viewport={"width": 1280, "height": 900},
             permissions=["clipboard-read", "clipboard-write"],
         )
+        await context.add_init_script(NO_SERVICE_WORKER)
         await context.add_init_script("""
           if (window === window.top) {
           localStorage.setItem('transmeet-settings', JSON.stringify({

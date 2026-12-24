@@ -35,8 +35,35 @@ def _format_started(started_at: str) -> str:
 
 
 def _inline(text: str) -> str:
-    """이스케이프한 한 줄에 **굵게** 만 살린다."""
-    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html.escape(text))
+    """이스케이프한 한 줄에 **굵게** 와 <br> 만 살린다."""
+    escaped = re.sub(r"&lt;br\s*/?&gt;", "<br/>", html.escape(text), flags=re.I)
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+
+
+def _cell_html(text: str) -> str:
+    """표 칸의 `<br>- 항목` 을 목록으로 바꾼다. 웹의 src/lib/remarkLineBreaks.ts 와 같은 규칙."""
+    lines = [line.strip() for line in re.split(r"<br\s*/?>", text, flags=re.I)]
+    # 굵게가 줄을 넘어가면 줄로 자를 수 없으니 줄바꿈만 살린다.
+    if len(lines) == 1 or any(line.count("**") % 2 for line in lines):
+        return _inline(text)
+    out: List[str] = []
+    in_list = False
+    for line in filter(None, lines):
+        bullet = re.match(r"[-•*]\s+(.*)", line)
+        if bullet:
+            if not in_list:
+                out.append('<ul style="margin:4px 0;padding-left:18px">')
+            out.append(f"<li>{_inline(bullet.group(1))}</li>")
+        else:
+            if in_list:
+                out.append("</ul>")
+            elif out:
+                out.append("<br/>")
+            out.append(_inline(line))
+        in_list = bool(bullet)
+    if in_list:
+        out.append("</ul>")
+    return "".join(out)
 
 
 def _table_cells(raw: str) -> tuple[List[str], bool]:
@@ -90,7 +117,7 @@ def _table_at(lines: List[str], start: int) -> Optional[tuple[str, int]]:
     for cell, align in zip(headers, aligns):
         out.append(
             f'<th scope="col" style="{cell_style}background-color:#f1f5f9;text-align:{align}">'
-            f"{_inline(cell)}</th>"
+            f"{_cell_html(cell)}</th>"
         )
     out.append("</tr></thead><tbody>")
     index = start + 2
@@ -106,7 +133,7 @@ def _table_at(lines: List[str], start: int) -> Optional[tuple[str, int]]:
         out.append("<tr>")
         for column, align in enumerate(aligns):
             cell = cells[column] if column < len(cells) else ""
-            out.append(f'<td style="{cell_style}text-align:{align}">{_inline(cell)}</td>')
+            out.append(f'<td style="{cell_style}text-align:{align}">{_cell_html(cell)}</td>')
         out.append("</tr>")
         index += 1
     out.append("</tbody></table>")

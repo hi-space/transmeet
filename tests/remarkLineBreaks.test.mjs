@@ -37,3 +37,10 @@ test('표 밖의 <br>은 줄바꿈이고, 다른 태그와 코드는 글자로 �
 test('<br>이 없는 칸은 바뀌지 않는다', () => {
   assert.equal(cell('- 하나'), '- 하나')
 })
+
+test('굵은 글씨 안의 <br>도 목록과 함께 처리된다', () => {
+  assert.equal(
+    cell('**제목<br>부제**<br>- 하나'),
+    '<strong>제목<br/>부제</strong><ul><li>하나</li></ul>'
+  )
+})

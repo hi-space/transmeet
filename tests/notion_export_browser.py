@@ -13,6 +13,9 @@ from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get("TRANSMEET_TEST_URL", "http://127.0.0.1:3197").rstrip("/")
+# 정적 빌드에서는 서비스 워커가 가짜 API 를 우회한다. 없는 것처럼 만들면 앱이 등록을 건너뛴다.
+NO_SERVICE_WORKER = "delete Navigator.prototype.serviceWorker"
+
 SHOTS = os.environ.get("TRANSMEET_SHOTS")
 if urlparse(BASE).hostname not in ("127.0.0.1", "localhost", "::1"):
     raise ValueError("This fixture must run against a local test server")
@@ -28,7 +31,8 @@ PAGE_URL = "https://www.notion.so/" + PAGE_ID.replace("-", "")
 
 
 async def check(browser, width):
-    context = await browser.new_context(viewport={"width": width, "height": 800}, service_workers="block")
+    context = await browser.new_context(viewport={"width": width, "height": 800})
+    await context.add_init_script(NO_SERVICE_WORKER)
     page = await context.new_page()
     page.set_default_timeout(10_000)
     errors, saves = [], []
