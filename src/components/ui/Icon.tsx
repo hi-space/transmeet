@@ -1,8 +1,6 @@
 import type { SVGProps } from 'react'
 
 const paths = {
-  network:
-    'M8 12h3m0 0 5-6m-5 6 5 6M7.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM21 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm0 14a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
   archive: 'M3 4h18v4H3zM5 8v12h14V8M9 12h6',
   waveform: 'M3 10v4M7.5 5v14M12 8v8M16.5 3v18M21 9v6',
   menu: 'M4 6h16M4 12h16M4 18h16',

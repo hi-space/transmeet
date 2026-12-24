@@ -1,0 +1,78 @@
+import { archiveMeetingUrl, topicLabels, type ArchiveDocument } from '@/lib/archive'
+import { MEETING_KINDS } from '@/lib/meetingTags'
+import { splitTitle } from '@/lib/meetingTitle'
+
+const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric' })
+
+/** 지난 회의 한 건에서 이야기한 주제와 정한 내용 */
+export default function MeetingDigestCard({
+  doc,
+  defaultOpen = false,
+  actions,
+  newTab = false,
+}: {
+  doc: ArchiveDocument
+  defaultOpen?: boolean
+  actions?: React.ReactNode
+  /** 녹음 중인 화면을 떠나지 않게 한다 */
+  newTab?: boolean
+}) {
+  const { rest } = splitTitle(doc.title)
+  const ms = Date.parse(doc.createdAt)
+  const { digest } = doc
+  const topics = actions ? topicLabels([doc]) : []
+  return (
+    <details open={defaultOpen} className="group border-b border-subtle py-3 last:border-b-0">
+      <summary className="cursor-pointer rounded-sm text-sm leading-snug text-ink">
+        <span className="font-semibold">{rest || doc.title}</span>
+        <span className="ml-2 whitespace-nowrap text-xs text-muted">
+          {Number.isFinite(ms) ? day.format(ms) : '날짜 없음'}
+          {doc.kind && ` · ${MEETING_KINDS[doc.kind]}`}
+        </span>
+      </summary>
+      <div className="mt-3 space-y-3 pl-4 text-sm leading-relaxed text-ink">
+        {!!digest?.topics.length && (
+          <section>
+            <h4 className="mb-1 text-xs font-semibold text-muted">주요 주제</h4>
+            <ul className="space-y-1.5">
+              {digest.topics.map(({ name, point }) => (
+                <li key={name} className="break-words">
+                  <strong className="font-semibold">{name}</strong>
+                  {point && <span className="block text-muted">{point}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!!digest?.decisions.length && (
+          <section>
+            <h4 className="mb-1 text-xs font-semibold text-muted">결정</h4>
+            <ul className="list-disc space-y-1 pl-4 marker:text-accent-500">
+              {digest.decisions.map((decision) => (
+                <li key={decision} className="break-words">
+                  {decision}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {!digest && (
+          <p className="break-words text-muted">{doc.overview || '아직 요약이 없는 회의입니다.'}</p>
+        )}
+        {topics.length > 0 && (
+          <p className="break-words text-xs text-muted">태그 · {topics.join(', ')}</p>
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <a
+            href={archiveMeetingUrl(doc.meetingId)}
+            {...(newTab && { target: '_blank', rel: 'noopener' })}
+            className="text-xs font-medium text-accent-700 hover:underline dark:text-accent-300"
+          >
+            회의 요약 열기
+          </a>
+          {actions}
+        </div>
+      </div>
+    </details>
+  )
+}

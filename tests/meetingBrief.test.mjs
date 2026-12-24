@@ -264,6 +264,7 @@ function loadApi() {
     if (name === '@/lib/speakers') return { normalizeSpeaker: (speaker) => speaker }
     if (name === '@/lib/notes') return loadTypeScript('src/lib/notes.ts')
     if (name === '@/lib/summaryStyles') return loadTypeScript('src/lib/summaryStyles.ts')
+    if (name === '@/lib/meetingTags') return loadTypeScript('src/lib/meetingTags.ts')
     if (name === '@/lib/pageStyles') return loadTypeScript('src/lib/pageStyles.ts')
     throw new Error(`Unexpected import: ${name}`)
   }, exports)

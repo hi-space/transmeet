@@ -20,6 +20,7 @@ import {
   isSummaryStyle,
   type SummaryCustom,
 } from '../../../src/lib/summaryStyles'
+import { parseMeetingTags } from '../../../src/lib/meetingTags'
 import { isPageStyle } from '../../../src/lib/pageStyles'
 import { titleFromResponse, titleRequest } from '../shared/titlePrompt'
 import { deleteMessages, findNoteKey, loadMessages, spokenMessages } from '../shared/messages'
@@ -511,6 +512,30 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
           if (summaryCustom) return respond(200, { meetingId, summaryStyle, summaryCustom })
           return respond(200, { meetingId, summaryStyle })
+        }
+        if (resource.endsWith('/tags')) {
+          if (!meetingId) return respond(400, { error: 'Missing meeting id' })
+          let tags: ReturnType<typeof parseMeetingTags> = null
+          try {
+            tags = parseMeetingTags(JSON.parse(event.body ?? '{}')?.tags)
+          } catch {
+            return respond(400, { error: 'Invalid request body' })
+          }
+          if (!tags) return respond(400, { error: 'Invalid tags' })
+          try {
+            await ddb.send(new UpdateCommand({
+              TableName: process.env.MEETINGS_TABLE,
+              Key: { meetingId },
+              // updatedAt 이 바뀌어야 보관함이 이 회의를 다시 읽는다
+              UpdateExpression: 'SET tags = :tags, updatedAt = :u',
+              ConditionExpression: `${MEETING_EXISTS} AND userId = :uid`,
+              ExpressionAttributeValues: { ':tags': tags, ':u': new Date().toISOString(), ':uid': userId },
+            }))
+          } catch (err) {
+            if (isConditionFailed(err)) return respond(404, { error: 'Meeting not found' })
+            throw err
+          }
+          return respond(200, { meetingId, tags })
         }
         if (resource.endsWith('/page-style')) {
           if (!meetingId) return respond(400, { error: 'Missing meeting id' })

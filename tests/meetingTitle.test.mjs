@@ -59,6 +59,7 @@ function setup({ deleted = false, topic = generatedTitle } = {}) {
   const dependencies = {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
     '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
+    '../../../src/lib/meetingTags': loadTypeScript('src/lib/meetingTags.ts'),
     '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     crypto: { randomUUID },

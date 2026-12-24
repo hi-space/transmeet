@@ -3,7 +3,8 @@ import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-r
 import type { ArchiveTopic } from '../../../src/lib/archive'
 import { spokenMessages, type StoredMessage } from '../shared/messages'
 
-const TOPIC_VERSION = 1
+// Shared by topics and the digest: both read the same text.
+const TOPIC_VERSION = 2
 const client = new BedrockRuntimeClient({ maxAttempts: 6, retryMode: 'adaptive' })
 
 const SYSTEM = `회의 기록에 주제 태그를 붙입니다. 태그는 같은 일을 다룬 회의끼리 묶는 데 씁니다. 다른 회의에도 다시 붙일 수 있으면서, 태그만 보고도 무엇을 다룬 회의인지 알 수 있어야 합니다.

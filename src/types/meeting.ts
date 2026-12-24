@@ -1,3 +1,4 @@
+import type { MeetingTags } from '@/lib/meetingTags'
 import type { PageStyle } from '@/lib/pageStyles'
 import type { SummaryCustom, SummaryStyle } from '@/lib/summaryStyles'
 
@@ -49,6 +50,7 @@ export interface Meeting extends Partial<MeetingBrief> {
   summaryGeneratedLabel?: string // 내 양식으로 만들었을 때 그 양식 이름
   summaryCustom?: SummaryCustom // 이 회의가 고른 내 양식의 사본
   pageStyle?: PageStyle // 다음 페이지에 사용할 회의별 선택
+  tags?: MeetingTags // 사용자가 고친 구분·주제
   page?: MeetingPage // 발행된 미팅 페이지 (없으면 미생성)
 }
 

@@ -64,6 +64,7 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
       DynamoDBDocumentClient: { from: () => ddb },
       GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchGetCommand, BatchWriteCommand, TransactWriteCommand,
     },
+    '../../../src/lib/meetingTags': loadTypeScript('src/lib/meetingTags.ts'),
     '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, ConverseCommand: Command },
     '@aws-sdk/client-s3': {
@@ -306,6 +307,23 @@ test('PUT /meetings/{id}/page-style saves only known styles', async () => {
   const update = sent.find((c) => c instanceof UpdateCommand)
   assert.equal(update.input.UpdateExpression, 'SET pageStyle = :style')
   assert.equal(update.input.ConditionExpression, 'attribute_exists(meetingId) AND userId = :uid')
+})
+
+test('PUT /meetings/{id}/tags cleans and saves only valid tags of an owned meeting', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const put = (tags) => call('PUT', '/meetings/{id}/tags', { body: JSON.stringify({ tags }) })
+  for (const bad of [undefined, [], { kind: 'party' }, { topics: 'x' }, { topics: [1] }, { topics: Array(9).fill('a') }])
+    assert.equal((await put(bad)).statusCode, 400)
+  assert.ok(!sent.some((c) => c instanceof UpdateCommand))
+  const res = await put({ kind: 'internal', topics: [' AI  게이트웨이 ', 'ai 게이트웨이', '[예산]', ' '] })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(JSON.parse(res.body).tags, { kind: 'internal', topics: ['AI 게이트웨이', '예산'] })
+  const update = sent.find((c) => c instanceof UpdateCommand)
+  assert.equal(update.input.UpdateExpression, 'SET tags = :tags, updatedAt = :u')
+  assert.equal(update.input.ConditionExpression, 'attribute_exists(meetingId) AND userId = :uid')
+  assert.deepEqual(JSON.parse((await put({})).body).tags, {})
+  const other = setup({ meetingItem: { ...ownedMeeting(), userId: 'someone-else' } })
+  assert.equal((await other.call('PUT', '/meetings/{id}/tags', { body: '{"tags":{}}' })).statusCode, 404)
 })
 
 test('GET /meetings/{id} reads the meeting item once (ownership check folded in)', async () => {

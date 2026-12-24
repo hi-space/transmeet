@@ -15,7 +15,7 @@ export interface ArchiveClient {
 }
 
 const PREFIX = 'transmeet-archive:'
-const VERSION = 1
+const VERSION = 2
 const CHUNK = 12
 const PARALLEL = 3
 

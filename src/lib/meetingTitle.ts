@@ -24,7 +24,9 @@ export function withCustomer(title: string, customer: string, startedAt: string)
   return isDefaultTitle(rest) || !rest ? `[${customer}]` : `[${customer}] ${rest}`
 }
 
-const compact = (name: string) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+/** 띄어쓰기·대소문자만 다른 이름은 같은 고객이다. */
+export const customerKey = (name: string) =>
+  name.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 
 /** 지금까지 쓴 고객 이름. 최근 회의부터, 띄어쓰기·대소문자만 다른 이름은 최근 표기 하나로 모은다. */
 export function knownCustomers(meetings: { title: string; startedAt: string }[]) {
@@ -32,7 +34,7 @@ export function knownCustomers(meetings: { title: string; startedAt: string }[])
   const recent = [...meetings].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   for (const { title } of recent) {
     const { customer } = splitTitle(title)
-    if (customer && !names.has(compact(customer))) names.set(compact(customer), customer)
+    if (customer && !names.has(customerKey(customer))) names.set(customerKey(customer), customer)
   }
   return Array.from(names.values())
 }
@@ -55,10 +57,10 @@ export interface CustomerChoice {
 /** 입력에 맞는 기존 고객. 같은 이름이 없으면 마지막에 새로 추가하는 항목을 붙인다. */
 export function customerChoices(known: string[], input: string): CustomerChoice[] {
   const name = input.replace(/[[\]\s]+/g, ' ').trim()
-  const query = compact(name)
+  const query = customerKey(name)
   if (!query) return known.map((name) => ({ name }))
   const rank = (candidate: string) => {
-    const key = compact(candidate)
+    const key = customerKey(candidate)
     if (key === query) return 0
     if (key.startsWith(query)) return 1
     if (key.includes(query)) return 2

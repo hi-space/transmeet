@@ -85,6 +85,12 @@ function archiveFixture(t) {
     outage: false,
     beforeIndexWrite: null,
     topicCalls: [],
+    digestCalls: 0,
+    digest: {
+      kind: 'customer',
+      topics: [{ name: '배포 시점', point: '검증이 끝나야 함' }],
+      decisions: ['배포를 보류하기로 함'],
+    },
     topics: [{ label: '배포 보류', aliases: ['배포를 보류'] }],
   }
   const bedrock = {
@@ -92,6 +98,12 @@ function archiveFixture(t) {
       const { input } = command
       if (command instanceof ConverseCommand) {
         const prompt = input.messages[0].content[0].text
+        if (input.toolConfig.toolChoice.tool.name === 'save_digest') {
+          state.digestCalls++
+          return {
+            output: { message: { content: [{ toolUse: { input: state.digest } }] } },
+          }
+        }
         state.topicCalls.push(prompt)
         assert.ok(!prompt.includes('사적인 메모'))
         if (state.topicOutage) throw new Error('Topic model unavailable')
@@ -155,6 +167,7 @@ function archiveFixture(t) {
         assert.equal(p.ExpressionAttributeValues[':rev'], state.cache.revision)
         if (p.UpdateExpression.startsWith('SET #document')) {
           state.cache.document = p.ExpressionAttributeValues[':document']
+          state.cache.extracted = p.ExpressionAttributeValues[':extracted']
           state.cache.topicsSource = p.ExpressionAttributeValues[':source']
         } else if (p.UpdateExpression.startsWith('SET vectorQueuedAt')) {
           state.cache.vectorQueuedAt = p.ExpressionAttributeValues[':now']
@@ -316,6 +329,58 @@ test('topics follow the summary, survive other edits, and retry apart from passa
   assert.equal((await query()).topicsPending, true)
   await index()
   assert.equal(state.topicCalls.length, calls + 1)
+})
+
+test('the digest and tags reach the browser, and the owner overrides the model without another call', async (t) => {
+  const { state, meeting, query, index } = archiveFixture(t)
+  meeting.title = '[한빛전자] 배포 점검'
+  meeting.summary = '배포를 보류하기로 했다.'
+  await query()
+  await index()
+  const read = async () => (await query('', { ids: 'm1' })).entries.m1.doc
+  const doc = await read()
+  assert.equal(doc.kind, 'customer')
+  assert.deepEqual(doc.digest, { topics: state.digest.topics, decisions: state.digest.decisions })
+  assert.deepEqual(
+    doc.topics.map((x) => x.label),
+    ['한빛전자', '배포 보류']
+  )
+
+  const calls = state.topicCalls.length + state.digestCalls
+  meeting.tags = { kind: 'internal', topics: ['배포 보류', '품질'] }
+  meeting.updatedAt = 'v2'
+  let edited = await read()
+  assert.equal(edited.kind, 'internal')
+  assert.deepEqual(
+    edited.topics.map((x) => [x.label, x.messageId]),
+    [
+      ['한빛전자', undefined],
+      ['배포 보류', 'a'],
+      ['품질', undefined],
+    ]
+  )
+  assert.ok(edited.digest)
+  await index()
+  assert.equal(state.topicCalls.length + state.digestCalls, calls)
+
+  // A new summary refreshes what the model says, never what the owner set.
+  meeting.summary = '검증을 다시 하기로 했다.'
+  state.digest = { ...state.digest, decisions: ['다시 검증하기로 함'] }
+  await query()
+  await index()
+  edited = await read()
+  assert.equal(edited.kind, 'internal')
+  assert.equal(edited.topics.at(-1).label, '품질')
+  assert.deepEqual(edited.digest.decisions, ['다시 검증하기로 함'])
+
+  meeting.tags = {}
+  meeting.updatedAt = 'v3'
+  const restored = await read()
+  assert.equal(restored.kind, 'customer')
+  assert.deepEqual(
+    restored.topics.map((x) => x.label),
+    ['한빛전자', '배포 보류']
+  )
 })
 
 test('archives written before topic extraction hide frequent words and are queued again', async (t) => {

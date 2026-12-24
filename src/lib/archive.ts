@@ -1,3 +1,11 @@
+import { customerKey, splitTitle } from './meetingTitle'
+import {
+  kindFromTitle,
+  type MeetingDigest,
+  type MeetingKind,
+  type MeetingTags,
+} from './meetingTags'
+
 // A meeting is adjacent to its topics. Topic keys are stable across meetings within one owner's archive.
 export interface ArchiveEvidence {
   messageId: string
@@ -20,6 +28,10 @@ export interface ArchiveDocument {
   overview: string
   topics: ArchiveTopic[]
   evidence: ArchiveEvidence[]
+  kind?: MeetingKind
+  digest?: MeetingDigest
+  // What the owner set by hand. Anything absent follows the model.
+  tags?: MeetingTags
   remainingVocabulary: string
   vocabularyTruncated: boolean
 }
@@ -31,7 +43,7 @@ export interface SemanticMatch {
 
 export interface ArchiveResult extends Omit<
   ArchiveDocument,
-  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated'
+  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated' | 'kind' | 'digest' | 'tags'
 > {
   score: number
   semanticSimilarity?: number
@@ -255,6 +267,35 @@ export function buildArchiveDocument(
       .slice(0, 1600),
     topics,
     evidence,
+  }
+}
+
+// What the model read from a meeting, kept apart from the owner's own tags.
+export interface ExtractedTags {
+  topics: ArchiveTopic[]
+  kind?: MeetingKind
+  digest?: MeetingDigest
+}
+
+export function buildTaggedDocument(
+  meeting: Parameters<typeof buildArchiveDocument>[0] & { tags?: MeetingTags },
+  messages: SourceMessage[],
+  extracted?: ExtractedTags
+): ArchiveDocument {
+  const { title, tags } = meeting
+  const known = extracted?.topics ?? []
+  const chosen = tags?.topics
+    ? tags.topics.map((label) => ({
+        label,
+        aliases: known.find((t) => compact(t.label) === compact(label))?.aliases ?? [],
+      }))
+    : known.map(({ label, aliases = [] }) => ({ label, aliases }))
+  const kind = tags?.kind ?? kindFromTitle(title) ?? extracted?.kind
+  return {
+    ...buildArchiveDocument(meeting, messages, canonicalTopics(title, chosen, known)),
+    ...(kind && { kind }),
+    ...(extracted?.digest && { digest: extracted.digest }),
+    ...(tags && { tags }),
   }
 }
 
@@ -503,6 +544,40 @@ export function archiveView(
     ),
     source,
   }
+}
+
+/** 고객 이름을 뺀 주제. 고객은 따로 보여 준다. 많이 나온 것부터. */
+export function topicLabels(docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) {
+  const counts = new Map<string, number>()
+  const customers = new Set(docs.map((doc) => customerKey(splitTitle(doc.title).customer)))
+  for (const { label } of docs.flatMap((doc) => doc.topics))
+    if (!customers.has(customerKey(label))) counts.set(label, (counts.get(label) ?? 0) + 1)
+  return Array.from(counts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([label]) => label)
+}
+
+export interface CustomerGroup {
+  key: string
+  name: string
+  docs: ArchiveDocument[] // newest first
+}
+
+/** 고객별로 묶는다. 최근에 만난 고객부터, 이름은 최근 표기를 쓴다. */
+export function groupByCustomer(docs: ArchiveDocument[]): CustomerGroup[] {
+  const groups = new Map<string, CustomerGroup>()
+  const recent = [...docs].sort(
+    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  )
+  for (const doc of recent) {
+    const name = splitTitle(doc.title).customer
+    if (!name) continue
+    const key = customerKey(name)
+    const group = groups.get(key) ?? { key, name, docs: [] }
+    group.docs.push(doc)
+    groups.set(key, group)
+  }
+  return Array.from(groups.values())
 }
 
 export function compareArchiveResults(a: ArchiveResult, b: ArchiveResult) {

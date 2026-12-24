@@ -10,6 +10,7 @@ import {
   type SummaryTemplate,
   type SummaryTemplateKind,
 } from '@/lib/summaryStyles'
+import { parseMeetingTags, type MeetingTags } from '@/lib/meetingTags'
 import { isPageStyle, type PageStyle } from '@/lib/pageStyles'
 
 // ─── Server-side types ──────────────────────────────────────────────────────
@@ -46,6 +47,7 @@ export interface ApiMeeting extends Partial<MeetingBrief> {
   summarizedAt?: string
   pageStyle?: PageStyle
   page?: MeetingPage
+  tags?: MeetingTags
 }
 
 export interface SummaryTemplateInput {
@@ -164,6 +166,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
     briefLastMessageId: m.briefLastMessageId,
     pageStyle: [m.pageStyle, m.page?.style].find(isPageStyle), // 없으면 설정의 기본 스타일을 따른다
     page: m.page,
+    tags: parseMeetingTags(m.tags) ?? undefined,
   }
 }
 
@@ -249,6 +252,8 @@ export function apiErrorMessage(cause: unknown, fallback: string): string {
 
 // ─── API client ─────────────────────────────────────────────────────────────
 
+let tagQueue: Promise<unknown> = Promise.resolve()
+
 export const api = {
   archive: (params: URLSearchParams, signal?: AbortSignal) =>
     apiFetch<import('./archive').ArchivePage>(`/archive?${params}`, { signal, cache: 'no-store' }),
@@ -327,6 +332,18 @@ export const api = {
       apiFetch<{ title: string; meetingId: string }>(`/meetings/${id}/title`, {
         method: 'POST',
       }),
+    // 전체 태그를 통째로 저장하므로, 잇달아 고친 순서대로 보낸다
+    updateTags: (id: string, tags: MeetingTags) => {
+      const request = tagQueue.then(() =>
+        apiFetch<{ meetingId: string; tags: MeetingTags }>(`/meetings/${id}/tags`, {
+          method: 'PUT',
+          body: JSON.stringify({ tags }),
+          signal: AbortSignal.timeout(15_000),
+        })
+      )
+      tagQueue = request.catch(() => {})
+      return request
+    },
     updateTitle: (id: string, title: string) =>
       apiFetch<{ title: string; meetingId: string }>(`/meetings/${id}/title`, {
         method: 'PUT',

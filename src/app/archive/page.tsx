@@ -4,8 +4,9 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import AuthScreen from '@/components/AuthScreen'
-import ArchiveGraph from '@/components/ArchiveGraph'
 import BrandLogo from '@/components/BrandLogo'
+import MeetingDigestCard from '@/components/MeetingDigestCard'
+import TagEditor from '@/components/TagEditor'
 import Icon from '@/components/ui/Icon'
 import { useAuth } from '@/context/AuthContext'
 import { api, apiErrorMessage } from '@/lib/api'
@@ -15,22 +16,33 @@ import {
   buildArchiveDocument,
   canonicalTopics,
   dropWeakMatches,
+  groupByCustomer,
   matchedParts,
   queryTerms,
   relatedCounts,
   searchArchive,
+  topicLabels,
+  type ArchiveDocument,
   type ArchivePage,
   type ArchiveQuery,
   type ArchiveResult,
 } from '@/lib/archive'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import type { ArchiveEntries } from '@/lib/archiveLibrary'
+import { isMeetingKind, MEETING_KINDS, type MeetingTags } from '@/lib/meetingTags'
+import { customerKey, splitTitle, withCustomer } from '@/lib/meetingTitle'
 import { DEMO_TOPICS, MOCK_MEETINGS } from '@/lib/demoMeetings'
 
-function archiveUrl(query: ArchiveQuery, graph = false) {
+interface ArchiveFilter extends ArchiveQuery {
+  customer?: string
+  kind?: string
+  /** list: 고객별 첫 화면 대신 전체 회의 목록 */
+  view?: string
+}
+
+function archiveUrl(query: ArchiveFilter) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
-  if (graph) params.set('view', 'graph')
   return params.size ? '/archive/?' + params : '/archive/'
 }
 
@@ -115,17 +127,28 @@ function Quote({ text, terms }: { text: string; terms: string[] }) {
   )
 }
 
+const chip = (active: boolean) =>
+  `rounded-md px-2 py-1 text-xs ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'bg-subtle text-muted hover:text-ink'}`
+
 function MeetingRow({
   item,
+  doc,
   query,
   related,
+  editor,
 }: {
   item: ArchiveResult
-  query: ArchiveQuery
+  doc?: ArchiveDocument
+  query: ArchiveFilter
   related?: number
+  editor?: React.ReactNode
 }) {
   const matched = item.topics.filter((t) => item.matchedTopics.includes(t.key))
-  const topics = query.relatedTo ? item.topics.filter((t) => !matched.includes(t)) : item.topics
+  const { customer } = splitTitle(item.title)
+  const topics = item.topics.filter(
+    (t) =>
+      customerKey(t.label) !== customerKey(customer) && !(query.relatedTo && matched.includes(t))
+  )
   const terms = [
     ...queryTerms(query.q || ''),
     ...matched.flatMap((t) => [t.label, ...(t.aliases ?? [])]),
@@ -165,19 +188,38 @@ function MeetingRow({
           {item.overview}
         </p>
       )}
-      {topics.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+      {(customer || doc?.kind || topics.length > 0 || editor) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {customer && (
+            <Link
+              prefetch={false}
+              className={`${chip(customerKey(query.customer ?? '') === customerKey(customer))} font-medium !text-ink`}
+              href={archiveUrl({ customer })}
+            >
+              {customer}
+            </Link>
+          )}
+          {doc?.kind && (
+            <Link
+              prefetch={false}
+              className={chip(query.kind === doc.kind)}
+              href={archiveUrl({ ...query, kind: doc.kind, view: 'list' })}
+            >
+              {MEETING_KINDS[doc.kind]}
+            </Link>
+          )}
           {topics.slice(0, 5).map((t) => (
             <Link
               key={t.key}
               prefetch={false}
               aria-current={query.topic === t.key ? 'true' : undefined}
-              className={`rounded-md px-2 py-1 text-xs ${query.topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'bg-subtle text-muted hover:text-ink'}`}
+              className={chip(query.topic === t.key)}
               href={archiveUrl({ ...query, topic: t.key })}
             >
               {t.label}
             </Link>
           ))}
+          {editor}
         </div>
       )}
       {item.evidence.length > 0 && (
@@ -214,16 +256,17 @@ function ArchiveBrowser({
   q = '',
   topic = '',
   relatedTo = '',
-  graph,
+  customer = '',
+  kind = '',
+  view: viewMode = '',
   library,
   searches,
-}: ArchiveQuery & {
-  graph: boolean
+}: ArchiveFilter & {
   library: ReturnType<typeof useArchiveLibrary>
   searches: Map<string, SearchResult & { at: number }>
 }) {
   const router = useRouter()
-  const query = { q, topic, relatedTo }
+  const query = { q, topic, relatedTo, customer, kind, view: viewMode }
   const [input, setInput] = useState(q)
   const [found, setFound] = useState<SearchResult | undefined>()
   const [searching, setSearching] = useState(!!q)
@@ -269,14 +312,34 @@ function ArchiveBrowser({
     () => Object.values(library.entries).flatMap((e) => (e.doc ? [e.doc] : [])),
     [library.entries]
   )
-  const view = useMemo(
-    () => archiveView(docs, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
-    [docs, topic, relatedTo, q, found]
+  // Related meetings are ranked against the whole archive, so tags do not narrow them.
+  const tagged = useMemo(
+    () =>
+      relatedTo
+        ? docs
+        : docs.filter(
+            (doc) =>
+              (!kind || doc.kind === kind) &&
+              (!customer || customerKey(splitTitle(doc.title).customer) === customerKey(customer))
+          ),
+    [docs, relatedTo, kind, customer]
   )
+  const view = useMemo(
+    () => archiveView(tagged, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
+    [tagged, topic, relatedTo, q, found]
+  )
+  const byId = useMemo(() => new Map(docs.map((doc) => [doc.meetingId, doc])), [docs])
+  const allCustomers = useMemo(() => groupByCustomer(docs), [docs])
+  const customers = useMemo(() => groupByCustomer(tagged), [tagged])
+  const knownTopics = useMemo(() => topicLabels(docs), [docs])
   const missing = !!relatedTo && library.loaded && !library.syncing && !view.source
   // Without its source meeting a related search would list everything.
   const items = useMemo(() => (relatedTo && !view.source ? [] : view.items), [relatedTo, view])
-  const topics = relatedTo && !view.source ? [] : view.topics
+  const customerKeys = new Set(allCustomers.map((group) => group.key))
+  const topics =
+    relatedTo && !view.source
+      ? []
+      : view.topics.filter((t) => !customerKeys.has(customerKey(t.label)))
   const source = view.source?.title ?? ''
   const { topicsPending } = library
   // A saved list is shown at once and refreshed quietly.
@@ -318,6 +381,53 @@ function ArchiveBrowser({
     ? topics.filter((t) => t.label.toLowerCase().includes(topicFilter.trim().toLowerCase()))
     : leading
 
+  // Without a search or a topic, a customer is a history to read rather than a list to scan.
+  const browsing = !q && !topic && !relatedTo && viewMode !== 'list'
+  const showHistory = browsing && !!customer
+  const showCustomers = browsing && !customer && allCustomers.length > 0
+  const shown = showCustomers ? customers.length : items.length
+
+  const [saveError, setSaveError] = useState('')
+  // Shown until the archive has them, so quick edits build on each other.
+  const [edits, setEdits] = useState<Record<string, MeetingTags>>({})
+  async function save(request: Promise<unknown>) {
+    setSaveError('')
+    try {
+      await request
+      await library.resync()
+    } catch (e) {
+      setSaveError(apiErrorMessage(e, '태그를 저장하지 못했습니다.'))
+    }
+  }
+  async function saveTags(id: string, tags: MeetingTags) {
+    setEdits((prev) => ({ ...prev, [id]: tags }))
+    await save(api.meetings.updateTags(id, tags))
+    setEdits(({ [id]: latest, ...rest }) => (latest === tags ? rest : { ...rest, [id]: latest }))
+  }
+  function editor(doc?: ArchiveDocument) {
+    if (!doc || DEMO) return
+    const edited = edits[doc.meetingId]
+    return (
+      <TagEditor
+        align="right"
+        customer={splitTitle(doc.title).customer}
+        knownCustomers={allCustomers.map((group) => group.name)}
+        kind={edited?.kind ?? doc.kind}
+        topics={edited?.topics ?? topicLabels([doc])}
+        tags={edited ?? doc.tags}
+        knownTopics={knownTopics}
+        onCustomer={(name) =>
+          save(
+            api.meetings.updateTitle(doc.meetingId, withCustomer(doc.title, name, doc.createdAt))
+          )
+        }
+        onTags={(tags) => void saveTags(doc.meetingId, tags)}
+      >
+        태그 편집
+      </TagEditor>
+    )
+  }
+
   const topicLabel = topics.find((t) => t.key === topic)?.label || topic
   return (
     <main className="mx-auto max-w-5xl px-5 pb-20 pt-6 sm:px-10 sm:pt-10">
@@ -328,7 +438,7 @@ function ArchiveBrowser({
         onSubmit={(e) => {
           e.preventDefault()
           if (input.trim() === q) refresh()
-          else router.push(archiveUrl({ ...query, q: input.trim() }, graph))
+          else router.push(archiveUrl({ ...query, q: input.trim() }))
         }}
       >
         <Icon name="search" className="ml-1 h-5 w-5 text-muted" />
@@ -338,72 +448,106 @@ function ArchiveBrowser({
           maxLength={320}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="프로젝트, 주제, 질문 검색"
+          placeholder="고객, 주제, 질문 검색"
           className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
         />
         <button className="ui-button ui-button-primary min-h-9 px-4 text-xs">검색</button>
       </form>
       <div className="mt-6 grid min-w-0 gap-6 sm:mt-8 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-8">
-        <nav aria-label="주제별 회의" className="min-w-0 sm:border-r sm:border-subtle sm:pr-5">
-          <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">주제별 보기</h2>
-          {allTopics && (
-            <input
-              type="search"
-              aria-label="주제 찾기"
-              placeholder="주제 찾기"
-              value={topicFilter}
-              onChange={(e) => setTopicFilter(e.target.value)}
-              className="ui-input mb-2 w-full py-1.5 text-sm"
-            />
+        <div className="min-w-0 space-y-5 sm:border-r sm:border-subtle sm:pr-5">
+          {allCustomers.length > 0 && (
+            <nav aria-label="고객별 회의">
+              <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">고객</h2>
+              <div className="flex gap-1 overflow-x-auto pb-1 sm:max-h-72 sm:flex-col sm:overflow-y-auto">
+                {allCustomers.map((group) => {
+                  const active = customerKey(customer) === group.key
+                  return (
+                    <Link
+                      key={group.key}
+                      href={archiveUrl({ customer: active ? '' : group.name, kind })}
+                      prefetch={false}
+                      aria-current={active ? 'true' : undefined}
+                      className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
+                    >
+                      <span className="min-w-0 break-keep [overflow-wrap:anywhere]">
+                        {group.name}
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums">{group.docs.length}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </nav>
           )}
-          <div
-            className={`flex items-start gap-1 sm:flex-col sm:items-stretch ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
-          >
-            {[{ key: '', label: '전체 주제', count: 0 }, ...shownTopics].map((t) => (
-              <Link
-                key={t.key}
-                href={archiveUrl({ ...query, topic: t.key }, graph)}
-                prefetch={false}
-                aria-current={topic === t.key ? 'true' : undefined}
-                className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
-              >
-                <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{t.label}</span>
-                {!!t.count && <span className="shrink-0 text-xs tabular-nums">{t.count}</span>}
-              </Link>
-            ))}
-          </div>
-          {hiddenTopics > 0 && (
-            <button
-              type="button"
-              className="mt-1 px-2.5 py-1.5 text-xs text-muted hover:underline"
-              aria-expanded={allTopics}
-              onClick={() => {
-                setAllTopics(!allTopics)
-                setTopicFilter('')
-              }}
+          <nav aria-label="주제별 회의">
+            <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">주제별 보기</h2>
+            {allTopics && (
+              <input
+                type="search"
+                aria-label="주제 찾기"
+                placeholder="주제 찾기"
+                value={topicFilter}
+                onChange={(e) => setTopicFilter(e.target.value)}
+                className="ui-input mb-2 w-full py-1.5 text-sm"
+              />
+            )}
+            <div
+              className={`flex items-start gap-1 sm:flex-col sm:items-stretch ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
             >
-              {allTopics ? '주제 접기' : `주제 ${hiddenTopics}개 더 보기`}
-            </button>
-          )}
-        </nav>
+              {[{ key: '', label: '전체 주제', count: 0 }, ...shownTopics].map((t) => (
+                <Link
+                  key={t.key}
+                  href={archiveUrl({ ...query, topic: t.key })}
+                  prefetch={false}
+                  aria-current={topic === t.key ? 'true' : undefined}
+                  className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
+                >
+                  <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{t.label}</span>
+                  {!!t.count && <span className="shrink-0 text-xs tabular-nums">{t.count}</span>}
+                </Link>
+              ))}
+            </div>
+            {hiddenTopics > 0 && (
+              <button
+                type="button"
+                className="mt-1 px-2.5 py-1.5 text-xs text-muted hover:underline"
+                aria-expanded={allTopics}
+                onClick={() => {
+                  setAllTopics(!allTopics)
+                  setTopicFilter('')
+                }}
+              >
+                {allTopics ? '주제 접기' : `주제 ${hiddenTopics}개 더 보기`}
+              </button>
+            )}
+          </nav>
+        </div>
         <section aria-label="검색 결과" className="min-w-0">
           {relatedTo && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
               <span>기준 회의 · {source || '조회 중'}</span>
-              <Link href={archiveUrl({ q, topic }, graph)} aria-label="관련 회의 조건 해제">
+              <Link
+                href={archiveUrl({ q, topic, customer, kind, view: viewMode })}
+                aria-label="관련 회의 조건 해제"
+              >
                 <Icon name="close" />
               </Link>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-subtle pb-3">
             <h2 className="min-w-0 break-words text-base font-semibold text-ink">
-              {topicLabel || (relatedTo ? '관련 회의' : q ? '검색 결과' : '전체 회의')}
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted">
-                {items.length}
-              </span>
-              {(q || topic || relatedTo) && (
+              {[customer, topicLabel].filter(Boolean).join(' · ') ||
+                (relatedTo
+                  ? '관련 회의'
+                  : q
+                    ? '검색 결과'
+                    : showCustomers
+                      ? '고객별 회의'
+                      : '전체 회의')}
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted">{shown}</span>
+              {(q || topic || relatedTo || customer) && (
                 <Link
-                  href={archiveUrl({}, graph)}
+                  href={archiveUrl({})}
                   className="ml-3 text-xs font-normal text-muted hover:underline"
                 >
                   전체 보기
@@ -411,7 +555,7 @@ function ArchiveBrowser({
               )}
             </h2>
             <div className="flex items-center gap-2">
-              {ranked && !graph && (
+              {ranked && (
                 <select
                   aria-label="정렬"
                   value={sort}
@@ -422,29 +566,50 @@ function ArchiveBrowser({
                   <option value="date">최신순</option>
                 </select>
               )}
-              <nav
-                aria-label="보관함 보기"
-                className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-lg border border-subtle bg-subtle p-1"
-              >
-                {[
-                  { value: false, label: '목록', icon: 'archive' as const },
-                  { value: true, label: '관계 그래프', icon: 'network' as const },
-                ].map((v) => (
-                  <Link
-                    key={v.label}
-                    href={archiveUrl(query, v.value)}
-                    scroll={false}
-                    prefetch={false}
-                    aria-current={v.value === graph ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium ${v.value === graph ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
-                  >
-                    <Icon name={v.icon} className="h-3.5 w-3.5" />
-                    {v.label}
-                  </Link>
-                ))}
-              </nav>
+              {!relatedTo && (
+                <select
+                  aria-label="구분"
+                  value={kind}
+                  onChange={(e) => router.push(archiveUrl({ ...query, kind: e.target.value }))}
+                  className="ui-input !w-auto shrink-0 py-1 text-xs"
+                >
+                  <option value="">모든 구분</option>
+                  {Object.entries(MEETING_KINDS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!q && !topic && !relatedTo && !customer && allCustomers.length > 0 && (
+                <nav
+                  aria-label="보관함 보기"
+                  className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-lg border border-subtle bg-subtle p-1"
+                >
+                  {[
+                    { value: '', label: '고객별' },
+                    { value: 'list', label: '전체 회의' },
+                  ].map((v) => (
+                    <Link
+                      key={v.label}
+                      href={archiveUrl({ kind, view: v.value })}
+                      scroll={false}
+                      prefetch={false}
+                      aria-current={v.value === viewMode ? 'page' : undefined}
+                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${v.value === viewMode ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
+                    >
+                      {v.label}
+                    </Link>
+                  ))}
+                </nav>
+              )}
             </div>
           </div>
+          {saveError && (
+            <p role="alert" className="mt-4 text-sm text-ink">
+              {saveError}
+            </p>
+          )}
           {busy && (
             <p role="status" className="mt-4 text-sm text-muted">
               회의 기록을 확인하고 있습니다…
@@ -482,17 +647,53 @@ function ArchiveBrowser({
               </button>
             </div>
           )}
-          {!busy && !error && !items.length && semanticStatus !== 'indexing' && (
+          {!busy && !error && !shown && semanticStatus !== 'indexing' && (
             <p className="py-12 text-sm text-muted">
               {relatedTo
                 ? '함께 다룬 주제가 있는 회의를 찾지 못했습니다.'
-                : q || topic
+                : q || topic || customer || kind
                   ? '검색 조건에 맞는 회의가 없습니다.'
                   : '저장된 회의가 없습니다.'}
             </p>
           )}
-          {graph ? (
-            <ArchiveGraph rows={items} topic={topic} sourceId={relatedTo} sourceTitle={source} />
+          {showCustomers ? (
+            <ul>
+              {customers.map((group) => {
+                const [latest] = group.docs
+                const { digest } = latest
+                const line = digest?.decisions[0] ?? digest?.topics[0]?.point ?? latest.overview
+                return (
+                  <li key={group.key} className="border-b border-subtle">
+                    <Link
+                      prefetch={false}
+                      href={archiveUrl({ customer: group.name, kind })}
+                      className="group block py-4"
+                    >
+                      <span className="flex items-baseline justify-between gap-4">
+                        <span className="min-w-0 break-words text-base font-semibold text-ink group-hover:underline">
+                          {group.name}
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted">
+                          회의 {group.docs.length}건 · {formatDate(latest.createdAt, day)}
+                        </span>
+                      </span>
+                      <span className="mt-1 block break-words text-sm text-ink">
+                        {splitTitle(latest.title).rest || latest.title}
+                      </span>
+                      {line && (
+                        <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted">
+                          {line}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : showHistory ? (
+            customers[0]?.docs.map((doc) => (
+              <MeetingDigestCard key={doc.meetingId} doc={doc} defaultOpen actions={editor(doc)} />
+            ))
           ) : (
             groups.map(({ label, rows }) => (
               <section key={label} aria-label={label || undefined}>
@@ -502,6 +703,8 @@ function ArchiveBrowser({
                     <MeetingRow
                       key={item.meetingId}
                       item={item}
+                      doc={byId.get(item.meetingId)}
+                      editor={editor(byId.get(item.meetingId))}
                       query={query}
                       related={related?.get(item.meetingId)}
                     />
@@ -519,12 +722,16 @@ function ArchiveBrowser({
 function ArchiveScreen({ owner }: { owner: string }) {
   const params = useSearchParams()
   // Held above the keyed browser so that changing a filter keeps the list and past searches.
-  const library = useArchiveLibrary(owner, DEMO)
+  const library = useArchiveLibrary(owner, { demo: DEMO })
   const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
   return (
     <ArchiveBrowser
-      key={JSON.stringify([params.get('q'), params.get('topic'), params.get('relatedTo')])}
-      graph={params.get('view') === 'graph'}
+      key={JSON.stringify(
+        ['q', 'topic', 'relatedTo', 'customer', 'kind', 'view'].map((name) => params.get(name))
+      )}
+      customer={params.get('customer')?.trim() || ''}
+      kind={isMeetingKind(params.get('kind')) ? params.get('kind')! : ''}
+      view={params.get('view') === 'list' ? 'list' : ''}
       q={params.get('q')?.trim() || ''}
       topic={params.get('topic') || ''}
       relatedTo={params.get('relatedTo') || ''}

@@ -28,9 +28,8 @@ import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
 import MeetingContentStatus from '@/components/MeetingContentStatus'
-import { knownCustomers, splitTitle, withCustomer } from '@/lib/meetingTitle'
-import CustomerPicker from '@/components/CustomerPicker'
 import EditableTitle from '@/components/EditableTitle'
+import MeetingContext from '@/components/MeetingContext'
 import Icon from '@/components/ui/Icon'
 import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
@@ -59,6 +58,7 @@ import {
   type MeetingReplyMessage,
   type WsServerMessage,
 } from '@/lib/websocket'
+import type { MeetingTags } from '@/lib/meetingTags'
 import { api, toMeeting, parseSummary } from '@/lib/api'
 import { getVisibleUtilityTab } from '@/lib/workspace'
 import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
@@ -744,8 +744,6 @@ export default function Home() {
     [generatingTitleId]
   )
 
-  const customers = useMemo(() => knownCustomers(meetings), [meetings])
-
   const handleUpdateTitle = useCallback(async (id: string, title: string) => {
     openedMeetingIdsRef.current.add(id)
     if (!HAS_API) {
@@ -757,6 +755,21 @@ export default function Home() {
       setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, title } : m)))
     } catch {
       // Silent — user can retry
+    }
+  }, [])
+
+  const handleUpdateTags = useCallback(async (id: string, tags: MeetingTags) => {
+    openedMeetingIdsRef.current.add(id)
+    const apply = (next?: MeetingTags) =>
+      setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, tags: next } : m)))
+    const before = meetingsRef.current.find((m) => m.id === id)?.tags
+    // 태그를 잇달아 고칠 수 있게 먼저 보여 주고, 저장하지 못하면 되돌린다
+    apply(tags)
+    if (!HAS_API) return
+    try {
+      await api.meetings.updateTags(id, tags)
+    } catch {
+      apply(before)
     }
   }, [])
 
@@ -3118,16 +3131,13 @@ export default function Home() {
                         onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
                         className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
                       />
-                      <CustomerPicker
-                        key={`customer-${activeMeeting.id}`}
-                        customer={splitTitle(activeMeeting.title).customer}
-                        known={customers}
-                        onSelect={(customer) =>
-                          handleUpdateTitle(
-                            activeMeeting.id,
-                            withCustomer(activeMeeting.title, customer, activeMeeting.startedAt)
-                          )
-                        }
+                      <MeetingContext
+                        key={`context-${activeMeeting.id}`}
+                        owner={user?.getUsername() ?? 'local'}
+                        meeting={activeMeeting}
+                        meetings={meetings}
+                        onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
+                        onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
                       />
                     </>
                   ) : (

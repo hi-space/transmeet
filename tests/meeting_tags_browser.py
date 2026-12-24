@@ -1,4 +1,4 @@
-"""Pick a customer for a meeting in a real browser. Every API call is intercepted.
+"""Tag a meeting and read what was said last time in a real browser. Every API call is intercepted.
 
 Start a dev server as described in meeting_controls_browser.py, then run with TRANSMEET_TEST_URL=<base>.
 """
@@ -6,13 +6,21 @@ import asyncio
 import json
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
 BASE = os.environ.get("TRANSMEET_TEST_URL", "http://127.0.0.1:3187").rstrip("/")
-ARTIFACTS = Path(os.environ.get("TRANSMEET_TEST_ARTIFACTS", "/tmp/transmeet-customers"))
+ARTIFACTS = Path(os.environ.get("TRANSMEET_TEST_ARTIFACTS", "/tmp/transmeet-tags"))
 CORS = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*"}
+
+
+async def until(read, wanted):
+    for _ in range(100):
+        if read() == wanted:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"{read()} != {wanted}")
 
 
 async def scenario(browser, width, dark):
@@ -28,11 +36,22 @@ async def scenario(browser, width, dark):
     records = {
         id: {"meetingId": id, "title": title, "createdAt": created, "messageCount": 1, "messages": []}
         for id, title, created in [
+            ("m0", "[새봄물산건설] 킥오프", "2026-11-20T00:00:00Z"),
             ("m1", "[새봄물산건설] 데이터 파이프라인", "2026-12-01T00:00:00Z"),
             ("m2", "[한빛전자]", "2026-12-02T00:00:00Z"),
         ]
     }
-    saved = []
+    saved, tags, archive = [], [], []
+    decided = {"m0": "장비 목록을 확정함", "m1": "관로 데이터를 먼저 모으기로 함", "m2": "일정을 유지하기로 함"}
+
+    def entry(id):
+        return {"stamp": "v1", "doc": {
+            "meetingId": id, "title": records[id]["title"], "createdAt": records[id]["createdAt"],
+            "overview": "", "topics": [], "evidence": [], "remainingVocabulary": "",
+            "vocabularyTruncated": False, "kind": "customer",
+            "digest": {"topics": [{"name": "현장 데이터 수집", "point": "센서마다 형식이 달라 표준이 먼저 필요하다는 의견"}],
+                       "decisions": [decided[id]]},
+        }}
 
     async def api(route):
         request = route.request
@@ -47,6 +66,14 @@ async def scenario(browser, width, dark):
             status, body = 201, records["new"]
         elif parts == ["meetings"]:
             body = list(records.values())
+        elif parts == ["archive"]:
+            archive.append(request.url)
+            query = parse_qs(urlparse(request.url).query)
+            body = ({"stamps": {id: "v1" for id in decided}} if "stamps" in query
+                    else {"entries": {id: entry(id) for id in query["ids"][0].split(",")}})
+        elif parts[0] == "meetings" and parts[-1] == "tags":
+            tags.append(request.post_data_json["tags"])
+            body = {"meetingId": parts[1], "tags": tags[-1]}
         elif parts[0] == "meetings" and parts[-1] == "title":
             records[parts[1]]["title"] = request.post_data_json["title"]
             saved.append(records[parts[1]]["title"])
@@ -59,45 +86,65 @@ async def scenario(browser, width, dark):
 
     await page.route("**/__ui_api/**", api)
     await page.goto(BASE)
-    trigger = page.get_by_role("button", name="고객 선택", exact=True)
+    trigger = page.get_by_role("button", name="태그 편집", exact=True)
     await expect(trigger).to_be_visible(timeout=60000)
-    options = page.get_by_role("dialog", name="고객 선택").get_by_role("option")
+    dialog = page.get_by_role("dialog", name="태그 편집")
+    options = dialog.get_by_role("option")
     box = page.get_by_role("combobox", name="고객 이름")
+    past = page.get_by_role("dialog", name="지난 회의")
+    assert archive == [], "Opening the recorder must not download the archive"
 
     # Existing customers, newest first. The keyboard alone is enough.
     await trigger.click()
     await expect(box).to_be_focused()
     await expect(options).to_have_text(["한빛전자", "새봄물산건설"])
-    dialog = page.get_by_role("dialog", name="고객 선택")
     bounds = await dialog.bounding_box()
     assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
+    assert bounds["y"] + bounds["height"] <= 800, bounds
     # Nothing may cover or clip the list.
     assert await options.last.evaluate("""el => {
       const r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }""")
-    await page.screenshot(path=str(ARTIFACTS / f"open-{width}.png"))
+    # Kind and topics are saved in order, on top of each other.
+    await dialog.get_by_role("button", name="내부", exact=True).click()
+    for topic in ("예산", "챗봇"):
+        await dialog.get_by_label("주제 추가").fill(topic)
+        await dialog.get_by_label("주제 추가").press("Enter")
+    await dialog.get_by_role("button", name="예산 주제 빼기").click()
+    await expect(dialog.get_by_role("button", name="내부", exact=True)).to_have_attribute("aria-pressed", "true")
+    await until(lambda: tags[-1] if tags else None, {"kind": "internal", "topics": ["챗봇"]})
+    await page.screenshot(path=str(ARTIFACTS / f"tags-{width}.png"))
 
-    # A one-letter typo offers the existing name first.
+    # A one-letter typo offers the existing name first. Choosing it opens the last meetings.
     await box.fill("새봄물상건설")
     await expect(options).to_have_text(["새봄물산건설", "‘새봄물상건설’ 새로 추가"])
     await box.press("Enter")
-    change = page.get_by_role("button", name="고객 바꾸기: 새봄물산건설")
-    await expect(change).to_be_focused()
+    await expect(past).to_be_visible()
+    await expect(past.get_by_text("관로 데이터를 먼저 모으기로 함")).to_be_visible()
+    await expect(past.get_by_text("장비 목록을 확정함")).to_be_hidden()
     assert saved == ["[새봄물산건설]"], saved
-    await page.screenshot(path=str(ARTIFACTS / f"chosen-{width}.png"))
+    bounds = await past.bounding_box()
+    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
+    await page.screenshot(path=str(ARTIFACTS / f"past-{width}.png"))
+    await past.get_by_text("킥오프", exact=True).click()
+    await expect(past.get_by_text("장비 목록을 확정함")).to_be_visible()
+    await page.keyboard.press("Escape")
+    await expect(past).to_have_count(0)
 
     # Escape changes nothing. A new name is added, then removal restores the automatic title.
-    await change.click()
+    await trigger.click()
     await box.press("Escape")
     await expect(dialog).to_have_count(0)
-    await change.click()
+    await trigger.click()
     await box.fill("푸른로봇")
     await options.last.click()
-    await page.get_by_role("button", name="고객 바꾸기: 푸른로봇").click()
-    await page.get_by_role("button", name="고객 지우기").click()
-    await expect(trigger).to_be_visible()
+    await expect(page.get_by_role("button", name="지난 회의", exact=False)).to_have_count(0)
+    await trigger.click()
+    await dialog.get_by_role("button", name="고객 지우기").click()
+    await until(lambda: len(saved), 3)
     assert saved[1:] == ["[푸른로봇]", "2026. 12. 24. 오전 9:05:06"], saved
+    assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     print(json.dumps({"width": width, "passed": True}), flush=True)
     await context.close()

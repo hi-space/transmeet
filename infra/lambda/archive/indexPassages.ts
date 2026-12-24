@@ -13,8 +13,9 @@ import { loadMessages } from '../shared/messages'
 import { embed } from './embedding'
 import { passages } from './passages'
 import { archiveRevision } from './revision'
+import { extractDigest } from './digest'
 import { extractTopics, topicsSource } from './topics'
-import { buildArchiveDocument, canonicalTopics, type ArchiveTopic } from '../../../src/lib/archive'
+import { buildTaggedDocument, canonicalTopics, type ArchiveTopic, type ExtractedTags } from '../../../src/lib/archive'
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 type Writes = NonNullable<TransactWriteCommandInput['TransactItems']>
@@ -131,7 +132,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         Key,
         ConsistentRead: true,
         ProjectionExpression:
-          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief',
+          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief, tags',
         ExpressionAttributeNames: { '#s': 'summary' },
       })
     )
@@ -150,31 +151,36 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
       try {
         const vocabulary = await topicVocabulary(archive.userId, meetingId)
         const title = meeting.title || '제목 없는 회의'
-        const topics = canonicalTopics(
-          title,
-          await extractTopics(meeting, messages, vocabulary),
-          vocabulary
-        )
+        const [topics, digest] = await Promise.all([
+          extractTopics(meeting, messages, vocabulary),
+          extractDigest(meeting),
+        ])
+        const extracted: ExtractedTags = {
+          topics: canonicalTopics('', topics, vocabulary),
+          ...digest,
+        }
         await db.send(
           new UpdateCommand({
             TableName: process.env.ARCHIVE_TABLE,
             Key,
             ConditionExpression: guard.ConditionExpression,
-            UpdateExpression: 'SET #document = :document, topicsSource = :source',
+            UpdateExpression: 'SET #document = :document, extracted = :extracted, topicsSource = :source',
             ExpressionAttributeNames: { '#document': 'document' },
             ExpressionAttributeValues: {
               ...guard.ExpressionAttributeValues,
               ':source': source,
-              ':document': buildArchiveDocument(
+              ':extracted': extracted,
+              ':document': buildTaggedDocument(
                 {
                   meetingId,
                   title,
                   createdAt: meeting.createdAt || '',
                   summary: meeting.summary,
                   brief: meeting.brief,
+                  tags: meeting.tags,
                 },
                 messages,
-                topics
+                extracted
               ),
             },
           })

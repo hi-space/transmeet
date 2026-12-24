@@ -13,7 +13,7 @@ import { archiveRevision, revisionFields } from './revision'
 import { topicsSource } from './topics'
 import { semanticSearch, type VectorSource } from './semanticSearch'
 import {
-  buildArchiveDocument,
+  buildTaggedDocument,
   libraryDocument,
   namedTopics,
   searchArchive,
@@ -21,6 +21,7 @@ import {
   withTranscriptHits,
   type ArchiveDocument,
   type ArchivePage,
+  type ExtractedTags,
   type SemanticMatch,
 } from '../../../src/lib/archive'
 import { callerId } from '../shared/owner'
@@ -103,7 +104,7 @@ async function documentFor(
         Key,
         ConsistentRead: true,
         ProjectionExpression:
-          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief, hasAudio',
+          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief, hasAudio, tags',
         ExpressionAttributeNames: { '#summary': 'summary' },
       })
     ),
@@ -167,16 +168,20 @@ async function documentFor(
   // Carry extracted topics across unrelated edits. The worker replaces them if their source changed.
   const previous =
     cached.Item?.userId === userId && cached.Item.topicsSource ? cached.Item : undefined
-  const document = buildArchiveDocument(
+  // Archives written before the digest hold only the finished topics.
+  const extracted: ExtractedTags | undefined =
+    previous && (previous.extracted ?? { topics: previous.document.topics })
+  const document = buildTaggedDocument(
     {
       meetingId,
       title,
       createdAt: item.createdAt || '',
       summary: item.summary,
       brief: item.brief,
+      tags: item.tags,
     },
     messages,
-    previous?.document.topics
+    extracted
   )
   const names: Record<string, string> = {}
   const values: Record<string, unknown> = { ':owner': userId }
@@ -208,7 +213,7 @@ async function documentFor(
                 revision,
                 document,
                 vectorQueuedAt: Date.now(),
-                ...(previous && { topicsSource: previous.topicsSource }),
+                ...(previous && { topicsSource: previous.topicsSource, extracted }),
               },
             },
           },
