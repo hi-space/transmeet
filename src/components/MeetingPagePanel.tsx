@@ -156,6 +156,7 @@ export default function MeetingPagePanel({
         <select
           className="ui-input h-11 min-w-0 flex-1 py-1.5 text-xs lg:h-auto"
           value={pageStyle}
+          title={PAGE_STYLES.find((option) => option.value === pageStyle)?.description}
           disabled={isSavingStyle || generating}
           onChange={(event) => onStyleChange(normalizePageStyle(event.target.value))}
         >
@@ -167,9 +168,6 @@ export default function MeetingPagePanel({
           ))}
         </select>
       </label>
-      <p className="mt-1 truncate text-right text-[0.6875rem] text-muted">
-        {PAGE_STYLES.find((option) => option.value === pageStyle)?.description}
-      </p>
       {styleError && (
         <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">
           {styleError}

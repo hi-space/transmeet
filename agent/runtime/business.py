@@ -128,7 +128,9 @@ async def draw_figure(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, A
         plan = await v._call_json(llm_for("figure"), system("page_tone", "business/figure"), facts, usage)
         checked = await v._call_json(llm_for("figure_check"), system("page_tone", "business/figure_check"),
                                      f"### 그림 설계\n```json\n{v._dump(plan)}\n```\n\n{facts}", usage)
-        logger.info("[business] figure plan fixes: %s", checked.get("fixed"))
+        fixed = checked.get("fixed")
+        # 고친 내용에는 회의 내용이 들어 있어 건수만 남긴다
+        logger.info("[business] figure plan fixes: %d", len(fixed) if isinstance(fixed, list) else 0)
         plan = {**plan, **{k: x for k, x in checked.items() if x}}
         brief = f"{plan.get('title', '')} ({plan.get('kind', '')})\n답할 질문: {plan.get('question', '')}\n설계: {plan.get('design', '')}\n제목은 페이지가 따로 보여 주므로 그림 안에 넣지 않습니다. 번호 지점은 없습니다. 번호 원을 그리지 않습니다."
         jobs = [{"key": k, "kind": k, "figure_kind": plan.get("kind", ""), "reference_kinds": plan.get("reference_kinds", []), "brief": brief}

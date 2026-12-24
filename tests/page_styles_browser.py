@@ -86,7 +86,9 @@ async def main():
         await page.get_by_role("tab", name="회의 페이지", exact=True).click()
         await expect(picker).to_have_value("visual")
         await picker.select_option("business")
-        await expect(page.get_by_text("사업 현황과 전략 판단 중심")).to_be_visible()
+        # 설명은 줄을 차지하지 않고 도움말로만 보인다
+        await expect(page.get_by_text("사업 현황과 전략 판단 중심")).to_have_count(0)
+        await expect(page.get_by_title("사업 현황과 전략 판단 중심")).to_be_visible()
         assert saves == [("meeting-1", {"pageStyle": "business"})], saves
         await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
         await page.get_by_role("tab", name="회의 페이지", exact=True).click()
