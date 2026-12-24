@@ -9,6 +9,9 @@ import { embed } from './embedding'
 import { VECTOR_INDEX } from './vectorConfig'
 import { passageId, type PassageRef } from './passages'
 
+// Unrelated questions reach about 0.35 against real meetings with this embedding model.
+const MIN_SIMILARITY = 0.36
+
 const queryCache = new Map<string, { until: number; vector: number[] }>()
 async function queryVector(owner: string, q: string, signal: AbortSignal) {
   const key = createHash('sha256')
@@ -70,7 +73,10 @@ export async function semanticSearch(
     )
       continue
     const similarity = 1 - Score!
-    if (similarity < 0.3 || (best.get(row.meetingId)?.similarity ?? -Infinity) >= similarity)
+    if (
+      similarity < MIN_SIMILARITY ||
+      (best.get(row.meetingId)?.similarity ?? -Infinity) >= similarity
+    )
       continue
     best.set(row.meetingId, { chunkId: row.chunkId, similarity, refs: row.refs })
   }

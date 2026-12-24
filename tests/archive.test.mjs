@@ -6,6 +6,9 @@ import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 const {
   buildArchiveDocument,
   canonicalTopics,
+  dropWeakMatches,
+  matchedParts,
+  relatedCounts,
   rankRelated,
   searchArchive,
   withTranscriptHits,
@@ -119,6 +122,9 @@ test('subjects found across most of the archive do not relate meetings by themse
       ['m2', ['some']],
     ]
   )
+  // The count offered in the list equals what opening it shows.
+  assert.equal(relatedCounts(docs).get('m0'), ranked.length)
+  assert.equal(relatedCounts(docs).get('m5'), 0)
 })
 
 test('search finds a late utterance and the matching passage beyond the initial quote', () => {
@@ -132,6 +138,46 @@ test('search finds a late utterance and the matching passage beyond the initial 
   const { results } = searchArchive([withTranscriptHits(doc, 'ORBIT', messages)], { q: 'ORBIT' })
   assert.equal(results[0].evidence[0].messageId, 'id81')
   assert.match(results[0].evidence[0].quote, /ORBIT-X/)
+})
+
+test('a two-word search needs both words together, across the title and one utterance', () => {
+  const build = (id, title, lines) =>
+    buildArchiveDocument(
+      meeting(id, title),
+      lines.map((line, i) => speaker(id + i, line))
+    )
+  const docs = [
+    build('together', '점검', ['에이전트 플랫폼을 열었습니다.']),
+    build('titled', '한빛 에이전트', ['플랫폼을 열었습니다.']),
+    build('scattered', '점검', ['에이전트를 봅시다.', '플랫폼을 봅시다.']),
+    build('single', '점검', ['플랫폼만 봅시다.']),
+  ]
+  const found = (q, matches) =>
+    searchArchive(docs, { q }, undefined, matches).results.map((r) => r.meetingId)
+  assert.deepEqual(found('에이전트 플랫폼').sort(), ['titled', 'together'])
+  const semantic = new Map([['single', { similarity: 0.5, evidence: [] }]])
+  assert.ok(found('에이전트 플랫폼', semantic).includes('single'))
+  semantic.set('scattered', { similarity: 0.37, evidence: [] })
+  semantic.set('titled', { similarity: 0.37, evidence: [] })
+  const page = searchArchive(docs, { q: '에이전트 플랫폼' }, undefined, semantic)
+  // The keyword match stays; the distant meaning-only match goes.
+  assert.deepEqual(
+    dropWeakMatches(page.results)
+      .map((r) => r.meetingId)
+      .sort(),
+    ['single', 'titled', 'together']
+  )
+})
+
+test('a long quote is clipped around its match, which is marked literally', () => {
+  const parts = matchedParts('가'.repeat(200) + ' C++ 도입 ' + '나'.repeat(200), ['c++'])
+  assert.deepEqual(
+    parts.filter((p) => p.match).map((p) => p.text),
+    ['C++']
+  )
+  const text = parts.map((p) => p.text).join('')
+  assert.ok(text.startsWith('…') && text.endsWith('…') && text.length <= 142)
+  assert.deepEqual(matchedParts('짧은 말', []), [{ text: '짧은 말', match: false }])
 })
 
 class Command {

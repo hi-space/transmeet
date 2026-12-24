@@ -14,7 +14,7 @@ type Node = {
 }
 const meetingNode = (id: string) => 'meeting:' + id
 const topicNode = (key: string) => 'topic:' + key
-const PAGE_SIZE = 5
+const PAGE_SIZE = 7
 
 function makeGraph(rows: ArchiveResult[], sourceId: string, sourceTitle: string) {
   const nodes = new Map<string, Node>()
@@ -62,6 +62,9 @@ function makeGraph(rows: ArchiveResult[], sourceId: string, sourceTitle: string)
   const topics = Array.from(nodes.values())
     .filter((n) => n.kind === 'topic')
     .sort((a, b) => b.neighbors.length - a.neighbors.length || a.label.localeCompare(b.label, 'ko'))
+  // Lead with topics that continue to another meeting; the rest are dead ends.
+  const degree = (id: string) => nodes.get(id)!.neighbors.length
+  for (const m of meetings) m.neighbors.sort((a, b) => degree(b) - degree(a))
   return { nodes, meetings, topics, source }
 }
 
@@ -137,7 +140,10 @@ export default function ArchiveGraph({ rows, topic, sourceId, sourceTitle }: Pro
           >
             {[
               { label: '회의', options: graph.meetings },
-              { label: '주제', options: graph.topics },
+              {
+                label: '주제',
+                options: graph.topics.filter((n) => n.neighbors.length > 1 || n.id === center.id),
+              },
             ].map(({ label, options }) => {
               return (
                 <optgroup key={label} label={label}>

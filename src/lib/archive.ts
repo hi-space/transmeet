@@ -35,6 +35,8 @@ export interface ArchiveResult extends Omit<
 > {
   score: number
   semanticSimilarity?: number
+  // False when only the meaning of the query led here.
+  keywordMatch?: boolean
   matchedTopics: string[]
   evidence: ArchiveEvidence[]
 }
@@ -256,7 +258,7 @@ export function buildArchiveDocument(
   }
 }
 
-function queryTerms(q: string) {
+export function queryTerms(q: string) {
   const terms = Array.from(new Set(words(q).map((t) => t.key)))
   if (!terms.length && q.trim()) terms.push(normalize(q.trim()))
   return terms
@@ -341,7 +343,17 @@ export function searchArchive(
       2 * scoreText(doc.overview) +
       (quotes[0]?.hits ?? 0)
     const semantic = semanticMatches?.get(doc.meetingId)
-    if (terms.length && !queryScore && !semantic) continue
+    // Words must meet in the summary or in one utterance. Scattered across an hour they mean little.
+    const head = [doc.title, ...doc.topics.flatMap((t) => [t.label, ...(t.aliases ?? [])])].join(
+      ' '
+    )
+    const coverage = Math.max(
+      scoreText(head + ' ' + doc.overview),
+      ...quotes.map(({ e }) => scoreText(head + ' ' + e.quote + ' ' + (e.translation ?? '')))
+    )
+    const needed = terms.length <= 2 ? terms.length : Math.ceil(terms.length / 2)
+    const keywordMatch = coverage >= needed
+    if (!keywordMatch && !semantic) continue
     for (const { key, label } of doc.topics) {
       facets.set(key, { key, label, count: (facets.get(key)?.count ?? 0) + 1 })
     }
@@ -354,6 +366,7 @@ export function searchArchive(
       topics: doc.topics,
       score: queryScore + shared.length * 3 + (semantic?.similarity ?? 0) * 5,
       ...(semantic && { semanticSimilarity: semantic.similarity }),
+      ...(terms.length && { keywordMatch }),
       matchedTopics: Array.from(new Set((query.relatedTo ? shared : links).map((t) => t.key))),
       evidence: semantic
         ? [
@@ -376,17 +389,65 @@ export function searchArchive(
 const BROAD_TOPIC_SHARE = 0.25
 const BROAD_TOPIC_MIN_MEETINGS = 8
 
+const isSpecific = (count: number, meetings: number) =>
+  meetings < BROAD_TOPIC_MIN_MEETINGS || count <= Math.max(2, meetings * BROAD_TOPIC_SHARE)
+
+// How many related meetings each row leads to. Rows must be the whole, unfiltered archive.
+export function relatedCounts(rows: Pick<ArchiveResult, 'meetingId' | 'topics'>[]) {
+  const members = new Map<string, string[]>()
+  for (const { meetingId, topics } of rows)
+    for (const { key } of topics) members.set(key, [...(members.get(key) ?? []), meetingId])
+  return new Map(
+    rows.map(({ meetingId, topics }) => {
+      const related = new Set(
+        topics
+          .map((t) => members.get(t.key)!)
+          .filter((ids) => isSpecific(ids.length, rows.length))
+          .flat()
+      )
+      related.delete(meetingId)
+      return [meetingId, related.size]
+    })
+  )
+}
+
+// Similarity runs higher for some questions than others, so judge it against the closest meeting.
+const SIMILARITY_SPREAD = 0.12
+
+export function dropWeakMatches(results: ArchiveResult[]) {
+  const closest = Math.max(0, ...results.map((r) => r.semanticSimilarity ?? 0))
+  return results.filter(
+    (r) => r.keywordMatch !== false || (r.semanticSimilarity ?? 0) >= closest - SIMILARITY_SPREAD
+  )
+}
+
+// Show the part of a long utterance that matched, split so the match can be emphasized.
+export function matchedParts(text: string, terms: string[], length = 140) {
+  const escaped = terms
+    .filter((term) => term.trim().length >= 2)
+    .sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern = escaped.length ? new RegExp('(' + escaped.join('|') + ')', 'gi') : null
+  const at = pattern ? text.search(pattern) : -1
+  const start = at > 40 && text.length > length ? at - 40 : 0
+  const clip =
+    (start ? '…' : '') +
+    text.slice(start, start + length).trim() +
+    (start + length < text.length ? '…' : '')
+  // Splitting on one capture group puts every match at an odd index.
+  return (pattern ? clip.split(pattern) : [clip]).map((part, i) => ({
+    text: part,
+    match: i % 2 === 1,
+  }))
+}
+
 export function rankRelated(
   results: ArchiveResult[],
   { meetings, counts }: NonNullable<ArchivePage['corpus']>
 ) {
   const ranked: ArchiveResult[] = []
   for (const row of results) {
-    const specific = row.matchedTopics.filter(
-      (key) =>
-        meetings < BROAD_TOPIC_MIN_MEETINGS ||
-        (counts[key] ?? 0) <= Math.max(2, meetings * BROAD_TOPIC_SHARE)
-    )
+    const specific = row.matchedTopics.filter((key) => isSpecific(counts[key] ?? 0, meetings))
     if (!specific.length) continue
     const rarity = specific.reduce(
       (sum, key) => sum + Math.log((meetings + 1) / (counts[key] || 1)),
