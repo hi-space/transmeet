@@ -1,6 +1,8 @@
 import { groupKey, splitTitle } from './meetingTitle'
 import {
+  isKindTag,
   kindFromTitle,
+  MEETING_KINDS,
   type MeetingDigest,
   type MeetingKind,
   type MeetingTags,
@@ -28,7 +30,6 @@ export interface ArchiveDocument {
   overview: string
   topics: ArchiveTopic[]
   evidence: ArchiveEvidence[]
-  kind?: MeetingKind
   digest?: MeetingDigest
   // What the owner set by hand. Anything absent follows the model.
   tags?: MeetingTags
@@ -43,7 +44,7 @@ export interface SemanticMatch {
 
 export interface ArchiveResult extends Omit<
   ArchiveDocument,
-  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated' | 'kind' | 'digest' | 'tags'
+  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated' | 'digest' | 'tags'
 > {
   score: number
   semanticSimilarity?: number
@@ -140,7 +141,8 @@ export function canonicalTopics(
     if (existing) existing.aliases = aliases
     else if (compact(label)) topics.push({ key, label: known?.label ?? label, aliases })
   }
-  return topics.slice(0, 8)
+  // A full list of tags and the names in the title
+  return topics.slice(0, 13)
 }
 
 function wordTest(word: string) {
@@ -284,16 +286,23 @@ export function buildTaggedDocument(
 ): ArchiveDocument {
   const { title, tags } = meeting
   const known = extracted?.topics ?? []
-  const chosen = tags?.topics
-    ? tags.topics.map((label) => ({
-        label,
-        aliases: known.find((t) => compact(t.label) === compact(label))?.aliases ?? [],
-      }))
-    : known.map(({ label, aliases = [] }) => ({ label, aliases }))
-  const kind = tags?.kind ?? kindFromTitle(title) ?? extracted?.kind
+  const kind = kindFromTitle(title) ?? extracted?.kind
+  const labels = tags?.topics ?? [
+    ...(kind ? [MEETING_KINDS[kind]] : []),
+    ...known.map((t) => t.label),
+  ]
+  const chosen = labels
+    .filter((label) => !isKindTag(label))
+    .map((label) => ({
+      label,
+      aliases: known.find((t) => compact(t.label) === compact(label))?.aliases ?? [],
+    }))
+  const document = buildArchiveDocument(meeting, messages, canonicalTopics(title, chosen, known))
+  // Kinds are added last: an utterance that says "고객" is no evidence of anything.
+  const kinds = labels.filter(isKindTag).map((label) => ({ key: normalize(label), label }))
   return {
-    ...buildArchiveDocument(meeting, messages, canonicalTopics(title, chosen, known)),
-    ...(kind && { kind }),
+    ...document,
+    topics: [...kinds, ...document.topics],
     ...(extracted?.digest && { digest: extracted.digest }),
     ...(tags && { tags }),
   }
@@ -354,7 +363,7 @@ export function searchArchive(
   semanticMatches?: ReadonlyMap<string, SemanticMatch>
 ): ArchivePage {
   const terms = queryTerms(query.q || '')
-  const sourceKeys = new Set(source?.topics.map((t) => t.key))
+  const sourceKeys = new Set(source?.topics.filter((t) => !isKindTag(t.label)).map((t) => t.key))
   const corpus = { meetings: documents.length, counts: {} as Record<string, number> }
   for (const { key } of documents.flatMap((doc) => doc.topics)) {
     if (sourceKeys.has(key)) corpus.counts[key] = (corpus.counts[key] ?? 0) + 1
@@ -365,7 +374,8 @@ export function searchArchive(
     if (query.relatedTo === doc.meetingId) continue
     const shared = doc.topics.filter((t) => sourceKeys.has(t.key))
     if (query.relatedTo && !shared.length) continue
-    const topicMatch = doc.topics.filter((t) =>
+    const subjects = doc.topics.filter((t) => !isKindTag(t.label))
+    const topicMatch = subjects.filter((t) =>
       terms.some((term) => normalize([t.label, ...(t.aliases ?? [])].join(' ')).includes(term))
     )
     const scoreText = (value: string) => {
@@ -385,9 +395,7 @@ export function searchArchive(
       (quotes[0]?.hits ?? 0)
     const semantic = semanticMatches?.get(doc.meetingId)
     // Words must meet in the summary or in one utterance. Scattered across an hour they mean little.
-    const head = [doc.title, ...doc.topics.flatMap((t) => [t.label, ...(t.aliases ?? [])])].join(
-      ' '
-    )
+    const head = [doc.title, ...subjects.flatMap((t) => [t.label, ...(t.aliases ?? [])])].join(' ')
     const coverage = Math.max(
       scoreText(head + ' ' + doc.overview),
       ...quotes.map(({ e }) => scoreText(head + ' ' + e.quote + ' ' + (e.translation ?? '')))
@@ -437,12 +445,13 @@ const isSpecific = (count: number, meetings: number) =>
 export function relatedCounts(rows: Pick<ArchiveResult, 'meetingId' | 'topics'>[]) {
   const members = new Map<string, string[]>()
   for (const { meetingId, topics } of rows)
-    for (const { key } of topics) members.set(key, [...(members.get(key) ?? []), meetingId])
+    for (const { key, label } of topics)
+      if (!isKindTag(label)) members.set(key, [...(members.get(key) ?? []), meetingId])
   return new Map(
     rows.map(({ meetingId, topics }) => {
       const related = new Set(
         topics
-          .map((t) => members.get(t.key)!)
+          .map((t) => members.get(t.key) ?? [])
           .filter((ids) => isSpecific(ids.length, rows.length))
           .flat()
       )

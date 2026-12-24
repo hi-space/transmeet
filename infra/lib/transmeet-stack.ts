@@ -442,7 +442,7 @@ export class TransmeetStack extends cdk.Stack {
     meetingResource.addResource('page-style').addMethod('PUT', meetingsIntegration, authed);
 
     // /tts
-    // /meetings/{id}/tags — 사용자가 고친 구분·주제
+    // /meetings/{id}/tags — 사용자가 고친 태그
     meetingResource.addResource('tags').addMethod('PUT', meetingsIntegration, authed);
 
     restApi.root.addResource('tts').addMethod('POST', ttsIntegration, authed);

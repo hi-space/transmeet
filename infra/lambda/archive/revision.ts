@@ -12,7 +12,7 @@ export function archiveRevision(item: Record<string, unknown>) {
   return createHash('sha256')
     .update(
       JSON.stringify([
-        2,
+        3,
         VECTOR_VERSION,
         ...revisionFields.map((k) => item[k]),
         item.brief,

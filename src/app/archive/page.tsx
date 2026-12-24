@@ -32,14 +32,13 @@ import {
 } from '@/lib/archive'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import type { ArchiveEntries } from '@/lib/archiveLibrary'
-import { isMeetingKind, MEETING_KINDS, type MeetingTags } from '@/lib/meetingTags'
+import type { MeetingTags } from '@/lib/meetingTags'
 import { groupKey, splitTitle, withGroup } from '@/lib/meetingTitle'
 import { DEMO_TOPICS, MOCK_MEETINGS } from '@/lib/demoMeetings'
 
 interface ArchiveFilter extends ArchiveQuery {
   group?: string
-  kind?: string
-  /** 빈 값: 그룹별 · topics: 주제별 · list: 전체 회의 목록 · tags: 태그 관리 */
+  /** 빈 값: 그룹별 · topics: 태그별 · list: 전체 회의 목록 · tags: 태그 관리 */
   view?: string
 }
 
@@ -190,7 +189,7 @@ function MeetingRow({
           {item.overview}
         </p>
       )}
-      {(group || doc?.kind || topics.length > 0 || editor) && (
+      {(group || topics.length > 0 || editor) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {group && (
             <Link
@@ -201,16 +200,7 @@ function MeetingRow({
               {group}
             </Link>
           )}
-          {doc?.kind && (
-            <Link
-              prefetch={false}
-              className={chip(query.kind === doc.kind)}
-              href={archiveUrl({ ...query, kind: doc.kind, view: 'list' })}
-            >
-              {MEETING_KINDS[doc.kind]}
-            </Link>
-          )}
-          {topics.slice(0, 5).map((t) => (
+          {topics.slice(0, 6).map((t) => (
             <Link
               key={t.key}
               prefetch={false}
@@ -259,7 +249,6 @@ function ArchiveBrowser({
   topic = '',
   relatedTo = '',
   group = '',
-  kind = '',
   view: viewMode = '',
   library,
   searches,
@@ -268,7 +257,7 @@ function ArchiveBrowser({
   searches: Map<string, SearchResult & { at: number }>
 }) {
   const router = useRouter()
-  const query = { q, topic, relatedTo, group, kind, view: viewMode }
+  const query = { q, topic, relatedTo, group, view: viewMode }
   const [input, setInput] = useState(q)
   const [found, setFound] = useState<SearchResult | undefined>()
   const [searching, setSearching] = useState(!!q)
@@ -319,12 +308,8 @@ function ArchiveBrowser({
     () =>
       relatedTo
         ? docs
-        : docs.filter(
-            (doc) =>
-              (!kind || doc.kind === kind) &&
-              (!group || groupKey(splitTitle(doc.title).group) === groupKey(group))
-          ),
-    [docs, relatedTo, kind, group]
+        : docs.filter((doc) => !group || groupKey(splitTitle(doc.title).group) === groupKey(group)),
+    [docs, relatedTo, group]
   )
   const view = useMemo(
     () => archiveView(tagged, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
@@ -399,7 +384,7 @@ function ArchiveBrowser({
         : groups.map((g) => ({ ...g, href: { group: g.name } }))
   // One group or topic is a history to read rather than a list to scan.
   const showHistory =
-    !q && !relatedTo && (topic ? viewMode === 'topics' : !!group && viewMode !== 'list')
+    !q && !relatedTo && (topic ? viewMode === 'topics' || !!group : !!group && viewMode !== 'list')
   const tagUses = useMemo(
     () => ({
       groups: allGroups.map((g) => ({ name: g.name, count: g.docs.length })),
@@ -436,7 +421,6 @@ function ArchiveBrowser({
         align="right"
         group={splitTitle(doc.title).group}
         knownGroups={allGroups.map((g) => g.name)}
-        kind={edited?.kind ?? doc.kind}
         topics={edited?.topics ?? topicLabels([doc])}
         tags={edited ?? doc.tags}
         knownTopics={knownTopics}
@@ -470,7 +454,7 @@ function ArchiveBrowser({
           maxLength={320}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="그룹, 주제, 질문 검색"
+          placeholder="그룹, 태그, 질문 검색"
           className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
         />
         <button className="ui-button ui-button-primary min-h-9 px-4 text-xs">검색</button>
@@ -486,7 +470,7 @@ function ArchiveBrowser({
                   return (
                     <Link
                       key={g.key}
-                      href={archiveUrl({ group: active ? '' : g.name, kind })}
+                      href={archiveUrl({ group: active ? '' : g.name })}
                       prefetch={false}
                       aria-current={active ? 'true' : undefined}
                       className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
@@ -499,13 +483,13 @@ function ArchiveBrowser({
               </div>
             </nav>
           )}
-          <nav aria-label="주제별 회의">
-            <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">주제별 보기</h2>
+          <nav aria-label="태그별 회의">
+            <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">태그</h2>
             {allTopics && (
               <input
                 type="search"
-                aria-label="주제 찾기"
-                placeholder="주제 찾기"
+                aria-label="태그로 찾기"
+                placeholder="태그로 찾기"
                 value={topicFilter}
                 onChange={(e) => setTopicFilter(e.target.value)}
                 className="ui-input mb-2 w-full py-1.5 text-sm"
@@ -514,7 +498,7 @@ function ArchiveBrowser({
             <div
               className={`flex items-start gap-1 sm:flex-col sm:items-stretch ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
             >
-              {[{ key: '', label: '전체 주제', count: 0 }, ...shownTopics].map((t) => (
+              {[{ key: '', label: '전체 태그', count: 0 }, ...shownTopics].map((t) => (
                 <Link
                   key={t.key}
                   href={archiveUrl({ ...query, topic: t.key })}
@@ -537,7 +521,7 @@ function ArchiveBrowser({
                   setTopicFilter('')
                 }}
               >
-                {allTopics ? '주제 접기' : `주제 ${hiddenTopics}개 더 보기`}
+                {allTopics ? '태그 접기' : `태그 ${hiddenTopics}개 더 보기`}
               </button>
             )}
             {!DEMO && (
@@ -557,7 +541,7 @@ function ArchiveBrowser({
             <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
               <span>기준 회의 · {source || '조회 중'}</span>
               <Link
-                href={archiveUrl({ q, topic, group, kind, view: viewMode })}
+                href={archiveUrl({ q, topic, group, view: viewMode })}
                 aria-label="관련 회의 조건 해제"
               >
                 <Icon name="close" />
@@ -576,7 +560,7 @@ function ArchiveBrowser({
                       : !cards
                         ? '전체 회의'
                         : landing === 'topics'
-                          ? '주제별 회의'
+                          ? '태그별 회의'
                           : '그룹별 회의')}
               <span className="ml-2 text-sm font-normal tabular-nums text-muted">{shown}</span>
               {(q || topic || relatedTo || group || managing) && (
@@ -600,21 +584,6 @@ function ArchiveBrowser({
                   <option value="date">최신순</option>
                 </select>
               )}
-              {!relatedTo && !managing && (
-                <select
-                  aria-label="구분"
-                  value={kind}
-                  onChange={(e) => router.push(archiveUrl({ ...query, kind: e.target.value }))}
-                  className="ui-input !w-auto shrink-0 py-1 text-xs"
-                >
-                  <option value="">모든 구분</option>
-                  {Object.entries(MEETING_KINDS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              )}
               {!managing && !q && !topic && !relatedTo && !group && docs.length > 0 && (
                 <nav
                   aria-label="보관함 보기"
@@ -622,12 +591,12 @@ function ArchiveBrowser({
                 >
                   {[
                     ...(allGroups.length ? [{ value: '', label: '그룹별' }] : []),
-                    { value: 'topics', label: '주제별' },
+                    { value: 'topics', label: '태그별' },
                     { value: 'list', label: '전체 회의' },
                   ].map((v) => (
                     <Link
                       key={v.label}
-                      href={archiveUrl({ kind, view: v.value })}
+                      href={archiveUrl({ view: v.value })}
                       scroll={false}
                       prefetch={false}
                       aria-current={v.value === landing ? 'page' : undefined}
@@ -663,9 +632,9 @@ function ArchiveBrowser({
               role="status"
               className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted"
             >
-              일부 회의의 주제를 아직 정리하고 있습니다.
+              일부 회의의 태그를 아직 정리하고 있습니다.
               <button type="button" className="underline" onClick={refresh}>
-                주제 새로고침
+                태그 새로고침
               </button>
             </div>
           )}
@@ -685,8 +654,8 @@ function ArchiveBrowser({
           {!busy && !error && !shown && semanticStatus !== 'indexing' && (
             <p className="py-12 text-sm text-muted">
               {relatedTo
-                ? '함께 다룬 주제가 있는 회의를 찾지 못했습니다.'
-                : q || topic || group || kind
+                ? '함께 다룬 태그가 있는 회의를 찾지 못했습니다.'
+                : q || topic || group
                   ? '검색 조건에 맞는 회의가 없습니다.'
                   : '저장된 회의가 없습니다.'}
             </p>
@@ -702,11 +671,7 @@ function ArchiveBrowser({
                 const line = digest?.decisions[0] ?? digest?.topics[0]?.point ?? latest.overview
                 return (
                   <li key={g.key} className="border-b border-subtle">
-                    <Link
-                      prefetch={false}
-                      href={archiveUrl({ ...g.href, kind })}
-                      className="group block py-4"
-                    >
+                    <Link prefetch={false} href={archiveUrl(g.href)} className="group block py-4">
                       <span className="flex items-baseline justify-between gap-4">
                         <span className="min-w-0 break-words text-base font-semibold text-ink group-hover:underline">
                           {g.name}
@@ -774,10 +739,9 @@ function ArchiveScreen({ owner }: { owner: string }) {
   return (
     <ArchiveBrowser
       key={JSON.stringify(
-        ['q', 'topic', 'relatedTo', 'group', 'kind', 'view'].map((name) => params.get(name))
+        ['q', 'topic', 'relatedTo', 'group', 'view'].map((name) => params.get(name))
       )}
       group={params.get('group')?.trim() || ''}
-      kind={isMeetingKind(params.get('kind')) ? params.get('kind')! : ''}
       view={['list', 'topics', 'tags'].find((v) => v === params.get('view')) ?? ''}
       q={params.get('q')?.trim() || ''}
       topic={params.get('topic') || ''}

@@ -48,7 +48,7 @@ async def scenario(browser, width, dark):
         return {"stamp": "v1", "doc": {
             "meetingId": id, "title": records[id]["title"], "createdAt": records[id]["createdAt"],
             "overview": "", "topics": [], "evidence": [], "remainingVocabulary": "",
-            "vocabularyTruncated": False, "kind": "customer",
+            "vocabularyTruncated": False, 
             "digest": {"topics": [{"name": "현장 데이터 수집", "point": "센서마다 형식이 달라 표준이 먼저 필요하다는 의견"}],
                        "decisions": [decided[id]]},
         }}
@@ -106,17 +106,15 @@ async def scenario(browser, width, dark):
       const r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }""")
-    # Kind and topics are saved in order, on top of each other.
-    await dialog.get_by_role("button", name="내부", exact=True).click()
-    for topic in ("예산", "챗봇"):
-        await dialog.get_by_label("주제 추가").fill(topic)
-        await dialog.get_by_label("주제 추가").press("Enter")
-    await dialog.get_by_role("button", name="예산 주제 빼기").click()
-    await expect(dialog.get_by_role("button", name="내부", exact=True)).to_have_attribute("aria-pressed", "true")
-    await dialog.get_by_role("button", name="챗봇 주제 고치기").click()
-    await dialog.get_by_label("주제 이름").fill("상담 챗봇")
-    await dialog.get_by_label("주제 이름").press("Enter")
-    await until(lambda: tags[-1] if tags else None, {"kind": "internal", "topics": ["상담 챗봇"]})
+    # Tags are saved in order, on top of each other.
+    for topic in ("내부", "예산", "챗봇"):
+        await dialog.get_by_label("태그 추가").fill(topic)
+        await dialog.get_by_label("태그 추가").press("Enter")
+    await dialog.get_by_role("button", name="예산 태그 빼기").click()
+    await dialog.get_by_role("button", name="챗봇 태그 고치기").click()
+    await dialog.get_by_label("태그 이름").fill("상담 챗봇")
+    await dialog.get_by_label("태그 이름").press("Enter")
+    await until(lambda: tags[-1] if tags else None, {"topics": ["내부", "상담 챗봇"]})
     await page.screenshot(path=str(ARTIFACTS / f"tags-{width}.png"))
 
     # A one-letter typo offers the existing name first. Choosing it opens the last meetings.

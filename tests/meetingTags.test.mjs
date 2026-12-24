@@ -110,7 +110,7 @@ test('renaming, merging and deleting a tag touches only the meetings that carry 
   })
   const docs = [
     doc('1', '[새봄물상건설] 현장', ['새봄물상건설', 'AI Gateway', 'AI 게이트웨이']),
-    doc('2', '[새봄물산건설]', ['새봄물산건설', '예산'], { kind: 'internal' }),
+    doc('2', '[새봄물산건설]', ['내부', '새봄물산건설', '예산']),
     doc('3', '1:1', ['새봄물상건설', 'AI Gateway']),
     doc('4', '[새봄물상건설]', []),
   ]
@@ -136,8 +136,30 @@ test('renaming, merging and deleting a tag touches only the meetings that carry 
       { meetingId: '3', tags: { topics: ['새봄물상건설', 'AI 게이트웨이'] } },
     ]
   )
-  // The kind set by hand stays.
   assert.deepEqual(planTagChange(docs, { type: 'topic', from: '예산', to: '' }), [
-    { meetingId: '2', tags: { kind: 'internal', topics: [] } },
+    { meetingId: '2', tags: { topics: ['내부'] } },
   ])
+})
+
+const { relatedCounts, searchArchive } = loadTypeScript('src/lib/archive.ts')
+
+test('who a meeting was with is a filter, not a reason to call two meetings related', () => {
+  const doc = (meetingId, labels) => ({
+    meetingId,
+    title: meetingId,
+    createdAt: startedAt,
+    overview: '',
+    evidence: [],
+    topics: labels.map((label) => ({ key: label, label })),
+  })
+  const docs = [doc('a', ['행사', '챗봇']), doc('b', ['행사']), doc('c', ['고객', '챗봇'])]
+  assert.deepEqual(Array.from(relatedCounts(docs)), [
+    ['a', 1],
+    ['b', 0],
+    ['c', 1],
+  ])
+  const ids = (query, source) => searchArchive(docs, query, source).results.map((r) => r.meetingId)
+  assert.deepEqual(ids({ relatedTo: 'a' }, docs[0]), ['c'])
+  assert.deepEqual(ids({ topic: '행사' }).sort(), ['a', 'b'])
+  assert.deepEqual(ids({ q: '고객' }), [])
 })

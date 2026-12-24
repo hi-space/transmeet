@@ -1,5 +1,4 @@
 import { archiveMeetingUrl, topicLabels, type ArchiveDocument } from '@/lib/archive'
-import { MEETING_KINDS } from '@/lib/meetingTags'
 import { splitTitle } from '@/lib/meetingTitle'
 
 const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric' })
@@ -30,7 +29,6 @@ export default function MeetingDigestCard({
         <span className="font-semibold">{showGroup ? doc.title : rest || doc.title}</span>
         <span className="ml-2 whitespace-nowrap text-xs text-muted">
           {Number.isFinite(ms) ? day.format(ms) : '날짜 없음'}
-          {doc.kind && ` · ${MEETING_KINDS[doc.kind]}`}
         </span>
       </summary>
       <div className="mt-3 space-y-3 pl-4 text-sm leading-relaxed text-ink">

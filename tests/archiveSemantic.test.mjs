@@ -316,12 +316,15 @@ test('topics follow the summary, survive other edits, and retry apart from passa
   assert.equal(ready.topicsPending, false)
   assert.deepEqual(
     ready.results[0].topics.map((x) => [x.key, x.messageId]),
-    [['hold', 'a']]
+    [
+      ['고객', undefined],
+      ['hold', 'a'],
+    ]
   )
 
   const calls = state.topicCalls.length
   meeting.updatedAt = 'v2'
-  assert.equal((await query()).results[0].topics[0].key, 'hold')
+  assert.equal((await query()).results[0].topics.at(-1).key, 'hold')
   await index()
   await index()
   assert.equal(state.topicCalls.length, calls)
@@ -339,21 +342,20 @@ test('the digest and tags reach the browser, and the owner overrides the model w
   await index()
   const read = async () => (await query('', { ids: 'm1' })).entries.m1.doc
   const doc = await read()
-  assert.equal(doc.kind, 'customer')
   assert.deepEqual(doc.digest, { topics: state.digest.topics, decisions: state.digest.decisions })
   assert.deepEqual(
     doc.topics.map((x) => x.label),
-    ['한빛전자', '배포 보류']
+    ['고객', '한빛전자', '배포 보류']
   )
 
   const calls = state.topicCalls.length + state.digestCalls
-  meeting.tags = { kind: 'internal', topics: ['배포 보류', '품질'] }
+  meeting.tags = { topics: ['내부', '배포 보류', '품질'] }
   meeting.updatedAt = 'v2'
   let edited = await read()
-  assert.equal(edited.kind, 'internal')
   assert.deepEqual(
     edited.topics.map((x) => [x.label, x.messageId]),
     [
+      ['내부', undefined],
       ['한빛전자', undefined],
       ['배포 보류', 'a'],
       ['품질', undefined],
@@ -369,17 +371,15 @@ test('the digest and tags reach the browser, and the owner overrides the model w
   await query()
   await index()
   edited = await read()
-  assert.equal(edited.kind, 'internal')
   assert.equal(edited.topics.at(-1).label, '품질')
   assert.deepEqual(edited.digest.decisions, ['다시 검증하기로 함'])
 
   meeting.tags = {}
   meeting.updatedAt = 'v3'
   const restored = await read()
-  assert.equal(restored.kind, 'customer')
   assert.deepEqual(
     restored.topics.map((x) => x.label),
-    ['한빛전자', '배포 보류']
+    ['고객', '한빛전자', '배포 보류']
   )
 })
 

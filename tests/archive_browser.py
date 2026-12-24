@@ -37,13 +37,13 @@ async def scenario(browser, width):
             if "stamps" in params:
                 data = {"stamps": {"pilot": f"v{len(tags)}", "earlier": "v0"}}
             elif "ids" in params:
-                edited = {"kind": "customer", "topics": ["파일럿"], **(tags[-1] if tags else {})}
+                edited = {"topics": ["고객", "파일럿"], **(tags[-1] if tags else {})}
                 rows = {
-                    "pilot": {**ROW, "kind": edited["kind"], **({"tags": tags[-1]} if tags else {}),
+                    "pilot": {**ROW, **({"tags": tags[-1]} if tags else {}),
                               "topics": [ROW["topics"][0] if t == "파일럿" else {"key": t, "label": t} for t in edited["topics"]],
                               "digest": {"topics": [{"name": "파일럿 기간", "point": "현장 적용이 늦어 기간이 모자란다는 의견"}],
                                          "decisions": ["파일럿을 2주 연장하기로 함"]}},
-                    "earlier": {**earlier, "kind": "internal",
+                    "earlier": {**earlier, "topics": [{"key": "내부", "label": "내부"}, *earlier["topics"]],
                                 "digest": {"topics": [], "decisions": ["검토 기준을 정함"]}},
                 }
                 data = {"entries": {i: {"stamp": f"v{len(tags)}" if i == "pilot" else "v0", "doc": {**rows[i], "remainingVocabulary": "", "vocabularyTruncated": False}}
@@ -88,7 +88,8 @@ async def scenario(browser, width):
         await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_be_visible()
         await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
         await page.screenshot(path=f"{ARTIFACTS}/history-{width}.png")
-        await page.get_by_label("구분").select_option("internal")
+        await page.get_by_role("button", name="더 보기", exact=False).click()
+        await page.get_by_role("navigation", name="태그별 회의").get_by_role("link", name="내부").click()
         await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
         await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_have_count(0)
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -102,17 +103,19 @@ async def scenario(browser, width):
         editor = page.get_by_role("dialog", name="태그 편집")
         bounds = await editor.bounding_box()
         assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
-        await editor.get_by_role("button", name="행사", exact=True).click()
-        await editor.get_by_label("주제 추가").fill("예산")
-        await editor.get_by_label("주제 추가").press("Enter")
+        for tag in ("행사", "예산"):
+            await editor.get_by_label("태그 추가").fill(tag)
+            await editor.get_by_label("태그 추가").press("Enter")
+        await editor.get_by_role("button", name="고객 태그 빼기").click()
         await page.screenshot(path=f"{ARTIFACTS}/edit-{width}.png")
         await expect(row.get_by_role("link", name="예산", exact=True)).to_be_visible()
         await expect(row.get_by_role("link", name="행사", exact=True)).to_be_visible()
-        assert tags[-1] == {"kind": "event", "topics": ["파일럿", "예산"]}, tags
+        await expect(row.get_by_role("link", name="고객", exact=True)).to_have_count(0)
+        assert tags[-1] == {"topics": ["파일럿", "행사", "예산"]}, tags
         await page.keyboard.press("Escape")
         await page.screenshot(path=f"{ARTIFACTS}/list-{width}.png")
         # The same history can be gathered by topic instead.
-        await page.get_by_role("link", name="주제별", exact=True).click()
+        await page.get_by_role("link", name="태그별", exact=True).click()
         await results.get_by_role("link", name="파일럿 회의 2건", exact=False).click()
         await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_be_visible()
         await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
@@ -126,18 +129,18 @@ async def scenario(browser, width):
         await page.screenshot(path=f"{ARTIFACTS}/manage-{width}.png")
         await page.get_by_label("새 이름").press("Enter")
         await expect(page.get_by_text("‘집행 예산’(으)로 바꿨습니다.", exact=False)).to_be_visible()
-        assert tags[-1] == {"kind": "event", "topics": ["파일럿", "집행 예산"]}, tags
+        assert tags[-1] == {"topics": ["파일럿", "행사", "집행 예산"]}, tags
         await page.get_by_role("button", name="집행 예산 삭제").click()
         count = len(tags)
         await expect(page.get_by_text("회의는 지워지지 않습니다.", exact=False)).to_be_visible()
         assert len(tags) == count
         await page.get_by_role("button", name="태그 삭제").click()
         await expect(page.get_by_role("button", name="집행 예산 삭제")).to_have_count(0)
-        assert tags[-1] == {"kind": "event", "topics": ["파일럿"]}, tags
+        assert tags[-1] == {"topics": ["파일럿", "행사"]}, tags
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await page.get_by_role("searchbox", name="보관함 검색").fill("파일럿 연장")
         await page.get_by_role("button", name="검색", exact=True).click()
-        topic = page.get_by_role("navigation", name="주제별 회의").get_by_role("link", name="파일럿")
+        topic = page.get_by_role("navigation", name="태그별 회의").get_by_role("link", name="파일럿")
         await topic.click()
         await expect(topic).to_have_attribute("aria-current", "true")
         await expect(page.get_by_role("heading", name="연장 승인")).to_be_visible()

@@ -15,6 +15,7 @@ import { passages } from './passages'
 import { archiveRevision } from './revision'
 import { extractDigest } from './digest'
 import { extractTopics, topicsSource } from './topics'
+import { isKindTag } from '../../../src/lib/meetingTags'
 import { buildTaggedDocument, canonicalTopics, type ArchiveTopic, type ExtractedTags } from '../../../src/lib/archive'
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}))
@@ -79,6 +80,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
       for (const row of result.Responses?.[table] ?? []) {
         if (row.userId !== userId || !row.topicsSource) continue
         for (const topic of row.document?.topics ?? []) {
+          if (isKindTag(topic.label)) continue
           const entry = topics.get(topic.key) ?? { topic, count: 0 }
           entry.count++
           topics.set(topic.key, entry)

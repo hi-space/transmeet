@@ -67,7 +67,6 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
       <TagEditor
         group={group}
         knownGroups={groups}
-        kind={tags?.kind ?? saved?.kind}
         topics={tags?.topics ?? (saved ? topicLabels([saved]) : [])}
         tags={tags}
         knownTopics={knownTopics}

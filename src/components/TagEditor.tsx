@@ -7,7 +7,6 @@ import {
   MEETING_KINDS,
   TAG_TOPIC_LIMIT,
   TAG_TOPIC_MAX_LENGTH,
-  type MeetingKind,
   type MeetingTags,
 } from '@/lib/meetingTags'
 import { GROUP_MAX_LENGTH, groupChoices } from '@/lib/meetingTitle'
@@ -20,7 +19,6 @@ interface Props {
   /** 지금까지 쓴 그룹 이름, 최근 순 */
   knownGroups: string[]
   /** 화면에 보이는 값. AI가 정했거나 사용자가 고친 것 */
-  kind?: MeetingKind
   topics: string[]
   /** 사용자가 고친 값만 */
   tags?: MeetingTags
@@ -34,13 +32,12 @@ interface Props {
 
 const heading = 'mb-1 text-xs font-semibold text-muted'
 
-/** 회의의 그룹·구분·주제를 고친다. 전에 쓴 이름을 먼저 보여 줘 같은 대상이 갈라지지 않게 한다. */
+/** 회의의 그룹과 태그를 고친다. 전에 쓴 이름을 먼저 보여 줘 같은 대상이 갈라지지 않게 한다. */
 export default function TagEditor({
   children,
   align = 'left',
   group,
   knownGroups,
-  kind,
   topics,
   tags = {},
   knownTopics,
@@ -115,7 +112,7 @@ export default function TagEditor({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="태그 편집"
-        title="그룹·구분·주제 태그 편집"
+        title="그룹과 태그 편집"
         onClick={() => {
           setQuery('')
           setTopicInput('')
@@ -215,27 +212,7 @@ export default function TagEditor({
             </ul>
           </section>
           <section>
-            <h2 className={heading}>구분</h2>
-            <div role="group" aria-label="구분" className="grid grid-cols-3 gap-1">
-              {Object.entries(MEETING_KINDS).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={kind === value}
-                  onClick={() => onTags({ ...tags, kind: value as MeetingKind })}
-                  className={`min-h-9 rounded-md text-sm ${
-                    kind === value
-                      ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100'
-                      : 'bg-subtle text-muted hover:text-ink'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </section>
-          <section>
-            <h2 className={heading}>주제</h2>
+            <h2 className={heading}>태그</h2>
             {topics.length > 0 && (
               <ul className="mb-2 flex flex-wrap gap-1.5">
                 {topics.map((topic) => (
@@ -245,7 +222,7 @@ export default function TagEditor({
                   >
                     <button
                       type="button"
-                      aria-label={`${topic} 주제 고치기`}
+                      aria-label={`${topic} 태그 고치기`}
                       aria-pressed={editing === topic}
                       onClick={() => {
                         setEditing(topic)
@@ -258,7 +235,7 @@ export default function TagEditor({
                     </button>
                     <button
                       type="button"
-                      aria-label={`${topic} 주제 빼기`}
+                      aria-label={`${topic} 태그 빼기`}
                       onClick={() => {
                         if (editing === topic) {
                           setEditing('')
@@ -284,17 +261,17 @@ export default function TagEditor({
               >
                 <input
                   ref={topicRef}
-                  aria-label={editing ? '주제 이름' : '주제 추가'}
+                  aria-label={editing ? '태그 이름' : '태그 추가'}
                   list={`${id}-topics`}
                   autoComplete="off"
-                  placeholder="주제 추가"
+                  placeholder="태그 추가"
                   maxLength={TAG_TOPIC_MAX_LENGTH}
                   value={topicInput}
                   onChange={(event) => setTopicInput(event.target.value)}
                   className="ui-input min-w-0 flex-1 py-1.5 text-sm"
                 />
                 <datalist id={`${id}-topics`}>
-                  {knownTopics
+                  {Array.from(new Set([...Object.values(MEETING_KINDS), ...knownTopics]))
                     .filter((topic) => !topics.includes(topic))
                     .map((topic) => (
                       <option key={topic} value={topic} />
@@ -318,9 +295,14 @@ export default function TagEditor({
             >
               태그 관리
             </a>
-            {(tags.kind || tags.topics) && (
-              <button type="button" onClick={reset} className="shrink-0 underline">
-                자동으로 되돌리기
+            {tags.topics && (
+              <button
+                type="button"
+                onClick={reset}
+                title="직접 고친 태그 대신 AI가 정한 태그를 씁니다"
+                className="shrink-0 underline"
+              >
+                AI 설정
               </button>
             )}
           </p>

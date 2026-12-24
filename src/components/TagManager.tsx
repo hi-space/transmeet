@@ -14,7 +14,7 @@ import {
 
 const SECTIONS: { type: TagType; label: string }[] = [
   { type: 'group', label: '그룹' },
-  { type: 'topic', label: '주제' },
+  { type: 'topic', label: '태그' },
 ]
 
 /** 쓰고 있는 태그의 이름을 바꾸거나 지운다. 그 태그가 달린 모든 회의에 적용한다. */
