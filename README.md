@@ -91,6 +91,8 @@ npm run format
 - **Haiku 5.5:** `global.anthropic.claude-haiku-5-5`
 - **GPT-6 Luna:** `global.openai.gpt-6-luna`
 
+회의 화면의 답변 입력칸(한국어로 쓰면 영어로 번역)은 기기 번역을 껐을 때 더 빠른 `openai.gpt-oss-120b-1:0`(us-east-1, priority)을 쓰고, 실패하거나 1.5초 안에 첫 글자가 없으면 위에서 고른 모델로 넘어갑니다. 입력칸의 **AI로 다시 번역** 버튼은 항상 위에서 고른 모델을 씁니다. 빠른 모델은 `FAST_TRANSLATION_MODEL_ID`로 바꿉니다.
+
 두 모델 모두 Bedrock 글로벌 추론 프로필을 사용합니다. 이전 Nova 모델 선택은 GPT-6 Luna로 정리됩니다. 프로필·호출 검증 기록은 [번역 모델 검증](docs/translation-models.md)을 참고하세요.
 
 ### 요약 방식

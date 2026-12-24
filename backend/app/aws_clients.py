@@ -57,6 +57,11 @@ def fast_reply_options(model_id: str) -> dict:
         return {"additionalModelRequestFields": {"thinking": {"type": "disabled"}}}
     if model_id.endswith("openai.gpt-6-luna"):
         return {"additionalModelRequestFields": {"reasoning": {"effort": "none"}}}
+    if "openai.gpt-oss-" in model_id:  # 생각을 끌 수 없어 가장 짧게 한다
+        return {
+            "additionalModelRequestFields": {"reasoning_effort": "low"},
+            "serviceTier": {"type": "priority"},
+        }
     return {}
 
 

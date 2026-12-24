@@ -234,3 +234,50 @@ async def test_default_bedrock_client_is_shared_until_shutdown():
     async with aws_clients.bedrock_client() as reopened:
         assert reopened is not first
     await aws_clients.close_shared_bedrock()
+
+
+@pytest.mark.parametrize("failure", [None, "error", "empty", "slow"])
+async def test_fast_translation_falls_back_to_the_selected_model(monkeypatch, failure):
+    from app.config import config
+
+    ws = SimpleNamespace(send_json=AsyncMock())
+    requests = []
+
+    async def converse_stream(**kwargs):
+        requests.append(kwargs)
+        fast = kwargs["modelId"] == config.FAST_TRANSLATION_MODEL_ID
+        if fast and failure == "error":
+            raise RuntimeError("throttled")
+
+        async def events():
+            if fast and failure == "slow":
+                await asyncio.sleep(30)
+            if fast and failure == "empty":
+                return
+            # 첫 글자가 나온 뒤에는 제한 시간을 넘겨도 끊지 않는다
+            yield {"contentBlockDelta": {"delta": {"text": "fast" if fast else "chosen"}}}
+            await asyncio.sleep(0.1)
+            yield {"contentBlockDelta": {"delta": {"text": " reply"}}}
+
+        return {"stream": events()}
+
+    @asynccontextmanager
+    async def bedrock():
+        yield SimpleNamespace(converse_stream=converse_stream)
+
+    monkeypatch.setattr(ws_handler, "bedrock_client", bedrock)
+    monkeypatch.setattr(ws_handler, "FAST_FIRST_TOKEN_SECS", 0.05)
+    await ws_handler._retranslate_segment(
+        ws, "id", "확인해 볼게요", "me", "ko", "en", "global.openai.gpt-6-luna", "now", fast=True)
+
+    assert final_events(ws)[0]["translatedText"] == ("chosen reply" if failure else "fast reply")
+    assert [r["modelId"] for r in requests] == [config.FAST_TRANSLATION_MODEL_ID] + (
+        ["global.openai.gpt-6-luna"] if failure else [])
+    assert requests[0]["serviceTier"] == {"type": "priority"}
+
+
+async def test_translation_without_the_fast_flag_uses_the_selected_model(translation_service):
+    ws, _ = translation_service
+    await ws_handler._retranslate_segment(
+        ws, "id", "확인해 볼게요", "me", "ko", "en", "global.openai.gpt-6-luna", "now")
+    assert [r["modelId"] for r in ws.requests] == ["global.openai.gpt-6-luna"]

@@ -1702,8 +1702,8 @@ export default function Home() {
   )
 
   const translateReply = useCallback(
-    (id: string, text: string) =>
-      sendTranslate(id, text, 'me', 'ko', 'en', settings.translationModel),
+    (id: string, text: string, fast: boolean) =>
+      sendTranslate(id, text, 'me', 'ko', 'en', settings.translationModel, fast),
     [sendTranslate, settings.translationModel]
   )
   const prepareReply = useCallback(

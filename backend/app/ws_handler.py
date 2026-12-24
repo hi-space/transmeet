@@ -43,6 +43,7 @@ Inbound message format:
 }
 """
 import asyncio
+import contextlib
 import base64
 import io
 import json
@@ -702,6 +703,22 @@ def _apply_segment_filters(
     return True
 
 
+# 빠른 모델의 첫 글자가 이보다 늦으면 사용자가 고른 모델로 다시 번역한다 (평소 p95 0.53초)
+FAST_FIRST_TOKEN_SECS = 1.5
+
+
+async def _stream_translation(request: Dict[str, Any], first_token_secs: Optional[float] = None):
+    """번역 조각을 순서대로 준다. first_token_secs 안에 첫 조각이 없으면 TimeoutError."""
+    async with asyncio.timeout(first_token_secs) as limit:
+        async with bedrock_client() as br:
+            response = await br.converse_stream(**request)
+            async for event in response["stream"]:
+                delta = event.get("contentBlockDelta", {}).get("delta", {}).get("text")
+                if delta:
+                    limit.reschedule(None)
+                    yield delta
+
+
 async def _retranslate_segment(
     ws: WebSocket,
     message_id: str,
@@ -711,11 +728,13 @@ async def _retranslate_segment(
     target_lang: str,
     model_id: str,
     timestamp: str,
+    fast: bool = False,
 ) -> None:
     """
     Re-translate a segment using an existing message_id.
     Skips the STT phase (uses provided text directly) and DynamoDB write.
     Streams translating + done phases back to the frontend.
+    fast tries the low-latency model first and falls back to model_id.
     """
     translation_target = resolve_translation_target(target_lang or "ko", detected_language)
     logger.info(
@@ -727,27 +746,37 @@ async def _retranslate_segment(
 
 
     translated_text = original_text if translation_target == detected_language else ""
-    if translation_target != detected_language:
-        async with bedrock_client() as br:
-            stream_resp = await br.converse_stream(
-                **_translation_request(model_id, source_lang_label, target_lang_label, original_text),
-            )
-            async for event in stream_resp["stream"]:
-                delta = event.get("contentBlockDelta", {}).get("delta", {}).get("text")
-                if not delta:
-                    continue
-                translated_text += delta
+
+    async def translate(model: str, first_token_secs: Optional[float] = None) -> str:
+        request = _translation_request(model, source_lang_label, target_lang_label, original_text)
+        if first_token_secs:
+            request["inferenceConfig"]["temperature"] = 0  # 쓰는 동안 번역이 흔들리지 않게 한다
+        text = ""
+        async with contextlib.aclosing(_stream_translation(request, first_token_secs)) as deltas:
+            async for delta in deltas:
+                text += delta
                 await _safe_send(ws, {
                     "type": "subtitle_stream",
                     "messageId": message_id,
                     "phase": "translating",
                     "speaker": speaker,
                     "originalText": original_text,
-                    "partialTranslation": translated_text,
+                    "partialTranslation": text,
                     "detectedLanguage": detected_language,
                     "targetLanguage": translation_target,
                     "timestamp": timestamp,
                 })
+        return text
+
+    if translation_target != detected_language:
+        if fast and config.FAST_TRANSLATION_MODEL_ID:
+            try:
+                translated_text = await translate(config.FAST_TRANSLATION_MODEL_ID, FAST_FIRST_TOKEN_SECS)
+            except Exception as e:
+                logger.warning("[retranslate] fast model failed, using %s: %r", model_id, e)
+                translated_text = ""
+        if not translated_text.strip():
+            translated_text = await translate(model_id)
 
     logger.info("[retranslate] done: translatedText=%r", translated_text)
     await _safe_send(ws, {
@@ -2945,6 +2974,7 @@ async def ws_endpoint(
                         _retranslate_segment(
                             ws, msg_id, orig_text, speaker,
                             source_lang, target_lang, model_id, _iso_now(),
+                            fast=data.get("fast") is True,
                         )
                     )
 

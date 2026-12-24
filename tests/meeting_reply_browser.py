@@ -175,7 +175,13 @@ async def scenario(ctx, device, name):
         await expect(literal).to_have_value("The afternoon works.")
         assert await geometry() == boxes
         await expect(button).to_be_visible()
-        await expect(section.get_by_role("button", name="AI로 다시 번역")).to_have_count(0)
+        # Typing uses the fast server model; the AI button asks the selected one.
+        assert (await newer.json_value())["fast"] is True
+        await section.get_by_role("button", name="AI로 다시 번역").click()
+        chosen = await page.wait_for_function("""() => window.__recordingRequests.find(r =>
+            r.action === 'translateMessage' && r.originalText === '오후 가능' && !r.fast)""")
+        await translated(await chosen.json_value(), "Afternoon works for me.")
+        await expect(section.get_by_role("textbox", name="AI 번역", exact=True)).to_have_value("Afternoon works for me.")
         await check_focused_viewport(literal)
         await section.get_by_role("button", name="새 답변").click()
         seen = "window.__recordingRequests.filter(r => r.action === 'translateMessage').length"

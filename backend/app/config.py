@@ -34,6 +34,9 @@ class Config(BaseSettings):
     # Zero disables idle shutdown so the retained model copies stay ready.
     STT_IDLE_SECONDS: int = 0
     TRANSLATION_MODEL_ID: str = "global.openai.gpt-6-luna"
+    # 답변 입력칸의 한→영 번역. 쓰는 동안 계속 부르므로 품질보다 속도를 우선한다.
+    # us-east-1 한→영 중앙값/p95: Luna 0.64/1.27초, 이 모델(priority) 0.39/0.53초 (2026-12-24).
+    FAST_TRANSLATION_MODEL_ID: str = "openai.gpt-oss-120b-1:0"
     BEDROCK_MODEL_ID: str = "global.anthropic.claude-haiku-5-5"
     QA_MODEL_ID: str = "global.anthropic.claude-sonnet-5-5"
     # 요약 패널(WebSocket summarize). 실시간 번역 모델과 분리 — 페이지 수준의 디테일을 내야 해서 큰 모델을 쓴다.

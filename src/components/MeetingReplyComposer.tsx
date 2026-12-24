@@ -25,7 +25,8 @@ interface Props {
   connected: boolean
   visible: boolean
   onRequest: (id: string, utterance: string, intent: string) => boolean
-  onTranslate: (id: string, text: string) => boolean
+  /** fast 면 쓰는 동안 따라올 만큼 빠른 서버 모델로, 아니면 설정에서 고른 모델로 번역한다 */
+  onTranslate: (id: string, text: string, fast: boolean) => boolean
   streamHandlerRef: Ref<(message: MeetingReplyMessage) => void>
 }
 
@@ -58,7 +59,7 @@ export default function MeetingReplyComposer({
   const [suggesting, setSuggesting] = useState(true)
   const [choices, setChoices] = useState<ReplyChoice[]>([])
   const [korean, setKorean] = useState('')
-  // 기기 번역 대신 서버 AI 로 다시 번역한다. 글을 고치면 기기 번역으로 돌아간다
+  // 설정에서 고른 서버 AI 로 다시 번역한다. 글을 고치면 원래의 빠른 번역으로 돌아간다
   const [useServer, setUseServer] = useState(false)
   // 직접 고쳤거나 복사한 문장은 뒤늦게 온 결과로 바꾸지 않는다
   const [pinned, setPinned] = useState<Reply | null>(null)
@@ -96,8 +97,8 @@ export default function MeetingReplyComposer({
     return onDevice
       ? (_id: string, signal: AbortSignal) =>
           translateOnDevice(intent, 'ko', 'en', deviceModel, signal)
-      : (id: string) => onTranslate(id, intent)
-  }, [pinned, intent, onDevice, deviceModel, onTranslate])
+      : (id: string) => onTranslate(id, intent, !useServer)
+  }, [pinned, intent, onDevice, deviceModel, useServer, onTranslate])
   // 한글은 마지막 글자가 조합 중인 채로 멈추는 일이 많아, 조합이 끝나기를 기다리지 않는다
   const { result, latest, forget, receive, runNow } = useReplyResult(
     translationRequest,
@@ -264,18 +265,16 @@ export default function MeetingReplyComposer({
               setPinned(shown)
             }}
           />
-          {deviceTranslation && (
-            <button
-              type="button"
-              aria-label="AI로 다시 번역"
-              title="서버 AI로 다시 번역"
-              className="ui-icon-button"
-              disabled={!intent || !connected || (useServer && !pinned && !failed)}
-              onClick={translateOnServer}
-            >
-              <Icon name="sparkles" />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label="AI로 다시 번역"
+            title="서버 AI로 다시 번역"
+            className="ui-icon-button"
+            disabled={!intent || !connected || (useServer && !pinned && !failed)}
+            onClick={translateOnServer}
+          >
+            <Icon name="sparkles" />
+          </button>
         </div>
       </div>
       <div className="flex items-center gap-1.5">

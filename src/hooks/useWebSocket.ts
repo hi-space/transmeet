@@ -619,13 +619,15 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       speaker: string,
       sourceLang?: string,
       targetLang?: string,
-      modelId?: string
+      modelId?: string,
+      fast = false
     ): boolean => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return false
       ws.send(
         JSON.stringify({
           action: 'translateMessage',
+          ...(fast && { fast }),
           messageId,
           originalText,
           speaker,
