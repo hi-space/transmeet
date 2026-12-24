@@ -12,6 +12,7 @@ import {
 import Header from '@/components/Header'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ControlPanel from '@/components/ControlPanel'
 import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
 import QuickTranslatePopup from '@/components/QuickTranslatePopup'
@@ -234,6 +235,7 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mobileBriefOpen, setMobileBriefOpen] = useState(false)
   const [desktopLayout, setDesktopLayout] = useState(false)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
@@ -2331,7 +2333,6 @@ export default function Home() {
       summaryStyleSavingRef.current.has(activeMeetingId)
     )
       return
-    if (isRecording && !window.confirm('녹음을 멈추고 회의를 종료할까요?')) return
     if (nativeApp && (nativeControlBusy.current || nativeBusy)) return
     if (nativeApp && (nativeRecording || nativePending)) {
       nativeControlBusy.current = true
@@ -2404,7 +2405,6 @@ export default function Home() {
   }, [
     activeMeetingId,
     activeMeetingLoadState,
-    isRecording,
     webRecording,
     nativeApp,
     nativeBusy,
@@ -2929,6 +2929,11 @@ export default function Home() {
     return <AuthScreen onAuth={setUser} />
   }
 
+  const finishLogout = async () => {
+    if (iosRecordingChannel() && !(await nativeCommand('logout'))) return
+    logout()
+  }
+
   const changeSourceLanguage = (sourceLang: SourceLanguage) => updateSettings({ sourceLang })
   const changeTranslationTarget = (translationTarget: TranslationTarget) =>
     updateSettings({ translationTarget })
@@ -3032,13 +3037,9 @@ export default function Home() {
         settingsOpen={settingsOpen}
         onLogout={
           HAS_COGNITO
-            ? async () => {
-                if (iosRecordingChannel()) {
-                  if (nativeRecording && !window.confirm('기기에 녹음을 저장하고 로그아웃할까요?'))
-                    return
-                  if (!(await nativeCommand('logout'))) return
-                }
-                logout()
+            ? () => {
+                if (nativeRecording) setLogoutConfirmOpen(true)
+                else void finishLogout()
               }
             : undefined
         }
@@ -3431,6 +3432,7 @@ export default function Home() {
             audioSource={nativeApp ? 'mic' : settings.audioSource}
             onEndMeeting={HAS_API && activeMeetingId ? handleEndMeeting : undefined}
             isEndingMeeting={isEnding(activeMeetingEnd)}
+            emailOnEnd={settings.emailOnEnd}
             endMeetingDisabled={
               nativeBusy ||
               wsStatus !== 'connected' ||
@@ -3519,6 +3521,16 @@ export default function Home() {
           />
         </main>
       </div>
+
+      {logoutConfirmOpen && (
+        <ConfirmDialog
+          title="녹음을 멈추고 로그아웃할까요?"
+          description="지금까지의 녹음은 이 기기에 저장됩니다."
+          confirmLabel="로그아웃"
+          onClose={() => setLogoutConfirmOpen(false)}
+          onConfirm={() => void finishLogout()}
+        />
+      )}
 
       {!desktopLayout && mobileBriefOpen && (
         <Dialog labelledBy="mobile-brief-title" onClose={() => setMobileBriefOpen(false)}>

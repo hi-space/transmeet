@@ -21,6 +21,7 @@ interface Props {
   onEndMeeting?: () => void
   isEndingMeeting?: boolean
   endMeetingDisabled?: boolean
+  emailOnEnd?: boolean
   audioSource?: 'mic' | 'system' | 'both'
   meetingActions?: ReactNode
   status?: ReactNode
@@ -38,6 +39,7 @@ export default function ControlPanel({
   onEndMeeting,
   isEndingMeeting = false,
   endMeetingDisabled = false,
+  emailOnEnd = false,
   audioSource = 'mic',
   meetingActions,
   status,
@@ -45,12 +47,17 @@ export default function ControlPanel({
   anchorElementRef,
 }: Props) {
   const [expanded, setExpanded] = useState(false)
+  const [confirmingEnd, setConfirmingEnd] = useState(false)
   const [bottomInset, setBottomInset] = useState(0)
   const [anchorInset, setAnchorInset] = useState({ right: 0, bottom: 0, width: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const keepRecordingRef = useRef<HTMLButtonElement>(null)
+  const endConfirmRef = useRef<HTMLDivElement>(null)
+  const endButtonRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
+  const endConfirmId = useId()
   const sourceLabel = { mic: '마이크', system: '시스템 오디오', both: '마이크 + 시스템' }[
     audioSource
   ]
@@ -155,6 +162,41 @@ export default function ControlPanel({
     }
   }, [expanded, closeMenu])
 
+  const closeEndConfirm = useCallback((restoreFocus: boolean) => {
+    setConfirmingEnd(false)
+    if (restoreFocus)
+      requestAnimationFrame(() => endButtonRef.current?.focus({ preventScroll: true }))
+  }, [])
+
+  // The page keeps running behind the confirmation, so recording can stop on its own.
+  useEffect(() => {
+    if (!isRecording) setConfirmingEnd(false)
+  }, [isRecording])
+
+  useEffect(() => {
+    if (!confirmingEnd) return
+    keepRecordingRef.current?.focus({ preventScroll: true })
+    const dismiss = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !endConfirmRef.current?.contains(event.target) &&
+        !endButtonRef.current?.contains(event.target)
+      )
+        closeEndConfirm(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      closeEndConfirm(true)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [confirmingEnd, closeEndConfirm])
+
   return (
     <div
       ref={containerRef}
@@ -168,7 +210,9 @@ export default function ControlPanel({
         if (!event.currentTarget.contains(event.relatedTarget)) closeMenu(false)
       }}
     >
-      <div className={expanded ? 'hidden' : 'contents pointer-events-auto'}>{status}</div>
+      <div className={expanded || confirmingEnd ? 'hidden' : 'contents pointer-events-auto'}>
+        {status}
+      </div>
       {expanded && hasActions && (
         <div
           ref={menuRef}
@@ -257,32 +301,82 @@ export default function ControlPanel({
           </button>
         )}
         {showEndMeeting && (
-          <button
-            type="button"
-            onClick={() => {
-              closeMenu(false)
-              onEndMeeting?.()
-            }}
-            aria-label={isEndingMeeting ? '회의 종료 중' : '회의 종료'}
-            aria-busy={isEndingMeeting}
-            title={endMeetingTitle}
-            disabled={endMeetingDisabled || isEndingMeeting}
-            className="recording-control relative flex h-11 min-h-11 max-w-full shrink-0 items-center justify-center gap-2 rounded-full bg-red-600 px-4 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
-            style={
-              isRecording
-                ? {
-                    boxShadow: `0 0 0 ${3 + Math.min(1, audioLevel) * 4}px rgb(239 68 68 / 0.16), 0 4px 12px rgb(0 0 0 / 0.12)`,
-                  }
-                : undefined
-            }
-          >
-            <Icon
-              name={isEndingMeeting ? 'loader' : 'stop'}
-              className={`h-4 w-4 ${isEndingMeeting ? 'animate-spin' : ''}`}
-              {...(!isEndingMeeting ? { fill: 'currentColor', strokeWidth: 0 } : {})}
-            />
-            <span className="min-w-0">{isEndingMeeting ? '종료 중…' : '회의 종료'}</span>
-          </button>
+          <div className="relative max-w-full shrink-0">
+            {confirmingEnd && (
+              <div
+                ref={endConfirmRef}
+                role="alertdialog"
+                aria-labelledby={`${endConfirmId}-title`}
+                aria-describedby={`${endConfirmId}-description`}
+                className="ui-surface pointer-events-auto absolute bottom-full right-0 mb-3 w-72 max-w-[calc(100vw-2rem)] slide-up-fade p-4 shadow-xl"
+              >
+                <p id={`${endConfirmId}-title`} className="text-sm font-semibold text-ink">
+                  회의를 종료할까요?
+                </p>
+                <p
+                  id={`${endConfirmId}-description`}
+                  className="mt-1 break-keep text-xs leading-relaxed text-muted"
+                >
+                  녹음을 멈추고 요약을 만듭니다.
+                  {emailOnEnd && ' 메일 받기가 켜져 있어 요약 메일도 보냅니다.'}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    ref={keepRecordingRef}
+                    type="button"
+                    className="ui-button ui-button-secondary min-h-11 flex-1 text-sm"
+                    onClick={() => closeEndConfirm(true)}
+                  >
+                    계속 녹음
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-button ui-button-danger min-h-11 flex-1 text-sm"
+                    disabled={endMeetingDisabled}
+                    title={endMeetingDisabled ? endMeetingTitle : undefined}
+                    onClick={() => {
+                      closeEndConfirm(false)
+                      onEndMeeting?.()
+                    }}
+                  >
+                    종료
+                  </button>
+                </div>
+              </div>
+            )}
+            <button
+              ref={endButtonRef}
+              type="button"
+              onClick={() => {
+                closeMenu(false)
+                // Stay open on a double click so it can neither end the meeting nor hide the question.
+                if (!isRecording) return onEndMeeting?.()
+                setConfirmingEnd(true)
+                keepRecordingRef.current?.focus({ preventScroll: true })
+              }}
+              aria-haspopup={isRecording ? 'dialog' : undefined}
+              aria-expanded={isRecording ? confirmingEnd : undefined}
+              aria-label={isEndingMeeting ? '회의 종료 중' : '회의 종료'}
+              aria-busy={isEndingMeeting}
+              title={endMeetingTitle}
+              disabled={endMeetingDisabled || isEndingMeeting}
+              className="recording-control relative flex h-11 min-h-11 max-w-full shrink-0 items-center justify-center gap-2 rounded-full bg-red-600 px-4 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 sm:h-10"
+              style={
+                isRecording
+                  ? {
+                      boxShadow: `0 0 0 ${3 + Math.min(1, audioLevel) * 4}px rgb(239 68 68 / 0.16), 0 4px 12px rgb(0 0 0 / 0.12)`,
+                    }
+                  : undefined
+              }
+            >
+              <Icon
+                name={isEndingMeeting ? 'loader' : 'stop'}
+                className={`h-4 w-4 ${isEndingMeeting ? 'animate-spin' : ''}`}
+                {...(!isEndingMeeting ? { fill: 'currentColor', strokeWidth: 0 } : {})}
+              />
+              <span className="min-w-0">{isEndingMeeting ? '종료 중…' : '회의 종료'}</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

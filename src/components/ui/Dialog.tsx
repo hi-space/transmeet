@@ -62,6 +62,8 @@ export default function Dialog({
         }
       }}
       onCancel={(event) => {
+        // React also passes on Escape from a dialog opened on top of this one.
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         onClose()
       }}

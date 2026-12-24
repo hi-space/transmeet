@@ -280,7 +280,21 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(dialog.get_by_role("button", name="저장")).to_be_disabled()
             await body.fill("## 이슈\n- 내용")
             await expect(dialog.get_by_role("button", name="저장")).to_be_enabled()
-            await dialog.get_by_role("button", name="설정 닫기").click()
+            # 삭제는 설정 창 위에서 묻고, 취소하면 그 창만 닫힌다
+            settings, ask = page.get_by_role("dialog", name="설정"), page.get_by_role("dialog", name="'주간 회의' 양식을 삭제할까요?")
+            await settings.get_by_role("button", name="주간 회의 삭제").click()
+            await expect(ask.get_by_role("button", name="취소")).to_be_focused()
+            await page.wait_for_timeout(250)
+            box = await ask.bounding_box()
+            assert abs(box["y"] + box["height"] / 2 - page.viewport_size["height"] / 2) < 5, box
+            await page.screenshot(path="/tmp/transmeet-template-delete.png")
+            await page.keyboard.press("Escape")
+            await expect(ask).to_have_count(0)
+            await expect(settings.get_by_text("주간 회의", exact=True)).to_be_visible()
+            await settings.get_by_role("button", name="주간 회의 삭제").click()
+            await ask.get_by_role("button", name="삭제", exact=True).click()
+            await expect(settings.get_by_text("주간 회의", exact=True)).to_have_count(0)
+            await settings.get_by_role("button", name="설정 닫기").click()
             # 지워진 양식을 쓰던 회의
             await page.get_by_role("navigation", name="회의 기록").get_by_text("요약 테스트 회의 2", exact=True).click()
             await expect(selector).to_have_value("custom:tpl-gone")

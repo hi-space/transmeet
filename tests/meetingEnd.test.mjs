@@ -28,12 +28,11 @@ const { outputText } = ts.transpileModule(`const handler = ${handler.getText(sou
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 })
 
-function setup({ connected = true, confirmed = true, recording = true, summaryStyle } = {}) {
+function setup({ connected = true, recording = true, summaryStyle } = {}) {
   const sent = []
   const endStates = []
   let pendingAudio = recording ? 'final-buffered-wav' : null
   let capturing = recording
-  let confirmations = 0
   let flushes = 0
   const scope = {
     activeMeetingId: 'meeting-1',
@@ -42,12 +41,6 @@ function setup({ connected = true, confirmed = true, recording = true, summarySt
     isRecording: recording,
     webRecording: recording,
     nativeApp: false,
-    window: {
-      confirm: () => {
-        confirmations++
-        return confirmed
-      },
-    },
     meetingsRef: { current: [{ id: 'meeting-1', messages: [], summaryStyle }] },
     normalizeSummaryStyle,
     summaryRequestRef: { current: null },
@@ -84,7 +77,6 @@ function setup({ connected = true, confirmed = true, recording = true, summarySt
     sent,
     endStates,
     isCapturing: () => capturing,
-    confirmations: () => confirmations,
     flushes: () => flushes,
   }
 }
@@ -112,21 +104,10 @@ test('a failed meeting-end send keeps local capture running and reports the conn
   assert.ok(session.endStates[0].error)
 })
 
-test('cancelling meeting end leaves the recording and buffered audio untouched', async () => {
-  const session = setup({ confirmed: false })
-  await session.endMeeting()
-
-  assert.equal(session.isCapturing(), true)
-  assert.equal(session.flushes(), 0)
-  assert.deepEqual(session.sent, [])
-  assert.deepEqual(session.endStates, [])
-})
-
-test('an already stopped recording can end without another audio flush or confirmation', async () => {
+test('an already stopped recording can end without another audio flush', async () => {
   const session = setup({ recording: false })
   await session.endMeeting()
 
-  assert.equal(session.confirmations(), 0)
   assert.equal(session.flushes(), 0)
   assert.deepEqual(session.sent, [
     { action: 'endMeeting', meetingId: 'meeting-1', emailOnEnd: true, messages: [], summaryStyle: 'detailed' },

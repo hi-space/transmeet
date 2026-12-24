@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import type { SummaryTemplateInput } from '@/lib/api'
 import {
   SUMMARY_TEMPLATE_LIMITS,
@@ -38,6 +39,7 @@ const EMPTY: Draft = { name: '', kind: 'instruction', body: '' }
 // 설정 > 요약 양식. 목록 + 편집기 하나 — 편집 중인 양식만 펼친다.
 export default function SummaryTemplateSettings({ templates, error, onSave, onRemove }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [removing, setRemoving] = useState<SummaryTemplate | null>(null)
   const [busy, setBusy] = useState(false)
   const [saveError, setSaveError] = useState<string>()
 
@@ -105,21 +107,25 @@ export default function SummaryTemplateSettings({ templates, error, onSave, onRe
                 className="ui-button ui-button-secondary px-2.5 text-xs"
                 disabled={busy}
                 aria-label={`${template.name} 삭제`}
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      `'${template.name}' 양식을 삭제할까요? 이 양식을 고른 회의는 저장된 사본으로 계속 요약됩니다.`
-                    )
-                  )
-                    return
-                  void run(() => onRemove(template.templateId), '양식을 삭제하지 못했습니다.')
-                }}
+                onClick={() => setRemoving(template)}
               >
                 삭제
               </button>
             </li>
           ))}
         </ul>
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title={`'${removing.name}' 양식을 삭제할까요?`}
+          description="이 양식을 고른 회의는 저장된 사본으로 계속 요약됩니다."
+          confirmLabel="삭제"
+          onClose={() => setRemoving(null)}
+          onConfirm={() =>
+            void run(() => onRemove(removing.templateId), '양식을 삭제하지 못했습니다.')
+          }
+        />
       )}
 
       {!draft ? (

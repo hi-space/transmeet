@@ -252,12 +252,40 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
                 await resume.click()
                 await expect(pause).to_be_visible()
                 assert len(await requests("startRecording")) == 2
-                page.once("dialog", lambda dialog: dialog.dismiss())
+                confirm = page.get_by_role("alertdialog", name="회의를 종료할까요?")
+                keep = confirm.get_by_role("button", name="계속 녹음", exact=True)
+                # A double click must only ask. The question sits right above the button.
+                await end.dblclick()
+                await expect(confirm).to_be_visible()
+                await expect(keep).to_be_focused()
+                await expect(confirm).to_contain_text("요약 메일도 보냅니다")
+                await page.wait_for_timeout(350)
+                asked, button = await confirm.bounding_box(), await end.bounding_box()
+                gap = button["y"] - asked["y"] - asked["height"]
+                assert 0 < gap < 40, {"confirm": asked, "button": button}
+                assert asked["x"] >= 0 and asked["x"] + asked["width"] <= width, asked
+                await page.screenshot(path=str(ARTIFACTS / f"{name}-end-confirm.png"), full_page=True)
+                # Unlike a native popup, recording goes on behind the question.
+                audio = len(await requests("sendAudio"))
+                await page.wait_for_function(
+                    "n => window.__recordingRequests.filter(r => r.action === 'sendAudio').length > n",
+                    arg=audio)
+                await keep.click()
+                await expect(confirm).to_have_count(0)
+                await expect(end).to_be_focused()
                 await end.click()
+                await page.keyboard.press("Escape")
+                await expect(confirm).to_have_count(0)
+                await end.click()
+                await page.mouse.click(width / 2, 400)
+                await expect(confirm).to_have_count(0)
                 assert not await requests("endMeeting")
                 await expect(pause).to_be_enabled()
-                page.once("dialog", lambda dialog: dialog.accept())
-            await end.click()
+                await end.click()
+                await confirm.get_by_role("button", name="종료", exact=True).click()
+                await expect(confirm).to_have_count(0)
+            else:
+                await end.click()
             await expect(page.get_by_role("button", name="회의 종료 중", exact=True)).to_be_disabled()
             await assert_audio_stopped()
             sent = await requests("endMeeting")

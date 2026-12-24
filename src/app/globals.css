@@ -277,6 +277,18 @@
     border-color: rgb(var(--primary-hover));
   }
 
+  .ui-button-danger {
+    color: white;
+    background: #dc2626;
+    border-color: #dc2626;
+  }
+
+  .ui-button-danger:hover:not(:disabled) {
+    color: white;
+    background: #b91c1c;
+    border-color: #b91c1c;
+  }
+
   .ui-button-secondary {
     color: rgb(var(--ink));
     background: rgb(var(--surface-panel));

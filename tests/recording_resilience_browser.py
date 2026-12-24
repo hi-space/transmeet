@@ -164,13 +164,13 @@ async def silent_death(browser):
 
 async def end_sends_held_audio_first(browser):
     context, page, errors = await open_page(browser)
-    page.on("dialog", lambda dialog: asyncio.ensure_future(dialog.accept()))
     await start(page)
     await page.evaluate("window.__autoAck = false; window.__mode = 'down'; window.dispatchEvent(new Event('offline'))")
     await page.wait_for_timeout(1500)
     await page.evaluate("window.__mode = 'up'; window.dispatchEvent(new Event('online'))")
     await wait_for(page, "window.__log.filter(m => m.action === 'startRecording').length === 2")
     await page.get_by_role("button", name="회의 종료", exact=True).click()
+    await page.get_by_role("alertdialog").get_by_role("button", name="종료", exact=True).click()
     await wait_for(page, "window.__log.some(m => m.action === 'endMeeting')")
     actions = [m["action"] for m in await page.evaluate("window.__log")]
     assert "recoverAudio" in actions[:actions.index("endMeeting")]
