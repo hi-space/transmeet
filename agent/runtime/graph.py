@@ -390,7 +390,7 @@ def build_graph(deps: GraphDeps):
             ws.write_json("business/final.json", content)
         else:
             events.emit(events.status(f"검증 오류로 그림을 빼고 다시 조립합니다 ({attempts}/{deps.max_assemble_attempts - 1})"))
-            content = {**ws.read_json("business/final.json"), "figure": {}}
+            content = {**ws.read_json("business/final.json"), "figure": {}, "topic_figures": {}}
         css = "\n".join(_css(ws, name) for name in ("visual.css", "brief.css", "business.css"))
         ws.write_text("page.brief.html", business_page.render(inp, content, css, full=False))
         ws.write_text("page.full.html", business_page.render(inp, content, css, full=True))

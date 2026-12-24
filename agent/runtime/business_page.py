@@ -147,10 +147,12 @@ def _figure(w: Dict[str, Any]) -> str:
 
 
 def _topics(w: Dict[str, Any], full: bool) -> str:
-    out = ""
+    out, figs = "", w.get("topic_figures") if full and isinstance(w.get("topic_figures"), dict) else {}
     for i, tp in enumerate(_items(w.get("topics"), "title"), start=1):
+        fig = figs.get(str(tp.get("id"))) or {}
+        figure = f'<figure>{fig["svg"]}<figcaption>{v.t(fig.get("caption"))}</figcaption></figure>' if fig.get("svg") else ""
         paras = "".join(f'<div class="para"><h4>{v.t(p.get("lead"))}</h4><p>{v.t(p.get("text"))}</p></div>' for p in v._dicts(tp.get("paras"))) if full else ""
-        out += f'<article class="talk" id="topic-{i}"><h3>{v.t(tp["title"])}</h3><div>{paras or v.ul(tp.get("lines"))}</div></article>'
+        out += f'<article class="talk{" drawn" if figure else ""}" id="topic-{i}"><h3>{v.t(tp["title"])}</h3><div>{paras or v.ul(tp.get("lines"))}</div>{figure}</article>'
     return out or v.EMPTY
 
 

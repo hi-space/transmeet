@@ -51,8 +51,11 @@ def models(**over):
         "strategy": FakeChatModel(responses=[js(STRATEGY)]), "write": FakeChatModel(responses=[js(WRITTEN)]),
         "figure": FakeChatModel(responses=[js({"title": "추진 일정", "kind": "timeline", "design": "두 단계", "caption": "금요일이 기준입니다."})]),
         "figure_check": FakeChatModel(responses=[js({"fixed": ["제목"], "title": "금요일이면 늦지 않음", "design": ""})]),
+        "topic_figures": FakeChatModel(responses=[js({"figures": [{"id": "t1", "kind": "gantt", "design": "마감 띠", "caption": "틀린 캡션"}]})]),
+        "topic_figures_check": FakeChatModel(responses=[js({"figures": [{"id": "t1", "kind": "gantt", "design": "마감 띠", "caption": "주제 그림 설명입니다."},
+                                                                         {"id": "t9", "kind": "tree", "design": "없는 주제", "caption": ""}]})]),
         "deadline": FakeChatModel(responses=[js({"hints": [{"n": 0, "date": "목요일", "why": "마감 전날"}, {"n": 9, "date": "없는 할 일", "why": ""}, {"n": 1, "date": "", "why": "날짜 없음"}]})]),
-        "draw": FakeChatModel(responses=[ai(SVG), ai(SVG)]),
+        "draw": FakeChatModel(responses=[ai(SVG), ai(SVG), ai(SVG)]),
         "review": FakeChatModel(responses=[js({"fixes": [{"path": "strategy.risks.0.lead", "problem": "근거 없음", "text": ""}]})]),
         **over}
 
@@ -66,12 +69,13 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
     assert page_style(short) == page_style(full) == "business" and FULL_URL in short and BRIEF_URL in full
     for html in (short, full):
         assert "금요일이면 늦지 않음" in html and "추진 일정" not in html and "금요일이 기준입니다." in html
-        assert html.count("<svg") == 2 and "견적 송부" in html and "<script" not in html and "견적 먼저" in html
+        assert html.count("<svg") == (3 if html is full else 2) and "견적 송부" in html and "<script" not in html and "견적 먼저" in html
         assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="figure"') < html.index('id="actions"') < html.index('id="status"')
         assert "<b>미확인</b> 확대 가능성 · 예산 · 결정권자 · 고객 내 지지자 · 경쟁·대안 · 고객 일정" in html and "예산은 확보됐습니까?" in html
         assert html.index("고객·파트너 <span") < html.index("예산 회신") < html.index("담당 쪽 확인 필요") < html.index("회의실 예약")
         assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
     assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
+    assert "주제 그림 설명입니다." in full and 'class="talk drawn"' in full and "주제 그림 설명입니다." not in short  # 주제별 그림은 자세히에만
     assert "값 없는 항목" not in full and "제안·희망" in full
     assert '<details class="fold" open>' in short and '<details class="fold" open>' in full  # 외부 자료 확인은 펼친 채로 연다
     for name in ("numbers", "asks", "topics", "refs"):  # 간결판도 항목은 모두 있고 값만 짧다
@@ -89,7 +93,7 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
 async def test_business_page_survives_missing_figure_research_and_review(tmp_path):
     pub = Recorder()
     broken = models(figure=FakeChatModel(responses=[RuntimeError("x")]), review=FakeChatModel(responses=[RuntimeError("x")]),
-                    deadline=FakeChatModel(responses=[RuntimeError("x")]))
+                    deadline=FakeChatModel(responses=[RuntimeError("x")]), topic_figures=FakeChatModel(responses=[RuntimeError("x")]))
     await run(make_deps(tmp_path, broken, publisher=pub), BUSINESS)  # 웹 검색 없음
     assert "<svg" not in pub.calls[0][1] and 'id="refs"' not in pub.calls[0][1] and "견적 먼저" in pub.calls[0][1]
 
@@ -103,7 +107,7 @@ async def test_business_validation_retry_drops_the_figure(tmp_path, monkeypatch)
     monkeypatch.setattr(G, "validate_html", flaky)
     pub = Recorder()
     await run(make_deps(tmp_path, models(), publisher=pub), BUSINESS)
-    assert len(pub.calls) == 1 and "<svg" not in pub.calls[0][1] and "견적 먼저" in pub.full[0]
+    assert len(pub.calls) == 1 and "<svg" not in pub.calls[0][1] + pub.full[0] and "견적 먼저" in pub.full[0]
 
 
 async def test_writer_is_asked_again_when_it_drops_topics_or_todos(tmp_path):
@@ -135,7 +139,19 @@ def test_empty_sections_are_left_out():
         assert "회의에서 정한 할 일이 없습니다." in html
 
 
-@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review", "deadline", "figure_check"])
+@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review", "deadline", "figure_check", "topic_figures", "topic_figures_check"])
 def test_business_prompts_load(name):
     text = business.system(f"business/{name}")
     assert "비즈니스 미팅 전문 에이전트" in text and "이 단계" in text
+
+
+async def test_slow_topic_figures_do_not_hold_the_page(monkeypatch):
+    async def draw(llm, inp, job, usage):
+        await business.asyncio.sleep(0 if job["key"] == "t1" else 30)
+        return SVG
+    monkeypatch.setattr(business.v, "draw_one", draw)
+    monkeypatch.setattr(business, "TOPIC_DRAW_TIMEOUT_S", 0.05)
+    plan = js({"figures": [{"id": k, "design": "띠", "caption": k} for k in ("t1", "t2")]})
+    inp = business.v.VisualInputs(meta={k: "x" for k in ("TITLE", "DATE", "START", "END", "DURATION")}, analysis={}, transcript="", terms_block="")
+    out = await business.draw_topics(lambda stage: FakeChatModel(responses=[plan]), inp, {"topics": [{"id": "t1"}, {"id": "t2"}]}, [], {}, {})
+    assert list(out) == ["t1"]

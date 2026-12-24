@@ -36,6 +36,11 @@
 .asks .badge{margin-left:0;margin-right:4px}
 .talk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:8px 36px;padding:18px 0;border-top:1px solid var(--line)}
 .talk:first-of-type{border-top:0;padding-top:0}
+/* 그림이 있는 주제: 제목은 위에 한 줄, 아래에 글 | 그림 */
+.talk.drawn{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);padding:24px 0}
+.talk.drawn:first-of-type{padding-top:0}
+.drawn>h3{grid-column:1/-1}
+.drawn>figure{align-self:start;padding:14px;border:1px solid var(--edge);border-radius:10px}
 .deal+.deal{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
 .deal dl{margin:0;columns:2 340px;column-gap:44px}
 .deal dl>div{break-inside:avoid;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -50,7 +55,7 @@
   .shell>.biz{padding:16px 0 48px}
   .choice{padding:14px}
   .choice h4{margin:0 -14px 10px;padding:0 14px 11px}
-  .pair,.talk{grid-template-columns:minmax(0,1fr)}
+  .pair,.talk,.talk.drawn{grid-template-columns:minmax(0,1fr)}
   .biz .asks>li{grid-template-columns:minmax(0,1fr)}
   .options thead{display:none}
   .options,.options tbody,.options tr,.options td{display:block;width:auto}

@@ -149,6 +149,43 @@ async def draw_figure(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, A
     return {"title": str(plan.get("title") or "한눈에 보기"), "caption": str(plan.get("caption") or ""), "svgs": svgs}
 
 
+TOPIC_DRAW_TIMEOUT_S = 240.0
+
+
+async def draw_topics(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]],
+                      strategy: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Dict[str, str]]:
+    """자세히의 주제별 설명 옆에 놓을 그림. {주제 id: {svg, caption}}. 그려서 이해되는 주제만 고르고, 실패한 그림은 뺀다."""
+    facts = (f"{v._head(inp)}\n\n### 전략 판단 (strategy)\n```json\n{v._dump({'top': strategy.get('top')})}\n```\n\n"
+             f"{_refs_block(refs)}\n\n{_study_block(study)}\n\n{v._transcript(inp)}")
+    ids = {str(tp.get("id")) for tp in v._dicts(study.get("topics"))}
+    plan = await v._call_json(llm_for("topic_figures"), system("page_tone", "business/topic_figures"), facts, usage)
+    if not v._dicts(plan.get("figures")):
+        return {}
+    plan = await v._call_json(llm_for("topic_figures_check"), system("page_tone", "business/topic_figures_check"),
+                              f"### 그림 설계\n```json\n{v._dump(plan)}\n```\n\n{facts}", usage)
+    figs = {str(f.get("id")): f for f in v._dicts(plan.get("figures")) if str(f.get("id")) in ids and str(f.get("design") or "").strip()}
+    gate = asyncio.Semaphore(v.MAX_PARALLEL_DRAWS)
+
+    async def one(key: str, f: Dict[str, Any]) -> str:
+        brief = f"주제 그림 ({f.get('kind', '')})\n답할 질문: {f.get('question', '')}\n설계: {f['design']}\n번호 지점은 없습니다. 번호 원을 그리지 않습니다."
+        async with gate:
+            return await v.draw_one(llm_for("draw"), inp, {"key": key, "kind": "topic", "figure_kind": f.get("kind", ""),
+                                                          "reference_kinds": f.get("reference_kinds", []), "brief": brief}, usage)
+    if not figs:
+        return {}
+    tasks = {k: asyncio.create_task(one(k, f)) for k, f in figs.items()}
+    try:
+        await asyncio.wait(tasks.values(), timeout=TOPIC_DRAW_TIMEOUT_S)
+    finally:  # 늦는 그림은 기다리지 않고 완성된 것만 쓴다
+        for task in tasks.values():
+            task.cancel()
+    drawn = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    for key, svg in zip(figs, drawn):
+        if isinstance(svg, BaseException):
+            logger.warning("[business] topic figure %s failed: %s", key, svg or type(svg).__name__)
+    return {k: {"svg": svg, "caption": str(f.get("caption") or "")} for (k, f), svg in zip(figs.items(), drawn) if isinstance(svg, str) and svg}
+
+
 async def review(llm, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]], final: Dict[str, Any],
                  usage: Dict[str, int]) -> List[Dict[str, Any]]:
     flags = "\n".join(v.tone_flags(final)) or "(없음)"
@@ -193,10 +230,14 @@ async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any],
     if save:
         save("business/draft.json", final)
     events.emit(events.status("판단의 근거를 회의 기록과 대조하고 그림을 그립니다"))
-    fixes, hints, figure = await asyncio.gather(
+    fixes, hints, figure, topic_figures = await asyncio.gather(
         review(llm_for("review"), inp, study, refs, final, usage),
         suggest_due(llm_for("deadline"), inp, study, final.get("actions"), usage),
-        draw_figure(llm_for, inp, study, refs, strategy, usage), return_exceptions=True)
+        draw_figure(llm_for, inp, study, refs, strategy, usage),
+        draw_topics(llm_for, inp, study, refs, strategy, usage), return_exceptions=True)
+    if isinstance(topic_figures, BaseException):  # 주제별 그림이 없어도 페이지는 나간다
+        logger.warning("[business] topic figures failed: %s", topic_figures)
+        topic_figures = {}
     if isinstance(fixes, BaseException):  # 검토가 실패해도 쓴 본문으로 발행한다
         logger.warning("[business] review failed, publishing unreviewed text: %s", fixes)
         fixes = []
@@ -204,4 +245,4 @@ async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any],
     events.emit(events.status(f"검토에서 {v.apply_fixes(final, fixes)}곳을 고쳤습니다"))
     if isinstance(hints, dict):
         final["actions"] = [{**a, "due_hint": hints.get(i, "")} for i, a in enumerate(v._dicts(final.get("actions")))]
-    return {**final, "references": refs, "figure": figure if isinstance(figure, dict) else {}}
+    return {**final, "references": refs, "figure": figure if isinstance(figure, dict) else {}, "topic_figures": topic_figures}
