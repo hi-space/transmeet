@@ -456,6 +456,8 @@ POST   /tts                      # 한→영 번역 + TTS
 
 **관계 그래프**를 누르면 현재 검색 결과에서 주제와 회의가 어떻게 연결되는지 볼 수 있습니다. 노드를 눌러 기준점을 옮기거나 기준점 선택기로 다른 회의부터 탐색할 수 있습니다. 같은 주제를 통해 회의로 이동하면 연결의 근거 발언을 열 수 있습니다. `/archive/?view=graph`로 바로 열 수 있고 검색어·주제 필터도 함께 사용할 수 있습니다.
 
+![해솔 주제에 품질 점검과 예산 검토 회의가 연결된 운영 보관함 예시](docs/user-guide/screenshots/archive-graph.png)
+
 에이전트도 로그인한 사용자의 Cognito ID 토큰으로 같은 `GET /archive`를 호출할 수 있습니다. `q`는 검색어, `topic`은 응답에 있는 주제의 `key`, `relatedTo`는 기준 회의의 ID입니다. 조건은 함께 쓸 수 있습니다. 예를 들어 `GET /archive?q=파일럿`으로 회의를 찾은 뒤 `GET /archive?relatedTo=<meetingId>`로 이어갑니다.
 
 - `results[].topics`는 회의에 연결된 주제이고, `matchedTopics`는 이번 조회에서 연결된 주제 키입니다. `evidence`는 원문·시각·발언 ID를 제공합니다. `/?from=archive&meeting=<meetingId>&message=<messageId>`에서 해당 발언을 확인합니다.
