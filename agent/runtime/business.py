@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from typing import Any, Callable, Dict, List, Optional
 
 from langchain_core.messages import ToolMessage
@@ -22,6 +23,7 @@ from .stage import run_stage
 logger = logging.getLogger(__name__)
 
 STYLE = "business"
+COMPANY = "AWS"  # 우리 회사. 프롬프트에도 같은 말이 있다(business/base.md)
 RESEARCH_ITERATIONS = 14
 VERDICTS = ("ok", "diff", "info")
 FIGURE_KEYS = ("overview-wide", "overview-tall")
@@ -40,12 +42,24 @@ def _refs_block(refs: List[Dict[str, Any]]) -> str:
     return "### 조사 결과\n" + (f"```json\n{v._dump(refs)}\n```" if refs else "(없음)")
 
 
+def is_us(name: Any) -> bool:
+    return bool(re.match(rf"\s*(?:{COMPANY}(?![A-Za-z])|아마존\s*웹\s*서비스|Amazon Web Services)(?!.*(?:파트너|고객))", str(name or ""), re.I))
+
+
+def normalize_study(data: Dict[str, Any]) -> Dict[str, Any]:
+    """우리 쪽 표시와 사업 현황의 id 를 맞춘다. 모델이 AWS 를 빠뜨리면 판단이 고객 편으로 뒤집힌다."""
+    data["parties"] = [{**p, "us": p.get("us") is True or is_us(p.get("name"))} for p in v._dicts(data.get("parties"))]
+    deals = [d for d in v._dicts(data.get("deals")) if str(d.get("customer") or "").strip() and not is_us(d["customer"])][:3]
+    data["deals"] = [{**d, "id": f"d{i}"} for i, d in enumerate(deals, start=1)]
+    return data
+
+
 async def study_meeting(llm, inp: v.VisualInputs, usage: Dict[str, int]) -> Dict[str, Any]:
     head = f"미팅: {inp.meta['TITLE']} · {inp.meta['DATE']} {inp.meta['START']}–{inp.meta['END']} ({inp.meta['DURATION']})"
     data = await v._call_json(llm, system("business/study"), f"{head}\n\n{v._transcript(inp)}", usage)
     data = v.normalize_plan(data)  # 주제 id 가 없거나 겹치면 본문과 이어지지 않는다
     data["terms"] = v._dicts(data.get("terms"))
-    return data
+    return normalize_study(data)
 
 
 async def research(llm, inp: v.VisualInputs, study: Dict[str, Any], tool, usage: Dict[str, int]) -> List[Dict[str, Any]]:
@@ -79,6 +93,9 @@ def write_errors(study: Dict[str, Any], written: Dict[str, Any]) -> List[str]:
     want, got = ([str(t.get("id")) for t in v._dicts(d.get("topics"))] for d in (study, written))
     if want != got:
         errors.append(f"topics 의 id 가 분석과 다릅니다: 분석 {want}, 본문 {got}")
+    want, got = ([str(d.get("id")) for d in v._dicts(x.get("deals"))] for x in (study, written))
+    if want != got:
+        errors.append(f"deals 의 id 가 분석과 다릅니다: 분석 {want}, 본문 {got}")
     for key, name in (("actions", "할 일"), ("decided", "정해진 것"), ("pending", "정할 것")):
         if v._dicts(study.get(key)) and not v._dicts(written.get(key)):
             errors.append(f"분석에 있는 {name}({key})이 본문에 없습니다")

@@ -7,7 +7,8 @@
 .biz .who{color:var(--new);font-weight:700}
 .biz .hint{color:var(--muted);margin:0}
 .biz>section>h3{margin-top:30px}
-.biz table.actions th:nth-child(2),.biz table.actions th:nth-child(3){width:12em}
+.biz table.actions th:nth-child(2){width:11em}
+.biz table.actions th:nth-child(3){width:19em}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 44px}
 .pair ul,.view ul{list-style:none;margin:0;padding:0}
 .pair li,.view li{padding:10px 0;border-top:1px solid var(--line)}
@@ -34,6 +35,18 @@
 .asks .badge{margin-left:0;margin-right:4px}
 .talk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:8px 36px;padding:18px 0;border-top:1px solid var(--line)}
 .talk:first-of-type{border-top:0;padding-top:0}
+.deal+.deal{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+.deal dl{margin:0;columns:2 340px;column-gap:44px}
+.deal dl>div{break-inside:avoid;display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+.deal dt{color:var(--muted)}
+.deal dd{margin:0;font-weight:600}
+.unknown{margin:12px 0 0;color:var(--muted)}
+.unknown b{color:var(--risk);margin-right:6px}
+.deal-ask{margin-top:14px}
+.biz .side th{padding-top:16px;color:var(--ink);font-size:16px;font-weight:700;text-align:left}
+.biz .side .count{color:var(--muted);font-weight:400}
+.open{list-style:none;margin:0;padding:0}
+.open li{padding:10px 0;border-top:1px solid var(--line);font-weight:600}
 @media (max-width:760px){
   .shell>.biz{padding:16px 0 48px}
   .pair,.talk{grid-template-columns:minmax(0,1fr)}

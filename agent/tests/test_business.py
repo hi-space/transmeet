@@ -13,18 +13,24 @@ from test_graph import PAYLOAD, SVG, FakeSearch, Recorder, make_deps, run
 BUSINESS = {**PAYLOAD, "meeting": {**PAYLOAD["meeting"], "style": "business"}}
 SOURCE = "https://docs.aws.amazon.com/codedeploy/"
 STUDY = {"terms": [{"term": "CodeDeploy", "variants": ["코드 디플로이"], "meaning": "배포 서비스"}],
+         "parties": [{"name": "AWS", "role": "공급", "us": False}, {"name": "한빛", "role": "고객", "us": False}],
+         "deals": [{"customer": "한빛", "opportunity": "배포 자동화"}],
          "topics": [{"title": "일정", "facts": ["금요일 마감"]}],
          "decided": [{"what": "금요일 마감", "why": ""}], "pending": [{"what": "예산", "needed": "견적", "impact": "착수 지연"}],
          "actions": [{"what": "견적 송부", "who": "", "due": "금요일"}],
          "research": [{"claim": "CodeDeploy 가격", "why": "견적", "query": "AWS CodeDeploy pricing"}]}
 WRITTEN = {"headline": "<mark>금요일까지 견적을 보냅니다.</mark>", "takeaways": ["예산은 미정"], "background": ["경위 단락입니다."],
-           "actions": [{"what": "견적 송부 <script>x</script>", "who": "", "due": "금요일"}],
+           "actions": [{"what": "견적 송부 <script>x</script>", "who": "", "due": "", "due_hint": "목요일 · 마감 전날", "side": "us"},
+                       {"what": "예산 회신", "who": "한빛", "due": "", "side": "them"}, {"what": "회의실 예약", "side": "?"}],
+           "deals": [{"id": "d1", "customer": "한빛", "opportunity": "배포 자동화", "budget": "", "stage": "제안"}],
            "decided": [{"title": "금요일 마감", "detail": "자세한 이유입니다."}],
            "pending": [{"title": "예산", "needed": "견적", "detail": "착수가 늦어집니다."}],
            "numbers": [{"item": "예산", "value": "1억 원", "status": "wish", "note": "부가세 별도"}, {"item": "값 없는 항목", "value": "", "status": "fact"}],
            "asks": [{"party": "", "ask": "할인", "answer": "", "status": "open"}],
            "topics": [{"id": "t1", "title": "마감 합의", "lines": ["짧은 줄"], "paras": [{"lead": "경위", "text": "긴 설명입니다."}]}]}
 STRATEGY = {"top": [{"lead": "견적 먼저", "text": "예산 논의의 기준"}],
+            "deal_asks": [{"id": "d1", "ask": ["예산은 확보됐습니까?"]}],
+            "priorities": [{"who": "AWS", "lead": "우리 쪽 우선순위", "text": "빠져야 함"}, {"who": "한빛", "lead": "빠른 착수", "text": "일정"}],
             "choices": [{"question": "예산 확정 시점", "options": [{"name": "지금", "gain": "빠름", "cost": "근거 부족"}, {"name": "견적 후", "gain": "근거", "cost": "일주일", "added": True}],
                          "pick": "견적 후", "why": "기준이 생깁니다.", "missing": "결재선", "basis": "예산 미정", "infer": True}],
             "risks": [{"lead": "근거 없는 위험", "text": "빠져야 함", "act": "", "basis": ""}, {"lead": "착수 지연", "text": "견적이 늦으면 밀림", "act": "금요일 전 송부", "basis": "금요일 마감"}],
@@ -58,9 +64,15 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
     assert page_style(short) == page_style(full) == "business" and FULL_URL in short and BRIEF_URL in full
     for html in (short, full):
         assert html.count("<svg") == 2 and "견적 송부" in html and "<script" not in html and "견적 먼저" in html
-        assert html.index('id="actions"') < html.index('id="status"') < html.index('id="strategy"') < html.index('id="topics"')
-        assert SOURCE in html and "made-up" not in html  # 검색 결과에 없던 주소는 버린다
-        assert "값 없는 항목" not in html and "제안·희망" in html and "담당 미정" in html
+        assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="actions"') < html.index('id="status"')
+        assert "<b>미확인</b> 확대 가능성 · 예산 · 결정권자 · 고객 내 지지자 · 경쟁·대안 · 고객 일정" in html and "예산은 확보됐습니까?" in html
+        assert html.index("고객·파트너 <span") < html.index("예산 회신") < html.index("담당 쪽 확인 필요") < html.index("회의실 예약")
+        assert "담당 미정" in html and "목요일 · 마감 전날" in html
+    assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
+    assert "값 없는 항목" not in full and "제안·희망" in full
+    for name in ("numbers", "asks", "topics", "refs"):  # 간결판은 결론·현황·판단·할 일·정할 것만
+        assert f'id="{name}"' in full and f'id="{name}"' not in short
+    assert "금요일 마감" not in short and "우리 쪽 우선순위" not in full and "빠른 착수" in full
     for detail in ("경위 단락입니다.", "자세한 이유입니다.", "긴 설명입니다.", "예산 확정 시점", "착수 지연", "예산 한도는 얼마입니까?"):
         assert detail in full and detail not in short.replace("필요한 것", "")
     assert full.count('class="pick"') == 1 and "추가 대안" in full
@@ -95,13 +107,24 @@ async def test_writer_is_asked_again_when_it_drops_topics_or_todos(tmp_path):
     assert len(write.calls) == 2 and "할 일(actions)" in write.calls[1][1].content and len(pub.calls) == 1
 
 
+@pytest.mark.parametrize("name,us", [("AWS", True), ("AWS 어카운트 팀", True), ("아마존 웹 서비스", True), ("AWS 파트너사", False), ("LAWSON", False), ("한빛", False), (None, False)])
+def test_our_company_is_always_aws(name, us):
+    assert business.is_us(name) is us
+
+
+def test_study_marks_our_side_and_keeps_only_customer_deals():
+    study = business.normalize_study({"parties": STUDY["parties"], "deals": [{"customer": "AWS"}, {"customer": "한빛", "id": "x"}, {"customer": ""}]})
+    assert [p["us"] for p in study["parties"]] == [True, False]
+    assert study["deals"] == [{"customer": "한빛", "id": "d1"}]
+
+
 def test_empty_sections_are_left_out():
     inp = business.v.VisualInputs(meta={k: "x" for k in ("TITLE", "DATE", "START", "END", "DURATION", "MEETING_ID", "GENERATED_AT", "MODEL_ID")},
                                   analysis={}, transcript="", terms_block="")
     for full in (False, True):
         html = business_page.render(inp, {"headline": "결과"}, "", full=full)
         assert not validate_html(html)
-        for name in ("strategy", "numbers", "asks", "figure", "refs", "status"):
+        for name in ("deals", "strategy", "numbers", "asks", "figure", "refs", "status"):
             assert f'id="{name}"' not in html
         assert "회의에서 정한 할 일이 없습니다." in html
 

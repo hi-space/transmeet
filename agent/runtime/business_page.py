@@ -1,7 +1,7 @@
 """Layout of the business page. One content dict → the brief page (opens first) and the full page.
 
-Order follows what the reader decides next: result → to-dos → decided/pending → strategy → terms →
-requests → figure → topics → sources. Sections without content are left out.
+Order follows what the reader decides next: result → deal status → strategy → to-dos → pending.
+The brief page stops there, plus the one figure; terms, requests, topics and sources are full-page only. Sections without content are left out.
 """
 from __future__ import annotations
 
@@ -10,10 +10,14 @@ from typing import Any, Dict, List, Tuple
 
 from . import visual as v
 from .brief import switch_nav
+from .business import COMPANY, is_us
 
 NUMBER_STATUS = {"agreed": ("ok", "확정"), "talking": ("diff", "협의 중"), "wish": ("na", "제안·희망"), "fact": ("na", "현황")}
 ASK_STATUS = {"yes": ("ok", "수락"), "part": ("diff", "조건부"), "no": ("diff", "거절"), "open": ("na", "답변 전")}
 VERDICT = {"ok": ("ok", "일치"), "diff": ("diff", "다름"), "info": ("na", "참고")}
+DEAL_FIELDS = (("opportunity", "사업 기회"), ("expansion", "확대 가능성"), ("stage", "단계"), ("budget", "예산"), ("decider", "결정권자"),
+               ("supporter", "고객 내 지지자"), ("competition", "경쟁·대안"), ("timeline", "고객 일정"))
+SIDES = (("us", f"우리({COMPANY})"), ("them", "고객·파트너"), ("", "담당 쪽 확인 필요"))
 INFER = '<span class="badge na">추정</span>'
 
 
@@ -36,19 +40,46 @@ def _note(label: str, value: Any) -> str:
     return f'<p class="note">{head}{v.t(value)}</p>' if str(value or "").strip() else ""
 
 
+def _due(a: Dict[str, Any]) -> str:
+    if _has(a, "due"):
+        return v.t(a["due"])
+    return "기한 미정" + (f'<p class="note"><span class="badge na">제안</span> {v.t(a["due_hint"])}</p>' if _has(a, "due_hint") else "")
+
+
+def _deals(w: Dict[str, Any]) -> str:
+    """고객마다 사업 현황. 모르는 칸은 지우지 않고 모아서 보여 준다 — 다음에 물을 것이기 때문이다."""
+    strategy = w.get("strategy") if isinstance(w.get("strategy"), dict) else {}
+    asks = {str(x.get("id")): x.get("ask") for x in v._dicts(strategy.get("deal_asks"))}
+    out = ""
+    for d in _items(w.get("deals"), "customer"):
+        rows = "".join(f"<div><dt>{name}</dt><dd>{v.t(d[key])}</dd></div>" for key, name in DEAL_FIELDS if _has(d, key))
+        unknown = " · ".join(name for key, name in DEAL_FIELDS if not _has(d, key))
+        ask = v.ul(asks.get(str(d.get("id"))))
+        out += (f'<article class="deal"><h3>{v.t(d["customer"])}</h3><dl>{rows}</dl>'
+                + (f'<p class="unknown"><b>미확인</b> {unknown}</p>' if unknown else "")
+                + (f'<div class="deal-ask"><h4>다음에 물어볼 것</h4>{ask}</div>' if ask else "") + "</article>")
+    return out
+
+
 def _actions(w: Dict[str, Any]) -> str:
-    rows = "".join(f'<tr><td>{v.t(a["what"])}</td><td>{v.t(a.get("who")) or "담당 미정"}</td><td>{v.t(a.get("due")) or "기한 미정"}</td></tr>'
-                   for a in _items(w.get("actions"), "what"))
+    items, rows = _items(w.get("actions"), "what"), ""
+    side = lambda a: a.get("side") if a.get("side") in ("us", "them") else ""  # noqa: E731
+    for key, name in SIDES:
+        group = [a for a in items if side(a) == key]
+        rows += f'<tr class="side"><th colspan="3" scope="colgroup">{name} <span class="count">{len(group)}건</span></th></tr>' if group else ""
+        rows += "".join(f'<tr><td>{v.t(a["what"])}</td><td>{v.t(a.get("who")) or "담당 미정"}</td><td>{_due(a)}</td></tr>' for a in group)
     return ('<table class="actions"><thead><tr><th>할 일</th><th>담당</th><th>기한</th></tr></thead>'
             f"<tbody>{rows}</tbody></table>") if rows else '<p class="hint">회의에서 정한 할 일이 없습니다.</p>'
 
 
 def _status(w: Dict[str, Any], full: bool) -> str:
     detail = lambda x: _note("", x.get("detail")) if full else ""  # noqa: E731
-    done = "".join(f'<li>{v.t(x["title"])}{detail(x)}</li>' for x in _items(w.get("decided"), "title"))
+    done = "".join(f'<li>{v.t(x["title"])}{detail(x)}</li>' for x in _items(w.get("decided"), "title")) if full else ""
     todo = "".join(f'<li>{v.t(x["title"])}{_note("필요한 것", x.get("needed"))}{detail(x)}</li>' for x in _items(w.get("pending"), "title"))
     if not done and not todo:
         return ""
+    if not full:
+        return f'<ul class="open" data-section="open-questions">{todo}</ul>' if todo else ""
     col = lambda cls, sec, name, lis: (  # noqa: E731
         f'<div class="{cls}" data-section="{sec}"><h3>{name}</h3>' + (f"<ul>{lis}</ul>" if lis else '<p class="hint">없음</p>') + "</div>")
     return f'<div class="pair">{col("done", "decisions", "정해진 것", done)}{col("todo", "open-questions", "아직 정할 것", todo)}</div>'
@@ -86,7 +117,8 @@ def _strategy(s: Any, full: bool) -> str:
         return out
     choices = "".join(_choice(c) for c in _items(s.get("choices"), "question"))
     out += f"<h3>결정이 필요한 것</h3>{choices}" if choices else ""
-    views = _views("상대의 우선순위", s.get("priorities")) + _views("위험", s.get("risks")) + _views("기회", s.get("chances"))
+    rivals = [x for x in v._dicts(s.get("priorities")) if not is_us(x.get("who"))]
+    views = _views("상대의 우선순위", rivals) + _views("위험", s.get("risks")) + _views("기회", s.get("chances"))
     out += f'<div class="views">{views}</div>' if views else ""
     plan = s.get("next") if isinstance(s.get("next"), dict) else {}
     cols = "".join(f"<div><h4>{name}</h4>{body}</div>" for key, name in
@@ -94,9 +126,9 @@ def _strategy(s: Any, full: bool) -> str:
     return out + (f'<h3>다음 미팅 전략</h3><div class="next">{cols}</div>' if cols else "")
 
 
-def _numbers(w: Dict[str, Any], full: bool) -> str:
+def _numbers(w: Dict[str, Any]) -> str:
     rows = "".join(f'<li><span>{v.t(x["item"])}</span><div><b>{v.t(x.get("value"))}</b>{_badge(NUMBER_STATUS, x.get("status"))}'
-                   + (_note("", x.get("note")) if full else "") + "</div></li>" for x in _items(w.get("numbers"), "item") if _has(x, "value"))
+                   + _note("", x.get("note")) + "</div></li>" for x in _items(w.get("numbers"), "item") if _has(x, "value"))
     return f'<ul class="nums">{rows}</ul>' if rows else ""
 
 
@@ -114,10 +146,10 @@ def _figure(w: Dict[str, Any]) -> str:
     return f'<figure class="overview">{svg}{v.LEGEND}<figcaption>{v.t(fig.get("caption"))}</figcaption></figure>' if svg else ""
 
 
-def _topics(w: Dict[str, Any], full: bool) -> str:
+def _topics(w: Dict[str, Any]) -> str:
     out = ""
     for i, tp in enumerate(_items(w.get("topics"), "title"), start=1):
-        paras = "".join(f'<div class="para"><h4>{v.t(p.get("lead"))}</h4><p>{v.t(p.get("text"))}</p></div>' for p in v._dicts(tp.get("paras"))) if full else ""
+        paras = "".join(f'<div class="para"><h4>{v.t(p.get("lead"))}</h4><p>{v.t(p.get("text"))}</p></div>' for p in v._dicts(tp.get("paras")))
         out += f'<article class="talk" id="topic-{i}"><h3>{v.t(tp["title"])}</h3><div>{paras or v.ul(tp.get("lines"))}</div></article>'
     return out or v.EMPTY
 
@@ -138,17 +170,18 @@ def render(inp: v.VisualInputs, w: Dict[str, Any], css: str, *, full: bool) -> s
     background = v.narrative(w.get("background")) if full else ""
     sections = [  # (id, data-section, 제목, 내용)
         ("background", "background", "배경", background),
-        ("actions", "action-items", "다음 할 일", _actions(w)),
-        ("status", "status", "정해진 것과 정할 것", _status(w, full)),
+        ("deals", "deals", "사업 현황", _deals(w)),
         ("strategy", "strategy", "전략 판단", _strategy(w.get("strategy"), full)),
-        ("numbers", "numbers", "조건과 숫자", _numbers(w, full)),
-        ("asks", "asks", "요청과 답변", _asks(w)),
+        ("actions", "action-items", "다음 할 일", _actions(w)),
+        ("status", "status", "정해진 것과 정할 것" if full else "아직 정할 것", _status(w, full)),
+        ("numbers", "numbers", "조건과 숫자", _numbers(w) if full else ""),
+        ("asks", "asks", "요청과 답변", _asks(w) if full else ""),
         ("figure", "figure", v.t(fig.get("title")) or "한눈에 보기", _figure(w)),
-        ("topics", "discussion", "주제별 설명" if full else "주제별 핵심", _topics(w, full)),
+        ("topics", "discussion", "주제별 설명", _topics(w) if full else ""),
     ]
     sections = [s for s in sections if s[3]]
     body = "".join(f'<section class="block" id="{i}" data-section="{sec}"><h2>{title}</h2>{content}</section>\n' for i, sec, title, content in sections)
-    refs = _references(w)
+    refs = _references(w) if full else ""
     body += f'<section class="block" id="refs" data-section="references">{refs}</section>\n' if refs else ""
     main = f"""{switch_nav("full" if full else "brief")}<header data-section="header"><h1>{e(m['TITLE'])}</h1><p class="meta">{e(m['DATE'])} {e(m['START'])}–{e(m['END'])} ({e(m['DURATION'])})</p></header>
 <section class="block key" id="key" data-section="tldr"><p class="lead">{v.t(w.get('headline'))}</p>{v.ul(w.get('takeaways'), 'take')}</section>
