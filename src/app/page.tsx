@@ -40,6 +40,7 @@ import MeetingActions, {
   type MeetingEndState,
 } from '@/components/MeetingActions'
 import { Meeting, Message, type MeetingBrief } from '@/types/meeting'
+import type { MeetingSchedule } from '@/types/schedule'
 import { useAudioCapture } from '@/hooks/useAudioCapture'
 import { useIOSRecording } from '@/hooks/useIOSRecording'
 import { iosRecordingChannel, iosRecordingCommand } from '@/lib/iosRecording'
@@ -184,6 +185,11 @@ export default function Home() {
 
   const [meetings, setMeetings] = useState<Meeting[]>(HAS_API ? [] : MOCK_MEETINGS)
   const [activeMeetingId, setActiveMeetingId] = useState(HAS_API ? '' : MOCK_MEETINGS[0].id)
+  const [scheduleRecord, setScheduleRecord] = useState<{ id: string; value: MeetingSchedule }>()
+  const [scheduleVersion, setScheduleVersion] = useState(0)
+  const reloadSchedule = useCallback(() => setScheduleVersion((version) => version + 1), [])
+  const scheduleRequest = useRef<AbortController>()
+  const meetingSchedule = scheduleRecord?.id === activeMeetingId ? scheduleRecord.value : undefined
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mobileBriefOpen, setMobileBriefOpen] = useState(false)
   const [desktopLayout, setDesktopLayout] = useState(false)
@@ -825,6 +831,10 @@ export default function Home() {
   const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
+      if (msg.type === 'schedule_updated') {
+        if (msg.meetingId === activeMeetingIdRef.current) reloadSchedule()
+        return
+      }
       if (msg.type === 'subtitle_stream' && msg.messageId.startsWith(REPLY_TRANSLATION_PREFIX)) {
         if (msg.phase === 'translating' || msg.phase === 'done') {
           const text = msg.phase === 'done' ? msg.translatedText : msg.partialTranslation
@@ -1631,6 +1641,7 @@ export default function Home() {
       settings.translationTarget,
       settings.translationModel,
       acceptSummaryGeneration,
+      reloadSchedule,
       setPageGenFor,
       startPageGenFor,
     ]
@@ -1643,6 +1654,7 @@ export default function Home() {
     sendAudio,
     startRecording,
     stopRecording,
+    refreshRecordingSchedule,
     prepareStt,
     requestSttStatus,
     sendSummarize,
@@ -1866,6 +1878,7 @@ export default function Home() {
       modelId: settings.translationModel,
       translationTiming: settings.translationTiming,
       speaker: 'speaker1',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       chunkMs: Math.max(
         1000,
         sttChunkDuration(settings.sttProvider, settings.sttChunkSeconds, selectedSttStatus)
@@ -2980,6 +2993,27 @@ export default function Home() {
     }
   }, [conversationVisible, activeTab])
 
+  const activeMeetingEnd = meetingEnd?.meetingId === activeMeetingId ? meetingEnd : null
+  const scheduleRevision = meetingSchedule?.revision
+  const scheduleLoaded = !!meetingSchedule
+  useEffect(() => {
+    if (wsStatus === 'connected' && activeMeetingId && scheduleLoaded)
+      refreshRecordingSchedule(activeMeetingId, scheduleRevision)
+  }, [wsStatus, activeMeetingId, scheduleLoaded, scheduleRevision, refreshRecordingSchedule])
+  const summaryInProgress = isSummarizing || isEnding(activeMeetingEnd)
+  useEffect(() => {
+    if (!HAS_API || (HAS_COGNITO && !user) || !activeMeetingId || summaryInProgress) return
+    const controller = new AbortController()
+    scheduleRequest.current = controller
+    api.notion
+      .schedule(activeMeetingId, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setScheduleRecord({ id: activeMeetingId, value })
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [activeMeetingId, scheduleVersion, summaryInProgress, wsStatus, user])
+
   // ─── Render ──────────────────────────────────────────────────────────────────
 
   // Auth gate — show loading spinner while session is being restored
@@ -3079,7 +3113,11 @@ export default function Home() {
   // 메모 탭은 대화 목록을 그리므로 대화를, 요약·페이지 탭은 회의 정보만 기다린다.
   const utilityLoadState =
     visibleUtilityTab === 'notes' ? activeMeetingLoadState : activeMeetingInfoLoadState
-  const activeMeetingEnd = meetingEnd?.meetingId === activeMeetingId ? meetingEnd : null
+  const saveMeetingSchedule = (id: string, value: MeetingSchedule) => {
+    if (activeMeetingIdRef.current !== id) return
+    scheduleRequest.current?.abort()
+    setScheduleRecord({ id, value })
+  }
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
     conversationVisible && (desktopLayout || activeTab === 'voice')
@@ -3231,6 +3269,27 @@ export default function Home() {
                 )}
               </div>
             </div>
+            {isRecording && meetingSchedule?.selected && (
+              <div
+                aria-label="녹음 중인 회의 일정"
+                className="px-3 pb-2 text-xs leading-5 text-muted lg:px-5"
+              >
+                <a
+                  className="font-medium text-ink underline"
+                  href={meetingSchedule.selected.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {meetingSchedule.selected.title}
+                </a>
+                {meetingSchedule.selected.invitees.length > 0 && (
+                  <span> · 참석 예정자 {meetingSchedule.selected.invitees.join(', ')}</span>
+                )}
+                {meetingSchedule.selected.purpose && (
+                  <p className="line-clamp-2">초대 목적 · {meetingSchedule.selected.purpose}</p>
+                )}
+              </div>
+            )}
             {desktopLayout && (activeMeeting?.brief || isBriefRefreshing) && (
               <div
                 role="status"
@@ -3438,6 +3497,9 @@ export default function Home() {
                       <SummaryPanel
                         key={activeMeetingId}
                         scheduleMeetingId={HAS_API ? activeMeetingId : undefined}
+                        schedule={meetingSchedule}
+                        onScheduleSaved={saveMeetingSchedule}
+                        onScheduleReload={reloadSchedule}
                         relatedMeetingId={activeMeetingId}
                         summary={activeMeeting?.summary}
                         hasMessages={voiceCount > 0}

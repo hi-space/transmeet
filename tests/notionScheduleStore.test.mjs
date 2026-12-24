@@ -30,31 +30,38 @@ test('capture windows use web/native part starts and byte lengths and preserve p
   assert.deepEqual(recordingWindows([], []), [])
 })
 
-function session() {
+function session({ singleEvent = false, beforeDiscovery } = {}) {
   let saved, learned
   const calls = []
   const store = loadTypeScript('infra/lambda/notion/scheduleStore.ts', {
     crypto, '@aws-sdk/lib-dynamodb': { GetCommand, UpdateCommand, TransactWriteCommand },
-    './recordingWindows': { loadRecordingWindows: async (_id, live) => live },
+    './recordingWindows': {
+      loadRecordingWindows: async (_id, live) => live,
+      recordingWindows: (parts, live) => { assert.deepEqual(parts, []); return live },
+    },
     './schedule': {
       sourceKey: JSON.stringify,
       confirmSource: s => ({ ...s, confirmed: true }),
       discoverSchedule: async (_notion, input) => {
         calls.push(input)
-        return { candidates: [a, b], sources: [source], matchId: input.transcript ? a.id : undefined }
+        await beforeDiscovery?.(input)
+        return { candidates: singleEvent ? [a] : [a, b], sources: [source],
+          matchId: singleEvent || input.transcript ? a.id : undefined }
       },
       readSchedulePage: async () => b,
     },
   }).scheduleStore
   const ddb = { async send(cmd) {
-    if (cmd instanceof GetCommand) return { Item: { schedule: saved } }
+    if (cmd instanceof GetCommand) return { Item: { schedule: saved, scheduleId: 'w1' } }
     if (cmd instanceof TransactWriteCommand) {
       const [owner, connection, update] = cmd.input.TransactItems
       assert.equal((owner.Update ?? owner.ConditionCheck).ExpressionAttributeValues[':u'], 'owner')
       assert.equal((connection.Update ?? connection.ConditionCheck).ExpressionAttributeValues[':cid'], 'w1')
       if (connection.Update) learned = connection.Update.ExpressionAttributeValues[':source']
       const data = update.Update.ExpressionAttributeValues
-      if (data[':old']) assert.equal(data[':old'], saved.revision)
+      if (data[':old'] !== saved?.revision) {
+        throw Object.assign(new Error('stale revision'), { name: 'TransactionCanceledException' })
+      }
       saved = data[':next']
     }
     return {}
@@ -97,4 +104,40 @@ test('export discovers without a prior summary and reuses its linked event on su
   assert.equal((await store.resolve(input, { reuseSelection: true })).selected.id, 'a')
   assert.equal((await store.resolve({ ...input, live: [], transcript: '' }, { reuseSelection: true })).selected.id, 'a')
   assert.equal(s.calls.length, 1)
+})
+
+test('a recording-start match is reused by summaries and exports before any audio is flushed', async () => {
+  const s = session({ singleEvent: true }), store = s.get()
+  const input = { meetingId: 'm', mode: 'recordingStart', transcript: '', live: [window] }
+  const match = await store.resolve(input)
+  assert.equal(match.selected.title, a.title)
+  assert.deepEqual((await store.get('m')).selected.invitees, a.invitees)
+  assert.equal((await store.resolve({ meetingId: 'm', transcript: 'hello' })).revision, match.revision)
+  assert.equal((await store.resolve(input, { reuseSelection: true })).revision, match.revision)
+  assert.equal(s.calls.length, 1)
+})
+
+test('ambiguous starts skip reconnect scans and remain eligible for transcript matching', async () => {
+  const s = session(), store = s.get()
+  const input = { meetingId: 'm', mode: 'recordingStart', transcript: '', live: [window] }
+  assert.equal((await store.resolve(input)).selected, undefined)
+  await store.resolve(input)
+  assert.equal(s.calls.length, 1)
+  assert.equal((await store.resolve({ ...input, mode: undefined, transcript: '출시일 논의' })).selected.id, a.id)
+  assert.equal(s.calls.length, 2)
+})
+
+test('a transcript match survives a concurrent unresolved recording-start write', async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  const s = session({ beforeDiscovery: async ({ transcript }) => {
+    if (transcript) { entered.resolve(); await release.promise }
+  } }), store = s.get()
+  const input = { meetingId: 'm', live: [window], transcript: '출시일 논의' }
+  const summary = store.resolve(input)
+  await entered.promise
+  const start = await store.resolve({ ...input, mode: 'recordingStart', transcript: '' })
+  assert.equal(start.selected, undefined)
+  release.resolve()
+  assert.equal((await summary).selected.id, a.id)
+  assert.equal((await store.get('m')).selected.id, a.id)
 })

@@ -5,7 +5,8 @@ export async function resolveSchedule(
   userId: string,
   meetingId: string,
   transcript: string,
-  timeZone?: string
+  timeZone?: string,
+  mode?: 'saved'
 ): Promise<ScheduleEntry | undefined> {
   if (!process.env.NOTION_FUNCTION) return
   try {
@@ -22,6 +23,7 @@ export async function resolveSchedule(
                 meetingId,
                 transcript: scheduleExcerpt(transcript),
                 timeZone,
+                mode,
               },
             })
           ),

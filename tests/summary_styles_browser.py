@@ -57,7 +57,8 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
     await context.add_init_script(SOCKET)
     await context.add_init_script(
         "localStorage.setItem('transmeet-settings', JSON.stringify("
-        + json.dumps({"autoSummarizeMessageCount": auto_count, "ttsAutoPlay": False})
+        + json.dumps({"autoSummarizeMessageCount": auto_count, "ttsAutoPlay": False,
+                      "audioSource": "mic", "sttProvider": "transcribe"})
         + "))"
     )
     page = await context.new_page()
@@ -79,6 +80,8 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 "timestamp": f"2026-10-28T00:0{i}:00Z",
             } for i in (1, 2)],
         }
+    if name == "recording_schedule":
+        records["meeting-1"].update(summary="", messages=[], messageCount=0)
     if initial_style:
         records["meeting-1"]["summaryStyle"] = initial_style
     templates = []
@@ -97,7 +100,9 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
 
     schedule = {"id": "notion-1", "title": "고객 킥오프", "startsAt": "2026-10-28T01:00:00Z",
                 "invitees": ["박서연"], "purpose": "일정 협의", "url": "https://www.notion.so/abc"}
-    schedule_state = {"connected": name == "schedule", "revision": "r1", "candidates": [schedule]}
+    schedule_state = {"connected": name in ("schedule", "recording_schedule"), "candidates": [schedule]}
+    if name == "schedule":
+        schedule_state["revision"] = "r1"
 
     async def route_api(route):
         request = route.request
@@ -174,14 +179,26 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         print(json.dumps({"initErrors": errors, "body": await page.locator("body").inner_text()}, ensure_ascii=False))
         await page.screenshot(path="/tmp/transmeet-summary-styles-init-failure.png", full_page=True)
         raise
-    await expect(generated).to_contain_text("자세하게")
+    if name != "recording_schedule":
+        await expect(generated).to_contain_text("자세하게")
     await page.wait_for_function("window.__testSockets.some(s => s.readyState === 1)")
 
     async def summary_requests():
         return await page.evaluate("window.__summaryRequests.filter(r => r.action === 'summarize')")
 
     try:
-        if name == "schedule":
+        if name == "recording_schedule":
+            await page.get_by_role("button", name="녹음 시작", exact=True).click()
+            await page.wait_for_function("window.__summaryRequests.some(r => r.action === 'startRecording' && r.timeZone && Date.parse(r.recordingStartedAt))")
+            schedule_state.update(revision="r1", selected=schedule)
+            await page.evaluate("""window.__testSockets.findLast(s => s.readyState === 1)
+              .emit({type:'schedule_updated', meetingId:'meeting-1'})""")
+            header = page.get_by_label("녹음 중인 회의 일정")
+            await expect(header.get_by_role("link", name="고객 킥오프")).to_be_visible()
+            await expect(header).to_contain_text("참석 예정자 박서연")
+            await expect(header).to_contain_text("초대 목적 · 일정 협의")
+            assert not await summary_requests()
+        elif name == "schedule":
             panel = page.get_by_role("region", name="Notion 회의 일정")
             await panel.get_by_role("button", name="일정 연결", exact=True).click()
             await panel.get_by_role("button", name="고객 킥오프", exact=False).click()
@@ -353,12 +370,15 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
 
 async def main():
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        browser = await pw.chromium.launch(headless=True, args=[
+            "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+        ])
         try:
             only = os.environ.get("TRANSMEET_TEST_SCENARIO")
             for name, options in [
                 ("choices", {}),
                 ("schedule", {}),
+                ("recording_schedule", {}),
                 ("automatic", {"auto_count": 2}),
                 ("end", {"initial_style": "report"}),
                 ("rest", {"initial_style": "report"}),

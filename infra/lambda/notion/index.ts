@@ -893,7 +893,8 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
 export async function handler(
   event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule },
   context: Context
-): Promise<APIGatewayProxyResult | void | import('../../../src/types/schedule').ScheduleEntry | null> {
+): Promise<APIGatewayProxyResult | void | import('../../../src/types/schedule').ScheduleEntry |
+  Pick<import('../../../src/types/schedule').MeetingSchedule, 'revision' | 'selected'> | null> {
   // API Gateway 이벤트의 최상위 키는 요청자가 정할 수 없어 HTTP 로 작업을 흉내 낼 수 없다
   if ('scheduleWarm' in event) {
     const store = await schedules(event.scheduleWarm)
@@ -904,7 +905,10 @@ export async function handler(
     const input = event.scheduleResolve
     const store = await schedules(input.userId)
     if (!store || !await ownsMeeting(ddb, input.meetingId, input.userId)) return null
-    return (await store.resolve(input)).selected ?? null
+    const { selected, revision } = input.mode === 'saved' || input.mode === 'snapshot'
+      ? await store.get(input.meetingId) : await store.resolve(input)
+    if (input.mode === 'recordingStart' || input.mode === 'snapshot') return { selected, revision }
+    return selected ?? null
   }
   if ('notionJob' in event) return runExport(event.notionJob, context)
   try {

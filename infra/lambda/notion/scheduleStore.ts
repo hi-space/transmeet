@@ -15,7 +15,7 @@ import {
   type ScheduleCandidate,
   type ScheduleSource,
 } from './schedule'
-import { loadRecordingWindows, type RecordingWindow } from './recordingWindows'
+import { loadRecordingWindows, recordingWindows, type RecordingWindow } from './recordingWindows'
 import { parseNotionLink, UserError } from './target'
 
 export interface ScheduleSettings {
@@ -33,6 +33,7 @@ interface Saved {
   manual?: boolean
   checkedAt?: number
   fingerprint?: string
+  atRecordingStart?: boolean
 }
 
 export interface ResolveSchedule {
@@ -41,6 +42,7 @@ export interface ResolveSchedule {
   transcript: string
   live?: RecordingWindow[]
   timeZone?: string
+  mode?: 'recordingStart' | 'snapshot' | 'saved'
 }
 
 function entry({
@@ -206,8 +208,16 @@ export function scheduleStore(
     },
     async resolve(input: ResolveSchedule, { reuseSelection = false } = {}) {
       const previous = await load(input.meetingId)
-      if (previous?.manual || (reuseSelection && previous?.selectedId)) return view(previous)
-      const windows = await loadRecordingWindows(input.meetingId, input.live ?? [])
+      const starting = input.mode === 'recordingStart'
+      if (
+        previous?.manual ||
+        (previous?.selectedId && (starting || previous.atRecordingStart || reuseSelection)) ||
+        (starting && previous?.atRecordingStart)
+      )
+        return view(previous)
+      const windows = starting
+        ? recordingWindows([], input.live ?? [])
+        : await loadRecordingWindows(input.meetingId, input.live ?? [])
       if (!windows.length) return view()
       const timeZone = validZone(input.timeZone) ?? defaultZone
       const fingerprint = createHash('sha256')
@@ -229,24 +239,39 @@ export function scheduleStore(
         revision: randomUUID(),
         checkedAt: Date.now(),
         fingerprint,
+        atRecordingStart: starting,
         candidates: result.candidates.slice(0, 16),
         selectedId: result.matchId,
       }
-      try {
-        await save(input.meetingId, previous, next)
-      } catch (error) {
-        if ((error as Error).name !== 'TransactionCanceledException') throw error
-        const current = await ddb.send(
-          new GetCommand({
-            TableName: table,
-            Key: connection,
-            ConsistentRead: true,
-            ProjectionExpression: 'scheduleId',
-          })
-        )
-        return current.Item?.scheduleId === connectionId
-          ? view(await load(input.meetingId))
-          : view()
+      let expected = previous
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await save(input.meetingId, expected, next)
+          break
+        } catch (error) {
+          if ((error as Error).name !== 'TransactionCanceledException') throw error
+          const current = await ddb.send(
+            new GetCommand({
+              TableName: table,
+              Key: connection,
+              ConsistentRead: true,
+              ProjectionExpression: 'scheduleId',
+            })
+          )
+          if (current.Item?.scheduleId !== connectionId) return view()
+          expected = await load(input.meetingId)
+          // A very short recording can finish while the initial time-only scan is in flight.
+          // Publish the transcript match if that scan only stored unresolved candidates.
+          if (
+            attempt ||
+            starting ||
+            !next.selectedId ||
+            !expected?.atRecordingStart ||
+            expected.manual ||
+            expected.selectedId
+          )
+            return view(expected)
+        }
       }
       // The selection is durable even if updating the per-user discovery hints fails.
       try {

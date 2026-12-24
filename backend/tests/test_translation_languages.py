@@ -1,6 +1,9 @@
 """Exercise real subtitle/translation behavior across the language boundary."""
 import asyncio
+import json
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -38,6 +41,45 @@ def translation_service(monkeypatch):
 
 def final_events(ws):
     return [call.args[0] for call in ws.send_json.call_args_list if call.args[0].get("phase") == "done"]
+
+
+async def test_live_translation_can_start_before_match_and_use_updated_invite(translation_service, monkeypatch):
+    ws, _ = translation_service
+    state = ws_handler.ConnectionState(ws=ws, user_id="owner", meeting_id="m")
+    state.schedule = ws_handler._schedule_for(state.user_id, state.meeting_id)
+    snapshot = replace(state)
+    gate = asyncio.Event()
+    selected = {"title": "Atlas", "invitees": ["서연"], "purpose": "용어 검토"}
+
+    async def lookup(*args, mode):
+        await gate.wait()
+        return {"selected": selected, "revision": "1"} if mode == "recordingStart" else {"revision": "2"}
+
+    monkeypatch.setattr(ws_handler.config, "NOTION_FUNCTION", "notion")
+    monkeypatch.setattr(ws_handler, "resolve_schedule", lookup)
+    monkeypatch.setattr(ws_handler, "_persist_message", AsyncMock())
+    now = datetime.now(timezone.utc)
+    ws_handler._load_recording_schedule(state, now)
+    pending = state.schedule.lookup
+    ws_handler._load_recording_schedule(state, now)
+    assert state.schedule.lookup is pending
+
+    async def translate():
+        await ws_handler._process_segment(ws, "Review Atlas.", "speaker1", "en", snapshot, "now")
+        return ws.requests[-1]["messages"][0]["content"]
+
+    original = [{"text": "<source>Review Atlas.</source>"}]
+    assert await translate() == original
+    gate.set()
+    await pending
+    context, source = await translate()
+    assert json.loads(context["text"]) == selected and source == original[0]
+    assert ws_handler._schedule_for("other owner", "m").selected is None
+    assert ws_handler._schedule_for("owner", "other meeting").selected is None
+    # Manual unlink also reaches the snapshots held by a long-lived streaming engine.
+    ws_handler._load_recording_schedule(state)
+    await state.schedule.lookup
+    assert await translate() == original
 
 
 @pytest.mark.parametrize("provider", ["whisper", "qwen3-asr", "nemotron"])

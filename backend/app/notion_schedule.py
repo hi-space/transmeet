@@ -10,7 +10,8 @@ from .config import config
 logger = logging.getLogger(__name__)
 
 
-async def resolve_schedule(meeting_id: str, owner: str, transcript: str, live: list, time_zone: str | None) -> dict | None:
+async def resolve_schedule(meeting_id: str, owner: str, transcript: str, live: list,
+                           time_zone: str | None, *, mode: str | None = None) -> dict | None:
     if not config.NOTION_FUNCTION or not owner:
         return None
     try:
@@ -23,6 +24,7 @@ async def resolve_schedule(meeting_id: str, owner: str, transcript: str, live: l
                 Payload=json.dumps({"scheduleResolve": {
                     "meetingId": meeting_id, "userId": owner, "live": live,
                     "transcript": transcript, "timeZone": time_zone,
+                    **({"mode": mode} if mode else {}),
                 }}, ensure_ascii=False).encode(),
             )
             async with result["Payload"] as stream:

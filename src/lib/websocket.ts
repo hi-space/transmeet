@@ -193,6 +193,7 @@ export interface MessagesClearedServerMessage {
 }
 
 export type WsServerMessage =
+  | { type: 'schedule_updated'; meetingId: string }
   | MessagesClearedServerMessage
   | ImportUploadUrlServerMessage
   | ImportStatusServerMessage

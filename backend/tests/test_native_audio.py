@@ -116,6 +116,31 @@ def parts(env):
     return {k: v for k, v in env.s3.objects.items() if "/parts/" in k}
 
 
+@pytest.mark.parametrize("native", [True, False])
+async def test_schedule_uses_capture_time_even_if_socket_opens_later(services, monkeypatch, native):
+    calls = []
+
+    async def resolve(mid, owner, transcript, windows, zone, *, mode):
+        calls.append((mid, owner, transcript, windows, zone, mode))
+        return {"revision": "r1"}
+
+    monkeypatch.setattr(ws_handler.config, "NOTION_FUNCTION", "notion")
+    monkeypatch.setattr(ws_handler, "resolve_schedule", resolve)
+    options = {"timeZone": "Asia/Seoul"}
+    if native:
+        events = await connect([start(**options), chunk(), chunk(), STOP])
+    else:
+        options.update(action="startRecording", meetingId=MID, sttProvider="transcribe",
+                       recordingStartedAt=CAPTURED)
+        events = await connect([options, options, {"action": "stopRecording"}])
+    assert len(calls) == 1
+    mid, owner, transcript, windows, zone, mode = calls[0]
+    assert (mid, owner, transcript, zone, mode) == (MID, "user", "", "Asia/Seoul", "recordingStart")
+    assert windows == [{"start": "2026-12-14T01:02:03.456000+00:00",
+                        "end": "2026-12-14T01:02:03.457000+00:00"}]
+    assert {"type": "schedule_updated", "meetingId": MID} in events
+
+
 async def test_reconnect_reacknowledges_durable_chunk_and_drains_subtitles_once(services):
     first = await connect([start(), chunk(), STOP])
     assert [e["type"] for e in first] == [

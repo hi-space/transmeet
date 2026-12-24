@@ -7,13 +7,20 @@ import type { MeetingSchedule } from '@/types/schedule'
 export default function NotionSchedule({
   meetingId,
   generating,
+  schedule,
+  onSaved,
+  onReload,
+  showDetails,
   onChange,
 }: {
   meetingId: string
   generating: boolean
+  schedule?: MeetingSchedule
+  onSaved: (meetingId: string, value: MeetingSchedule) => void
+  onReload: () => void
+  showDetails: boolean
   onChange?: () => void
 }) {
-  const [schedule, setSchedule] = useState<MeetingSchedule>()
   const [editing, setEditing] = useState(false)
   const [link, setLink] = useState('')
   const [saving, setSaving] = useState(false)
@@ -25,18 +32,6 @@ export default function NotionSchedule({
       alive.current = false
     }
   }, [])
-
-  useEffect(() => {
-    if (generating) return
-    const controller = new AbortController()
-    api.notion
-      .schedule(meetingId, controller.signal)
-      .then((value) => {
-        if (!controller.signal.aborted) setSchedule(value)
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [meetingId, generating])
 
   if (!schedule?.connected) return null
   const selected = schedule.selected
@@ -50,16 +45,15 @@ export default function NotionSchedule({
         ...choice,
         revision: schedule?.revision,
       })
+      onSaved(meetingId, next)
       if (!alive.current) return
-      setSchedule(next)
       setEditing(false)
       setLink('')
       if (next.selected?.id !== selected?.id || 'url' in choice) onChange?.()
     } catch (cause) {
       if (!alive.current) return
       setError(apiErrorMessage(cause, '일정을 연결하지 못했습니다. 다시 시도해 주세요.'))
-      const latest = await api.notion.schedule(meetingId).catch(() => undefined)
-      if (alive.current && latest) setSchedule(latest)
+      onReload()
     } finally {
       if (alive.current) setSaving(false)
     }
@@ -94,6 +88,12 @@ export default function NotionSchedule({
           {editing ? '닫기' : selected ? '변경' : '일정 연결'}
         </button>
       </div>
+      {showDetails && selected && (
+        <div className="mt-1 space-y-0.5 break-words text-muted">
+          {selected.invitees.length > 0 && <p>참석 예정자 · {selected.invitees.join(', ')}</p>}
+          {selected.purpose && <p>초대 목적 · {selected.purpose}</p>}
+        </div>
+      )}
       {editing && (
         <div className="mt-2 space-y-2">
           {schedule.candidates.map((candidate) => (

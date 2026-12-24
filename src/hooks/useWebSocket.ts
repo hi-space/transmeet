@@ -46,6 +46,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
   const pongTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const onMessageRef = useRef(onMessage)
   const meetingIdRef = useRef(meetingId)
+  const captureStart = useRef<{ meetingId?: string; time: string }>()
   // Track whether the current session should reconnect on unexpected close
   const shouldReconnectRef = useRef(false)
   // Track the meetingId of the active connection to avoid redundant reconnects
@@ -440,12 +441,18 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       speaker?: string
       translationTiming?: string
     }): void => {
+      const meetingId = meetingIdRef.current
+      if (!captureStart.current || captureStart.current.meetingId !== meetingId) {
+        captureStart.current = { meetingId, time: new Date().toISOString() }
+      }
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return
       ws.send(
         JSON.stringify({
           action: 'startRecording',
-          meetingId: meetingIdRef.current,
+          meetingId,
+          recordingStartedAt: captureStart.current.time,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           ...opts,
         })
       )
@@ -455,9 +462,16 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
   )
 
   const stopRecording = useCallback((): void => {
+    captureStart.current = undefined
     const ws = wsRef.current
     if (!ws || ws.readyState !== WebSocket.OPEN) return
     ws.send(JSON.stringify({ action: 'stopRecording', meetingId: meetingIdRef.current }))
+  }, [])
+
+  const refreshRecordingSchedule = useCallback((meetingId: string, revision?: string) => {
+    const ws = wsRef.current
+    if (ws?.readyState === WebSocket.OPEN && connectedMeetingIdRef.current === meetingId)
+      ws.send(JSON.stringify({ action: 'refreshRecordingSchedule', meetingId, revision }))
   }, [])
 
   const sendSttRequest = useCallback(
@@ -699,6 +713,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     sendAudio,
     startRecording,
     stopRecording,
+    refreshRecordingSchedule,
     prepareStt,
     requestSttStatus,
     sendSummarize,
