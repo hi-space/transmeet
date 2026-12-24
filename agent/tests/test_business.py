@@ -20,7 +20,7 @@ STUDY = {"terms": [{"term": "CodeDeploy", "variants": ["코드 디플로이"], "
          "actions": [{"what": "견적 송부", "who": "", "due": "금요일"}],
          "research": [{"claim": "CodeDeploy 가격", "why": "견적", "query": "AWS CodeDeploy pricing"}]}
 WRITTEN = {"headline": "<mark>금요일까지 견적을 보냅니다.</mark>", "takeaways": ["예산은 미정"], "background": ["경위 단락입니다."],
-           "actions": [{"what": "견적 송부 <script>x</script>", "who": "", "due": "", "due_hint": "목요일 · 마감 전날", "side": "us"},
+           "actions": [{"what": "견적 송부 <script>x</script>", "who": "", "due": "", "side": "us"},
                        {"what": "예산 회신", "who": "한빛", "due": "", "side": "them"}, {"what": "회의실 예약", "side": "?"}],
            "deals": [{"id": "d1", "customer": "한빛", "opportunity": "배포 자동화", "budget": "", "stage": "제안"}],
            "decided": [{"title": "금요일 마감", "detail": "자세한 이유입니다."}],
@@ -50,6 +50,7 @@ def models(**over):
                                {"title": "지어낸 출처", "url": "https://example.com/made-up", "verdict": "ok", "note": ""}]})]),
         "strategy": FakeChatModel(responses=[js(STRATEGY)]), "write": FakeChatModel(responses=[js(WRITTEN)]),
         "figure": FakeChatModel(responses=[js({"title": "추진 일정", "kind": "timeline", "design": "두 단계", "caption": "금요일이 기준입니다."})]),
+        "deadline": FakeChatModel(responses=[js({"hints": [{"n": 0, "date": "목요일", "why": "마감 전날"}, {"n": 9, "date": "없는 할 일", "why": ""}, {"n": 1, "date": "", "why": "날짜 없음"}]})]),
         "draw": FakeChatModel(responses=[ai(SVG), ai(SVG)]),
         "review": FakeChatModel(responses=[js({"fixes": [{"path": "strategy.risks.0.lead", "problem": "근거 없음", "text": ""}]})]),
         **over}
@@ -67,7 +68,7 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
         assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="actions"') < html.index('id="status"')
         assert "<b>미확인</b> 확대 가능성 · 예산 · 결정권자 · 고객 내 지지자 · 경쟁·대안 · 고객 일정" in html and "예산은 확보됐습니까?" in html
         assert html.index("고객·파트너 <span") < html.index("예산 회신") < html.index("담당 쪽 확인 필요") < html.index("회의실 예약")
-        assert "담당 미정" in html and "목요일 · 마감 전날" in html
+        assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
     assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
     assert "값 없는 항목" not in full and "제안·희망" in full
     for name in ("numbers", "asks", "topics", "refs"):  # 간결판은 결론·현황·판단·할 일·정할 것만
@@ -83,7 +84,8 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
 
 async def test_business_page_survives_missing_figure_research_and_review(tmp_path):
     pub = Recorder()
-    broken = models(figure=FakeChatModel(responses=[RuntimeError("x")]), review=FakeChatModel(responses=[RuntimeError("x")]))
+    broken = models(figure=FakeChatModel(responses=[RuntimeError("x")]), review=FakeChatModel(responses=[RuntimeError("x")]),
+                    deadline=FakeChatModel(responses=[RuntimeError("x")]))
     await run(make_deps(tmp_path, broken, publisher=pub), BUSINESS)  # 웹 검색 없음
     assert "<svg" not in pub.calls[0][1] and 'id="refs"' not in pub.calls[0][1] and "견적 먼저" in pub.calls[0][1]
 
@@ -129,7 +131,7 @@ def test_empty_sections_are_left_out():
         assert "회의에서 정한 할 일이 없습니다." in html
 
 
-@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review"])
+@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review", "deadline"])
 def test_business_prompts_load(name):
     text = business.system(f"business/{name}")
     assert "비즈니스 미팅 전문 에이전트" in text and "이 단계" in text

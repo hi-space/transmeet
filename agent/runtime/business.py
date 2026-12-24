@@ -1,6 +1,6 @@
 """The business-meeting agent: its own reading of the meeting, from analysis to layout.
 
-study → research → (strategy ∥ write ∥ figure) → review → render (`business_page.py`)
+study → research → (strategy ∥ write ∥ figure) → (review ∥ deadline) → render (`business_page.py`)
 
 It shares only content-neutral machinery with the technical page (`visual.py`): model calls, SVG
 drawing, validation and publishing. The writer gives every item a short and a detailed value, so
@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import re
+from datetime import date
 from typing import Any, Callable, Dict, List, Optional
 
 from langchain_core.messages import ToolMessage
@@ -148,6 +149,31 @@ async def review(llm, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dic
     return v._dicts(data.get("fixes"))
 
 
+async def suggest_due(llm, inp: v.VisualInputs, study: Dict[str, Any], actions: Any, usage: Dict[str, int]) -> Dict[int, str]:
+    """기한이 빈 할 일의 제안 기한. 본문과 함께 시키면 자주 빠뜨려서 따로 묻는다. {할 일 위치: 글}"""
+    todo = {i: a for i, a in enumerate(v._dicts(actions)) if not str(a.get("due") or "").strip()}
+    if not todo:
+        return {}
+    day = inp.meta["DATE"]
+    try:
+        day += f" ({'월화수목금토일'[date.fromisoformat(day).weekday()]}요일)"
+    except ValueError:
+        pass
+    listed = [{"n": i, "what": a.get("what"), "who": a.get("who")} for i, a in todo.items()]
+    user = f"회의일: {day}\n\n### 기한이 빈 할 일\n```json\n{v._dump(listed)}\n```\n\n{_study_block(study)}"
+    try:
+        data = await v._call_json(llm, system("business/deadline"), user, usage)
+    except Exception as e:  # 제안이 없어도 페이지는 나간다
+        logger.warning("[business] no suggested deadlines: %s", e)
+        return {}
+    out = {}
+    for h in v._dicts(data.get("hints")):
+        text = " · ".join(str(h[k]).strip() for k in ("date", "why") if str(h.get(k) or "").strip())
+        if h.get("n") in todo and str(h.get("date") or "").strip():
+            out[h["n"]] = text
+    return out
+
+
 async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]],
                   usage: Dict[str, int], save: Optional[Callable[[str, Any], None]] = None) -> Dict[str, Any]:
     """검토까지 끝난 페이지 내용. `figure.svgs` 를 빼면 전부 글이다."""
@@ -159,11 +185,14 @@ async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any],
     if save:
         save("business/draft.json", final)
     events.emit(events.status("판단의 근거와 숫자를 회의 기록과 대조합니다"))
-    try:
-        fixes = await review(llm_for("review"), inp, study, refs, final, usage)
-    except Exception as e:  # 검토가 실패해도 쓴 본문으로 발행한다
-        logger.warning("[business] review failed, publishing unreviewed text: %s", e)
+    fixes, hints = await asyncio.gather(
+        review(llm_for("review"), inp, study, refs, final, usage),
+        suggest_due(llm_for("deadline"), inp, study, final.get("actions"), usage), return_exceptions=True)
+    if isinstance(fixes, BaseException):  # 검토가 실패해도 쓴 본문으로 발행한다
+        logger.warning("[business] review failed, publishing unreviewed text: %s", fixes)
         fixes = []
     final = json.loads(json.dumps(final))
     events.emit(events.status(f"검토에서 {v.apply_fixes(final, fixes)}곳을 고쳤습니다"))
+    if isinstance(hints, dict):
+        final["actions"] = [{**a, "due_hint": hints.get(i, "")} for i, a in enumerate(v._dicts(final.get("actions")))]
     return {**final, "references": refs, "figure": figure}
