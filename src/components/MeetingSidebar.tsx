@@ -503,7 +503,7 @@ export default function MeetingSidebar({
                               >
                                 <div className="flex min-w-0 items-center gap-2 pr-7">
                                   <span
-                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-[rgb(var(--ink))]' : 'bg-[rgb(var(--muted))]'}`}
+                                    className={`meeting-status-dot h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-[rgb(var(--ink))]' : 'bg-[rgb(var(--muted))]'}`}
                                   />
                                   <span
                                     className="truncate text-[0.8125rem] font-medium text-ink"
