@@ -27,15 +27,20 @@
 .fold[open]>summary{margin-bottom:14px}
 .fold>summary::after{content:"";flex:none;width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:rotate(45deg)}
 .fold[open]>summary::after{transform:rotate(-135deg)}
-.cards{columns:2;column-gap:20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin:0 0 20px;break-inside:avoid}
+.card{display:grid;grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:auto 1fr;column-gap:36px;padding:28px 0;border-top:1px solid var(--line);break-inside:avoid}
+.card:first-child{border-top:0;padding-top:0}
+.card:last-child{padding-bottom:0}
+.card>*{grid-column:1}
+.card:not(:has(figure))>*{grid-column:1/-1}
 .card h3{margin:0 0 8px;font-size:19px}
 .card .bul>li{margin:4px 0}
-.card figure{margin-top:16px}
+.card figure{grid-column:2;grid-row:1/span 2}
+@media (max-width:960px){
+  .card{display:block;padding:22px 0}
+  .card figure{margin-top:16px;max-width:560px}
+}
 @media (max-width:760px){
   .brief{padding:14px 14px 48px}
-  .cards{columns:1}
-  .card{padding:16px}
   .bg>li{grid-template-columns:minmax(0,1fr)!important}
 }
 @media print{
