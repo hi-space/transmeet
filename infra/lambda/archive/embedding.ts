@@ -1,7 +1,8 @@
 import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime'
 import { EMBEDDING_MODEL, VECTOR_DIMENSIONS } from './vectorConfig'
 
-const client = new BedrockRuntimeClient({})
+// Indexing a whole archive exceeds the per-minute token quota, so wait it out instead of failing.
+const client = new BedrockRuntimeClient({ maxAttempts: 8, retryMode: 'adaptive' })
 export async function embed(
   texts: string[],
   inputType: 'search_query' | 'search_document',

@@ -15,6 +15,7 @@ class TransactWriteCommand extends Command {}
 class BatchGetCommand extends Command {}
 class SearchVectorsCommand extends Command {}
 class InvokeModelCommand extends Command {}
+class ConverseCommand extends Command {}
 
 const timestamp = '2026-12-01T09:00:00Z'
 const question = '출시를 미룬 이유가 뭐였지?'
@@ -83,9 +84,22 @@ function archiveFixture(t) {
     queries: [],
     outage: false,
     beforeIndexWrite: null,
+    topicCalls: [],
+    topics: [{ label: '배포 보류', aliases: ['배포를 보류'] }],
   }
   const bedrock = {
-    async send({ input }) {
+    async send(command) {
+      const { input } = command
+      if (command instanceof ConverseCommand) {
+        const prompt = input.messages[0].content[0].text
+        state.topicCalls.push(prompt)
+        assert.ok(!prompt.includes('사적인 메모'))
+        if (state.topicOutage) throw new Error('Topic model unavailable')
+        return {
+          stopReason: 'tool_use',
+          output: { message: { content: [{ toolUse: { input: { topics: state.topics } } }] } },
+        }
+      }
       const body = JSON.parse(input.body)
       state.batches.push(body)
       if (state.embeddingOutage) throw new Error('Bedrock unavailable')
@@ -107,7 +121,7 @@ function archiveFixture(t) {
         return { Item: p.TableName === 'archive' ? state.cache : meeting }
       }
       if (command instanceof QueryCommand) {
-        if (p.IndexName) return { Items: [{ meetingId: 'm1' }] }
+        if (p.IndexName) return { Items: [{ meetingId: 'm1' }, ...(state.others ?? [])] }
         if (p.TableName === 'messages') return { Items: state.messages }
         return { Items: Array.from(state.vectors.values()) }
       }
@@ -139,7 +153,12 @@ function archiveFixture(t) {
       }
       if (command instanceof UpdateCommand) {
         assert.equal(p.ExpressionAttributeValues[':rev'], state.cache.revision)
-        if (p.UpdateExpression.startsWith('SET vectorFailedAt'))
+        if (p.UpdateExpression.startsWith('SET #document')) {
+          state.cache.document = p.ExpressionAttributeValues[':document']
+          state.cache.topicsSource = p.ExpressionAttributeValues[':source']
+        } else if (p.UpdateExpression.startsWith('SET vectorQueuedAt')) {
+          state.cache.vectorQueuedAt = p.ExpressionAttributeValues[':now']
+        } else if (p.UpdateExpression.startsWith('SET vectorFailedAt'))
           state.cache.vectorFailedAt = Date.now()
         else {
           state.cache.vectorRevision = state.cache.revision
@@ -165,6 +184,10 @@ function archiveFixture(t) {
         }
       }
       if (command instanceof BatchGetCommand) {
+        if (p.RequestItems.archive) {
+          const found = p.RequestItems.archive.Keys.map((k) => state.archives?.[k.meetingId])
+          return { Responses: { archive: found.filter(Boolean) } }
+        }
         const req = p.RequestItems.messages
         assert.ok(req.ConsistentRead)
         const data = req.Keys.flatMap(({ meetingId, sk }) => {
@@ -196,6 +219,7 @@ function archiveFixture(t) {
         }
       },
       InvokeModelCommand,
+      ConverseCommand,
     },
   }
   const { handler: search } = loadTypeScript('infra/lambda/archive/index.ts', deps)
@@ -246,6 +270,67 @@ test('cold archive, stream indexing, semantic-only evidence, model reuse and key
   const lexical = await query('결제')
   assert.equal(lexical.semanticStatus, 'unavailable')
   assert.equal(lexical.results[0].evidence[0].messageId, 'b')
+})
+
+test('topics follow the summary, survive other edits, and retry apart from passages', async (t) => {
+  const { state, meeting, query, index } = archiveFixture(t)
+  meeting.summary = '배포를 보류하기로 했다.'
+  const cold = await query()
+  assert.equal(cold.topicsPending, true)
+  assert.deepEqual(cold.results[0].topics, [])
+
+  state.topicOutage = true
+  await assert.rejects(index(), /Topic model unavailable/)
+  assert.equal(state.cache.vectorRevision, state.cache.revision)
+  assert.equal((await query()).topicsPending, true)
+  state.topicOutage = false
+  // Another meeting of this owner already uses this name; a stranger's topics must not leak in.
+  state.others = [{ meetingId: 'm0' }, { meetingId: 'foreign' }, { meetingId: 'legacy' }]
+  const saved = (label, extra) => ({
+    userId: 'owner',
+    topicsSource: 's',
+    document: { topics: [{ key: 'hold', label }] },
+    ...extra,
+  })
+  state.archives = {
+    m0: saved('배포보류'),
+    foreign: saved('남의 주제', { userId: 'stranger' }),
+    legacy: saved('이제', { topicsSource: undefined }),
+  }
+  await index()
+  assert.match(state.topicCalls.at(-1), /<existing_tags>\n배포보류\n<\/existing_tags>/)
+  const ready = await query()
+  assert.equal(ready.topicsPending, false)
+  assert.deepEqual(
+    ready.results[0].topics.map((x) => [x.key, x.messageId]),
+    [['hold', 'a']]
+  )
+
+  const calls = state.topicCalls.length
+  meeting.updatedAt = 'v2'
+  assert.equal((await query()).results[0].topics[0].key, 'hold')
+  await index()
+  await index()
+  assert.equal(state.topicCalls.length, calls)
+  meeting.summary = '결제 점검을 마쳤다.'
+  assert.equal((await query()).topicsPending, true)
+  await index()
+  assert.equal(state.topicCalls.length, calls + 1)
+})
+
+test('archives written before topic extraction hide frequent words and are queued again', async (t) => {
+  const { state, query, index } = archiveFixture(t)
+  await query()
+  await index()
+  delete state.cache.topicsSource
+  state.cache.vectorQueuedAt = 0
+  state.cache.document.topics = [{ key: '이제', label: '이제' }]
+  const page = await query()
+  assert.deepEqual(page.results[0].topics, [])
+  assert.equal(page.topicsPending, true)
+  assert.ok(state.cache.vectorQueuedAt > 0)
+  await index()
+  assert.equal((await query()).results[0].topics[0].label, '배포 보류')
 })
 
 test('reject stale citations, purge deleted revisions, and prevent resurrection by old workers', async (t) => {

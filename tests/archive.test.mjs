@@ -3,8 +3,14 @@ import test from 'node:test'
 import crypto from 'node:crypto'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
-const { buildArchiveDocument, searchArchive, withTranscriptHits, needsTranscript } =
-  loadTypeScript('src/lib/archive.ts')
+const {
+  buildArchiveDocument,
+  canonicalTopics,
+  rankRelated,
+  searchArchive,
+  withTranscriptHits,
+  needsTranscript,
+} = loadTypeScript('src/lib/archive.ts')
 const speaker = (id, originalText, extra = {}) => ({
   id,
   originalText,
@@ -38,6 +44,81 @@ test('related meetings share normalized, possibly multiword topics and return or
   assert.ok(results[0].matchedTopics.includes('pilot north'))
   assert.equal(results[0].evidence[0].messageId, 'b1')
   assert.equal(searchArchive([b], { q: '기밀' }).results.length, 0)
+})
+
+test('filler speech never becomes a topic or relates two meetings', () => {
+  const filler = 'So uh like 이제 지금 그러니까 이런 있는 거죠'
+  const docs = ['a', 'b'].map((id) =>
+    buildArchiveDocument(
+      meeting(id, '주간 점검'),
+      Array.from({ length: 30 }, (_, i) => speaker(id + i, filler))
+    )
+  )
+  assert.deepEqual(docs[0].topics, [])
+  assert.deepEqual(searchArchive(docs, { relatedTo: 'a' }, docs[0]).results, [])
+})
+
+test('topics keep one key across spellings and cite only utterances that name them', () => {
+  const vocabulary = [
+    { key: 'physical ai', label: 'Physical AI' },
+    { key: 'lg chem 엣지 배포', label: 'LG Chem 엣지 배포', aliases: ['LG화학'] },
+  ]
+  const topics = canonicalTopics(
+    '[LG화학] 점검',
+    [
+      { label: 'LG 화학', aliases: ['LG Chem'] },
+      { label: '피지컬 AI', aliases: ['physical-AI'] },
+      { label: '예산 승인', aliases: [] },
+      { label: 'LG', aliases: [] },
+      { label: '로봇 데이터 파이프라인', aliases: [] },
+    ],
+    vocabulary
+  )
+  assert.deepEqual(
+    topics.map((t) => t.key),
+    ['lg화학', 'physical ai', '예산 승인', 'lg', '로봇 데이터 파이프라인']
+  )
+  const doc = buildArchiveDocument(
+    meeting('a', '[LG화학] 점검'),
+    [
+      speaker('algorithm', 'The algorithm works.'),
+      speaker('chem', 'LG Chem 일정을 봅시다.'),
+      speaker('partial', '데이터 정리'),
+      speaker('words', '로봇에서 모은 데이터를 파이프라인에 올립니다.'),
+      speaker('mine', '예산 승인', { speaker: 'me' }),
+    ],
+    topics
+  )
+  assert.deepEqual(
+    doc.topics.map((t) => t.messageId),
+    ['chem', undefined, undefined, 'chem', 'words']
+  )
+  assert.equal(searchArchive([doc], { q: '피지컬' }).results.length, 0)
+  assert.equal(searchArchive([doc], { q: 'physical' }).results.length, 1)
+})
+
+test('subjects found across most of the archive do not relate meetings by themselves', () => {
+  const docs = Array.from({ length: 12 }, (_, i) =>
+    buildArchiveDocument(
+      meeting('m' + i, '점검 ' + i),
+      [],
+      [
+        { key: 'broad', label: 'broad' },
+        ...(i < 2 ? [{ key: 'rare', label: 'rare' }] : []),
+        ...(i < 3 ? [{ key: 'some', label: 'some' }] : []),
+      ]
+    )
+  )
+  const page = searchArchive(docs, { relatedTo: 'm0' }, docs[0])
+  assert.equal(page.results.length, 11)
+  const ranked = rankRelated(page.results, page.corpus)
+  assert.deepEqual(
+    ranked.map((r) => [r.meetingId, r.matchedTopics]),
+    [
+      ['m1', ['rare', 'some']],
+      ['m2', ['some']],
+    ]
+  )
 })
 
 test('search finds a late utterance and the matching passage beyond the initial quote', () => {

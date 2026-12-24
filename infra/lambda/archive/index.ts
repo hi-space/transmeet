@@ -8,9 +8,11 @@ import {
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { archiveRevision, revisionFields } from './revision'
+import { topicsSource } from './topics'
 import { semanticSearch, type VectorSource } from './semanticSearch'
 import {
   buildArchiveDocument,
+  namedTopics,
   searchArchive,
   needsTranscript,
   withTranscriptHits,
@@ -32,7 +34,7 @@ const respond = (statusCode: number, body: unknown) => ({
   headers,
   body: JSON.stringify(body),
 })
-type IndexedDocument = ArchiveDocument & VectorSource
+type IndexedDocument = ArchiveDocument & VectorSource & { topicsPending: boolean }
 
 // Always check the current owner on the base table, even on a cache hit or stale GSI entry.
 async function documentFor(
@@ -59,7 +61,10 @@ async function documentFor(
   if (!item || item.userId !== userId) return
   if (item.messageCount === 0 && !item.hasAudio && !item.summary && !item.brief) return
   const revision = archiveRevision(item)
+  const topicSource = topicsSource(item)
+  const title = item.title || '제목 없는 회의'
   if (cached.Item?.userId === userId && cached.Item.revision === revision) {
+    const topicsPending = cached.Item.topicsSource !== topicSource
     let vectorStatus: VectorSource['vectorStatus'] =
       cached.Item.vectorRevision === revision
         ? 'ready'
@@ -69,7 +74,7 @@ async function documentFor(
     // Re-enqueue after a failed stream delivery. Concurrent searches request one retry.
     if (
       process.env.VECTOR_TABLE &&
-      vectorStatus !== 'ready' &&
+      (vectorStatus !== 'ready' || topicsPending) &&
       (cached.Item.vectorQueuedAt ?? 0) < Date.now() - 300_000
     ) {
       try {
@@ -79,7 +84,7 @@ async function documentFor(
             Key,
             UpdateExpression: 'SET vectorQueuedAt = :now REMOVE vectorFailedAt',
             ConditionExpression:
-              'userId = :owner AND revision = :rev AND attribute_not_exists(vectorRevision) AND (attribute_not_exists(vectorQueuedAt) OR vectorQueuedAt < :cutoff)',
+              'userId = :owner AND revision = :rev AND (attribute_not_exists(vectorQueuedAt) OR vectorQueuedAt < :cutoff)',
             ExpressionAttributeValues: {
               ':owner': userId,
               ':rev': revision,
@@ -88,31 +93,37 @@ async function documentFor(
             },
           })
         )
-        vectorStatus = 'indexing'
+        if (vectorStatus !== 'ready') vectorStatus = 'indexing'
       } catch (err) {
         if ((err as Error).name !== 'ConditionalCheckFailedException') {
           console.warn('Archive vector retry unavailable', (err as Error).name)
-          vectorStatus = 'unavailable'
+          if (vectorStatus !== 'ready') vectorStatus = 'unavailable'
         }
       }
     }
-    const doc = cached.Item.document as ArchiveDocument
+    const doc = { ...(cached.Item.document as ArchiveDocument) }
+    // Documents written before topic extraction hold frequent words instead of topics.
+    if (!cached.Item.topicsSource) doc.topics = namedTopics(title)
     const found = needsTranscript(doc, q)
       ? withTranscriptHits(doc, q, await loadMessages(ddb, meetingId))
       : doc
-    return { ...found, revision, vectorStatus }
+    return { ...found, revision, vectorStatus, topicsPending }
   }
 
   const messages = await loadMessages(ddb, meetingId)
+  // Carry extracted topics across unrelated edits. The worker replaces them if their source changed.
+  const previous =
+    cached.Item?.userId === userId && cached.Item.topicsSource ? cached.Item : undefined
   const document = buildArchiveDocument(
     {
       meetingId,
-      title: item.title || '제목 없는 회의',
+      title,
       createdAt: item.createdAt || '',
       summary: item.summary,
       brief: item.brief,
     },
-    messages
+    messages,
+    previous?.document.topics
   )
   const names: Record<string, string> = {}
   const values: Record<string, unknown> = { ':owner': userId }
@@ -138,7 +149,14 @@ async function documentFor(
           {
             Put: {
               TableName: process.env.ARCHIVE_TABLE,
-              Item: { meetingId, userId, revision, document, vectorQueuedAt: Date.now() },
+              Item: {
+                meetingId,
+                userId,
+                revision,
+                document,
+                vectorQueuedAt: Date.now(),
+                ...(previous && { topicsSource: previous.topicsSource }),
+              },
             },
           },
         ],
@@ -155,7 +173,12 @@ async function documentFor(
     throw err
   }
   const found = needsTranscript(document, q) ? withTranscriptHits(document, q, messages) : document
-  return { ...found, revision, vectorStatus: 'indexing' }
+  return {
+    ...found,
+    revision,
+    vectorStatus: 'indexing',
+    topicsPending: previous?.topicsSource !== topicSource,
+  }
 }
 
 export async function handler(event: APIGatewayProxyEvent) {
@@ -213,6 +236,7 @@ export async function handler(event: APIGatewayProxyEvent) {
     return respond(200, {
       ...results,
       semanticStatus,
+      topicsPending: owned.some((doc) => doc.topicsPending) || !!source?.topicsPending,
       ...(page.LastEvaluatedKey && { nextCursor: page.LastEvaluatedKey.meetingId }),
     })
   } catch (error) {

@@ -9,6 +9,7 @@ export interface ArchiveEvidence {
 export interface ArchiveTopic {
   key: string
   label: string
+  aliases?: string[]
   messageId?: string
 }
 
@@ -42,6 +43,9 @@ export interface ArchivePage {
   results: ArchiveResult[]
   topics: { key: string; label: string; count: number }[]
   semanticStatus?: 'indexing' | 'ready' | 'unavailable'
+  topicsPending?: boolean
+  // How common the source meeting's topics are on this page, including unrelated meetings.
+  corpus?: { meetings: number; counts: Record<string, number> }
   sourceTitle?: string
   nextCursor?: string
 }
@@ -90,6 +94,76 @@ function words(text: string) {
     )
 }
 
+const compact = (text: string) => (normalize(text).match(wordPattern) ?? []).join('')
+
+// Word frequency cannot tell a topic from filler speech, so only explicit names are derived here.
+export function namedTopics(title: string) {
+  const named: ArchiveTopic[] = []
+  const names = title.matchAll(/\[([^\]\n]{2,48})\]|(?:^|\s)#([^\s#]{2,48})/g)
+  for (const match of Array.from(names)) {
+    const label = (match[1] || match[2]).trim()
+    const key = normalize(label)
+    if (key && !named.some((t) => t.key === key)) named.push({ key, label })
+    if (named.length === 5) break
+  }
+  return named
+}
+
+// One subject keeps one key across meetings, whatever its spacing or language.
+export function canonicalTopics(
+  title: string,
+  extracted: { label: string; aliases: string[] }[],
+  vocabulary: ArchiveTopic[]
+) {
+  const topics = namedTopics(title)
+  for (const { label, aliases } of extracted) {
+    // Match names only. An alias of an existing topic may be loose enough to join two subjects.
+    const known = [label, ...aliases]
+      .map((name) => [...topics, ...vocabulary].find((t) => compact(t.label) === compact(name)))
+      .find(Boolean)
+    const key = known?.key ?? normalize(label)
+    const existing = topics.find((t) => t.key === key)
+    if (existing) existing.aliases = aliases
+    else if (compact(label)) topics.push({ key, label: known?.label ?? label, aliases })
+  }
+  return topics.slice(0, 8)
+}
+
+function wordTest(word: string) {
+  // Latin names need word boundaries; Korean names may be followed by a particle.
+  const latin = /^[a-z0-9]+$/.test(word)
+  return new RegExp(latin ? '(?<![a-z0-9])' + word + '(?![a-z0-9])' : word)
+}
+
+// The cited utterance always names the topic. Prefer the exact phrase to its scattered words.
+function locateTopics(topics: ArchiveTopic[], spoken: SourceMessage[]): ArchiveTopic[] {
+  const texts = spoken.map((m) => {
+    const text = normalize(
+      m.originalText + ' ' + (m.translationEngine === 'device' ? '' : m.translatedText || '')
+    )
+    return { text, joined: (text.match(wordPattern) ?? []).join(' ') }
+  })
+  return topics.map(({ key, label, aliases }) => {
+    const names = [label, ...(aliases ?? [])]
+      .map((name) => normalize(name).match(wordPattern) ?? [])
+      .filter((parts) => parts.join('').length >= 2)
+      .map((parts) => ({ phrase: parts.join(' '), tests: parts.map(wordTest) }))
+    let best = 0
+    let messageId: string | undefined
+    texts.forEach(({ text, joined }, i) => {
+      let score = 0
+      for (const { phrase, tests } of names) {
+        if (tests.every((test) => test.test(text))) score += joined.includes(phrase) ? 3 : 1
+      }
+      if (score > best) {
+        best = score
+        messageId = spoken[i].id
+      }
+    })
+    return { key, label, ...(aliases?.length && { aliases }), ...(messageId && { messageId }) }
+  })
+}
+
 export function buildArchiveDocument(
   meeting: {
     meetingId: string
@@ -98,7 +172,8 @@ export function buildArchiveDocument(
     brief?: string
     summary?: string
   },
-  messages: SourceMessage[]
+  messages: SourceMessage[],
+  topicList = namedTopics(meeting.title)
 ): ArchiveDocument {
   const spoken = messages.filter(
     (m) => m.id && m.speaker !== 'me' && !m.noteOnly && m.originalText?.trim()
@@ -128,25 +203,7 @@ export function buildArchiveDocument(
   const ranked = Array.from(weights).sort(
     (a, b) => b[1].score - a[1].score || a[0].localeCompare(b[0])
   )
-  const named: ArchiveTopic[] = []
-  const names = meeting.title.matchAll(/\[([^\]\n]{2,48})\]|(?:^|\s)#([^\s#]{2,48})/g)
-  for (const match of Array.from(names)) {
-    const label = (match[1] || match[2]).trim()
-    const key = normalize(label)
-    if (!key || named.some((t) => t.key === key)) continue
-    const source = spoken.findIndex((m) => normalize(m.originalText).includes(key))
-    named.push({ key, label, ...(source >= 0 && { messageId: spoken[source].id }) })
-    if (named.length === 5) break
-  }
-  const keywords = ranked.filter(([key]) => !named.some((t) => t.key === key))
-  const topics = named.concat(
-    keywords.slice(0, 10 - named.length).map(([key, { label, source }]) => ({
-      key,
-      label,
-      ...(source >= 0 && { messageId: spoken[source].id }),
-    }))
-  )
-
+  const topics = locateTopics(topicList, spoken)
   // Keep every topic's evidence, then cover the whole timeline. Bound item and response sizes.
   const selected = new Set(
     ranked
@@ -154,7 +211,7 @@ export function buildArchiveDocument(
       .map(([, value]) => value.source)
       .filter((i) => i >= 0)
   )
-  const namedEvidence = new Set(named.map((t) => t.messageId))
+  const namedEvidence = new Set(topics.map((t) => t.messageId))
   spoken.forEach((m, i) => {
     if (namedEvidence.has(m.id)) selected.add(i)
   })
@@ -255,13 +312,19 @@ export function searchArchive(
 ): ArchivePage {
   const terms = queryTerms(query.q || '')
   const sourceKeys = new Set(source?.topics.map((t) => t.key))
+  const corpus = { meetings: documents.length, counts: {} as Record<string, number> }
+  for (const { key } of documents.flatMap((doc) => doc.topics)) {
+    if (sourceKeys.has(key)) corpus.counts[key] = (corpus.counts[key] ?? 0) + 1
+  }
   const facets = new Map<string, ArchivePage['topics'][number]>()
   const results: ArchiveResult[] = []
   for (const doc of documents) {
     if (query.relatedTo === doc.meetingId) continue
     const shared = doc.topics.filter((t) => sourceKeys.has(t.key))
     if (query.relatedTo && !shared.length) continue
-    const topicMatch = doc.topics.filter((t) => terms.includes(t.key))
+    const topicMatch = doc.topics.filter((t) =>
+      terms.some((term) => normalize([t.label, ...(t.aliases ?? [])].join(' ')).includes(term))
+    )
     const scoreText = (value: string) => {
       const text = value.normalize('NFKC').toLowerCase()
       return terms.reduce((hits, term) => hits + Number(text.includes(term)), 0)
@@ -305,8 +368,37 @@ export function searchArchive(
   return {
     results: results.sort(compareArchiveResults),
     topics: Array.from(facets.values()),
-    ...(source && { sourceTitle: source.title }),
+    ...(source && { sourceTitle: source.title, corpus }),
   }
+}
+
+// A subject found in most of an archive says little about how two of its meetings relate.
+const BROAD_TOPIC_SHARE = 0.25
+const BROAD_TOPIC_MIN_MEETINGS = 8
+
+export function rankRelated(
+  results: ArchiveResult[],
+  { meetings, counts }: NonNullable<ArchivePage['corpus']>
+) {
+  const ranked: ArchiveResult[] = []
+  for (const row of results) {
+    const specific = row.matchedTopics.filter(
+      (key) =>
+        meetings < BROAD_TOPIC_MIN_MEETINGS ||
+        (counts[key] ?? 0) <= Math.max(2, meetings * BROAD_TOPIC_SHARE)
+    )
+    if (!specific.length) continue
+    const rarity = specific.reduce(
+      (sum, key) => sum + Math.log((meetings + 1) / (counts[key] || 1)),
+      0
+    )
+    ranked.push({
+      ...row,
+      matchedTopics: specific,
+      score: row.score + 3 * (rarity - row.matchedTopics.length),
+    })
+  }
+  return ranked.sort(compareArchiveResults)
 }
 
 export function compareArchiveResults(a: ArchiveResult, b: ArchiveResult) {

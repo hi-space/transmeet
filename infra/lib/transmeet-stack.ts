@@ -308,11 +308,11 @@ export class TransmeetStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(10),
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
-      environment: archiveEnv,
+      environment: { ...archiveEnv, BEDROCK_MODEL_ID },
     });
-    meetingsTable.grant(vectorWorker, 'dynamodb:GetItem');
+    meetingsTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:Query');
     messagesTable.grant(vectorWorker, 'dynamodb:Query');
-    archiveTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem');
+    archiveTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem');
     vectorTable.grant(vectorWorker, 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem');
     vectorWorker.addEventSource(new DynamoEventSource(archiveTable, {
       startingPosition: lambda.StartingPosition.TRIM_HORIZON, batchSize: 1,
@@ -331,6 +331,14 @@ export class TransmeetStack extends cdk.Stack {
     for (const fn of [vectorWorker, archiveFn]) {
       fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: [embeddingArn] }));
     }
+    // 회의 주제는 색인 작업자가 Haiku 로 정한다. global 프로필은 여러 리전의 기반 모델로 라우팅된다.
+    vectorWorker.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['bedrock:InvokeModel'],
+      resources: [
+        `arn:aws:bedrock:*:${this.account}:inference-profile/${BEDROCK_MODEL_ID}`,
+        `arn:aws:bedrock:*::foundation-model/${BEDROCK_MODEL_ID.replace('global.', '')}*`,
+      ],
+    }));
     archiveFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['dynamodb:SearchVectors'], resources: [`${vectorTable.tableArn}/index/${VECTOR_INDEX}`],
     }));

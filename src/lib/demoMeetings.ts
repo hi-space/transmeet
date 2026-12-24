@@ -1,5 +1,16 @@
 import type { Meeting } from '@/types/meeting'
 
+export const DEMO_TOPICS: Record<string, { label: string; aliases: string[] }[]> = {
+  m1: [
+    { label: 'Q1 대시보드', aliases: ['Q1 dashboard'] },
+    { label: '온보딩 재설계', aliases: [] },
+  ],
+  m2: [
+    { label: 'Q1 대시보드', aliases: ['Q1 dashboard'] },
+    { label: '디자인 시스템', aliases: ['design system'] },
+  ],
+}
+
 export const MOCK_MEETINGS: Meeting[] = [
   {
     id: 'm1',

@@ -12,13 +12,15 @@ import { api, apiErrorMessage } from '@/lib/api'
 import {
   archiveMeetingUrl,
   buildArchiveDocument,
+  canonicalTopics,
   compareArchiveResults,
+  rankRelated,
   searchArchive,
   type ArchivePage,
   type ArchiveQuery,
   type ArchiveResult,
 } from '@/lib/archive'
-import { MOCK_MEETINGS } from '@/lib/demoMeetings'
+import { DEMO_TOPICS, MOCK_MEETINGS } from '@/lib/demoMeetings'
 
 function archiveUrl(query: ArchiveQuery, graph = false) {
   const params = new URLSearchParams()
@@ -37,7 +39,8 @@ function demoPage(query: ArchiveQuery) {
         summary: m.summary,
         brief: m.brief,
       },
-      m.messages.map((s) => ({ ...s, originalText: s.original, translatedText: s.translation }))
+      m.messages.map((s) => ({ ...s, originalText: s.original, translatedText: s.translation })),
+      canonicalTopics(m.title, DEMO_TOPICS[m.id] ?? [], [])
     )
   )
   const source = docs.find((d) => d.meetingId === query.relatedTo)
@@ -140,6 +143,7 @@ function ArchiveBrowser({
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [semanticStatus, setSemanticStatus] = useState<ArchivePage['semanticStatus']>()
+  const [topicsPending, setTopicsPending] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [allTopics, setAllTopics] = useState(false)
   useEffect(() => {
@@ -150,9 +154,11 @@ function ArchiveBrowser({
       setItems([])
       setTopics([])
       setSemanticStatus(undefined)
+      setTopicsPending(false)
       let semantic: ArchivePage['semanticStatus']
       const results = new Map<string, ArchiveResult>()
       const facets = new Map<string, ArchivePage['topics'][number]>()
+      const corpus = { meetings: 0, counts: {} as Record<string, number> }
       const params = new URLSearchParams({ q, topic, relatedTo })
       do {
         const page = process.env.NEXT_PUBLIC_API_ENDPOINT
@@ -166,11 +172,18 @@ function ArchiveBrowser({
           semantic = page.semanticStatus
         }
         setSemanticStatus(semantic)
+        if (page.topicsPending) setTopicsPending(true)
         for (const row of page.results) results.set(row.meetingId, row)
         for (const t of page.topics) {
           facets.set(t.key, { ...t, count: (facets.get(t.key)?.count ?? 0) + t.count })
         }
-        setItems(Array.from(results.values()).sort(compareArchiveResults))
+        if (page.corpus) {
+          corpus.meetings += page.corpus.meetings
+          for (const [key, n] of Object.entries(page.corpus.counts))
+            corpus.counts[key] = (corpus.counts[key] ?? 0) + n
+        }
+        const rows = Array.from(results.values())
+        setItems(corpus.meetings ? rankRelated(rows, corpus) : rows.sort(compareArchiveResults))
         setTopics(
           Array.from(facets.values()).sort(
             (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
@@ -192,10 +205,10 @@ function ArchiveBrowser({
   }, [q, topic, relatedTo, attempt])
 
   useEffect(() => {
-    if (busy || error || semanticStatus !== 'indexing' || attempt >= 3) return
+    if (busy || error || (semanticStatus !== 'indexing' && !topicsPending) || attempt >= 3) return
     const timer = setTimeout(() => setAttempt((n) => n + 1), 4000 * (attempt + 1))
     return () => clearTimeout(timer)
-  }, [busy, error, semanticStatus, attempt])
+  }, [busy, error, semanticStatus, topicsPending, attempt])
 
   const topicLabel = topics.find((t) => t.key === topic)?.label || topic
   return (
@@ -312,6 +325,17 @@ function ArchiveBrowser({
                 onClick={() => setAttempt((n) => n + 1)}
               >
                 다시 시도
+              </button>
+            </div>
+          )}
+          {!busy && !error && topicsPending && (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted"
+            >
+              일부 회의의 주제를 아직 정리하고 있습니다.
+              <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>
+                주제 새로고침
               </button>
             </div>
           )}

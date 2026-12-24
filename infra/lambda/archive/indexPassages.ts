@@ -1,6 +1,7 @@
 import type { DynamoDBStreamEvent } from 'aws-lambda'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
+  BatchGetCommand,
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
@@ -12,6 +13,8 @@ import { loadMessages } from '../shared/messages'
 import { embed } from './embedding'
 import { passages } from './passages'
 import { archiveRevision } from './revision'
+import { extractTopics, topicsSource } from './topics'
+import { buildArchiveDocument, canonicalTopics, type ArchiveTopic } from '../../../src/lib/archive'
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 type Writes = NonNullable<TransactWriteCommandInput['TransactItems']>
@@ -37,7 +40,62 @@ async function storedPassages(meetingId: string) {
   return rows
 }
 
+// Topics already used in this owner's archive, most common first.
+async function topicVocabulary(userId: string, exceptMeetingId: string) {
+  const ids: string[] = []
+  let cursor: Record<string, unknown> | undefined
+  do {
+    const page = await db.send(
+      new QueryCommand({
+        TableName: process.env.MEETINGS_TABLE,
+        IndexName: 'userId-index',
+        KeyConditionExpression: 'userId = :owner',
+        ExpressionAttributeValues: { ':owner': userId },
+        ProjectionExpression: 'meetingId',
+        ExclusiveStartKey: cursor,
+      })
+    )
+    for (const { meetingId } of page.Items ?? [])
+      if (meetingId !== exceptMeetingId) ids.push(meetingId)
+    cursor = page.LastEvaluatedKey
+  } while (cursor)
+  const table = process.env.ARCHIVE_TABLE!
+  const topics = new Map<string, { topic: ArchiveTopic; count: number }>()
+  for (let i = 0; i < ids.length; i += 100) {
+    let pending = ids.slice(i, i + 100).map((meetingId) => ({ meetingId }))
+    for (let attempt = 0; pending.length; attempt++) {
+      const result = await db.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [table]: {
+              Keys: pending,
+              ProjectionExpression: 'userId, topicsSource, #document.topics',
+              ExpressionAttributeNames: { '#document': 'document' },
+            },
+          },
+        })
+      )
+      for (const row of result.Responses?.[table] ?? []) {
+        if (row.userId !== userId || !row.topicsSource) continue
+        for (const topic of row.document?.topics ?? []) {
+          const entry = topics.get(topic.key) ?? { topic, count: 0 }
+          entry.count++
+          topics.set(topic.key, entry)
+        }
+      }
+      pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
+      if (pending.length && attempt >= 5) throw new Error('Could not read topic vocabulary')
+      if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+    }
+  }
+  return Array.from(topics.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 200)
+    .map(({ topic }) => topic)
+}
+
 interface Snapshot {
+  topicsSource?: string
   revision: string
   userId: string
   vectorRevision?: string
@@ -64,7 +122,8 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         })
       )
   }
-  const rows = await storedPassages(meetingId)
+  let topicError: unknown
+  let rows: Awaited<ReturnType<typeof storedPassages>>
   if (archive) {
     const { Item: meeting } = await db.send(
       new GetCommand({
@@ -72,7 +131,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         Key,
         ConsistentRead: true,
         ProjectionExpression:
-          'userId, title, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief',
+          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief',
         ExpressionAttributeNames: { '#s': 'summary' },
       })
     )
@@ -82,7 +141,56 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
       archiveRevision(meeting) !== archive.revision
     )
       return
-    const chunks = passages(await loadMessages(db, meetingId))
+    const source = topicsSource(meeting)
+    const vectorsReady = archive.vectorRevision === archive.revision
+    if (vectorsReady && archive.topicsSource === source) return
+    const messages = await loadMessages(db, meetingId)
+    if (archive.topicsSource !== source) {
+      // Topics and passages fail independently. Finish the passages before asking for a retry.
+      try {
+        const vocabulary = await topicVocabulary(archive.userId, meetingId)
+        const title = meeting.title || '제목 없는 회의'
+        const topics = canonicalTopics(
+          title,
+          await extractTopics(meeting, messages, vocabulary),
+          vocabulary
+        )
+        await db.send(
+          new UpdateCommand({
+            TableName: process.env.ARCHIVE_TABLE,
+            Key,
+            ConditionExpression: guard.ConditionExpression,
+            UpdateExpression: 'SET #document = :document, topicsSource = :source',
+            ExpressionAttributeNames: { '#document': 'document' },
+            ExpressionAttributeValues: {
+              ...guard.ExpressionAttributeValues,
+              ':source': source,
+              ':document': buildArchiveDocument(
+                {
+                  meetingId,
+                  title,
+                  createdAt: meeting.createdAt || '',
+                  summary: meeting.summary,
+                  brief: meeting.brief,
+                },
+                messages,
+                topics
+              ),
+            },
+          })
+        )
+      } catch (err) {
+        if ((err as Error).name === 'ConditionalCheckFailedException') throw err
+        console.warn('Archive topics unavailable', (err as Error).name)
+        topicError = err
+      }
+    }
+    if (vectorsReady) {
+      if (topicError) throw topicError
+      return
+    }
+    rows = await storedPassages(meetingId)
+    const chunks = passages(messages)
     for (let i = 0; i < chunks.length; i += 24) {
       const group = chunks.slice(i, i + 24)
       const missing = group.filter((chunk) => rows.get(chunk.chunkId)?.userId !== archive.userId)
@@ -126,7 +234,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
       }
       await write(writes)
     }
-  }
+  } else rows = await storedPassages(meetingId)
   const obsolete = Array.from(rows.keys())
   for (let i = 0; i < obsolete.length; i += 80) {
     await write(
@@ -147,6 +255,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         UpdateExpression: 'SET vectorRevision = :rev REMOVE vectorFailedAt',
       })
     )
+  if (topicError) throw topicError
 }
 
 export async function handler(event: DynamoDBStreamEvent) {
@@ -159,11 +268,10 @@ export async function handler(event: DynamoDBStreamEvent) {
         TableName: process.env.ARCHIVE_TABLE,
         Key,
         ConsistentRead: true,
-        ProjectionExpression: 'userId, revision, vectorRevision, vectorFailedAt',
+        ProjectionExpression: 'userId, revision, vectorRevision, vectorFailedAt, topicsSource',
       })
     )
     const archive = Item as Snapshot | undefined
-    if (archive && archive.revision === archive.vectorRevision) continue
     try {
       await reconcile(meetingId, archive)
     } catch (err) {
