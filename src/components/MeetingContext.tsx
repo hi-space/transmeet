@@ -79,7 +79,7 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
         onTags={(next) => void onTags(next).then(library.resync)}
       >
         {!group && <Icon name="plus" className="h-3.5 w-3.5" />}
-        <span>{group ? '태그' : '그룹·태그'}</span>
+        <span>태그</span>
       </TagEditor>
       {past.length > 0 && (
         <div ref={rootRef} className="relative">
