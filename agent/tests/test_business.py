@@ -73,6 +73,7 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
         assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
     assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
     assert "값 없는 항목" not in full and "제안·희망" in full
+    assert '<details class="fold" open>' in short and '<details class="fold" open>' in full  # 외부 자료 확인은 펼친 채로 연다
     for name in ("numbers", "asks", "topics", "refs"):  # 간결판도 항목은 모두 있고 값만 짧다
         assert f'id="{name}"' in full and f'id="{name}"' in short
     assert "금요일 마감" in short and "짧은 줄" in short and "부가세 별도" in full and "부가세 별도" not in short

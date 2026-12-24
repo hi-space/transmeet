@@ -157,7 +157,7 @@ def _topics(w: Dict[str, Any], full: bool) -> str:
 def _references(w: Dict[str, Any]) -> str:
     rows = "".join(f'<li><div><a href="{html_lib.escape(r["url"])}">{html_lib.escape(str(r.get("title") or r["url"]))}</a>{_badge(VERDICT, r.get("verdict"))}</div>'
                    f'<div>{v.t(r.get("note"))}</div></li>' for r in v._dicts(w.get("references")))
-    return f'<details class="fold"><summary><h2>외부 자료 확인 <span class="count">{len(w["references"])}건</span></h2></summary><ul class="rows">{rows}</ul></details>' if rows else ""
+    return f'<details class="fold" open><summary><h2>외부 자료 확인 <span class="count">{len(w["references"])}건</span></h2></summary><ul class="rows">{rows}</ul></details>' if rows else ""
 
 
 def share_summary(w: Dict[str, Any]) -> str:
