@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkLineBreaks from '@/lib/remarkLineBreaks'
+import NotionSchedule from '@/components/NotionSchedule'
 import Icon from '@/components/ui/Icon'
 import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
 import {
@@ -21,6 +22,7 @@ const CUSTOM_PREFIX = 'custom:'
 const MANAGE_VALUE = '__manage__'
 
 interface Props {
+  scheduleMeetingId?: string
   relatedMeetingId?: string
   summary?: string
   hasMessages?: boolean
@@ -42,6 +44,7 @@ interface Props {
 
 export default function SummaryPanel({
   summary,
+  scheduleMeetingId,
   relatedMeetingId,
   hasMessages = false,
   onClose,
@@ -184,6 +187,14 @@ export default function SummaryPanel({
           </div>
         )}
       </div>
+      {scheduleMeetingId && (hasMessages || summary) && (
+        <NotionSchedule
+          key={scheduleMeetingId}
+          meetingId={scheduleMeetingId}
+          generating={!!isSummarizing}
+          onChange={summary && hasMessages ? onSummarize : undefined}
+        />
+      )}
       {summary ? (
         <div className="summary-scroll scrollbar-thin min-h-0 flex-1 overflow-y-auto p-4">
           <div

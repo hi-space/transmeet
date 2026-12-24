@@ -311,6 +311,10 @@ function setup() {
       }
       const item = store.get(key(input.Key))
       const values = input.ExpressionAttributeValues
+      if (values[':target']) {
+        if (!item || Buffer.compare(item.token, values[':token'])) throw new ConditionalCheckFailedException()
+        return void store.set(key(input.Key), { ...item, target: values[':target'] })
+      }
       if (values[':new']) {
         if (!item || Buffer.compare(item.token, values[':token']))
           throw new ConditionalCheckFailedException()
@@ -320,6 +324,8 @@ function setup() {
           refreshToken: values[':refresh'],
         })
       }
+      if (values[':sid'] && (item?.schedule?.selectedId !== values[':sid'] || item.schedule.connectionId !== values[':cid']))
+        throw new ConditionalCheckFailedException()
       const allowed = values[':id']
         ? item?.job?.id === values[':id']
         : !item?.job || item.job.status !== 'running' || item.job.startedAt < values[':stale']
@@ -328,6 +334,7 @@ function setup() {
         key(input.Key),
         structuredClone({
           ...(item ?? input.Key),
+          ...(item?.schedule ? { schedule: item.schedule } : {}),
           job: values[':job'],
           ...(values[':saved'] ? { saved: values[':saved'] } : {}),
         })
@@ -381,6 +388,7 @@ function setup() {
   })
   const { handler } = loadTypeScript('infra/lambda/notion/index.ts', {
     ...markdown,
+    '@aws-sdk/client-s3': { S3Client: class {} },
     crypto: infra('node:crypto'),
     '@aws-sdk/client-ssm': {
       SSMClient: class {
@@ -433,6 +441,12 @@ function setup() {
     })
     return { status: response.statusCode, body: response.body && JSON.parse(response.body) }
   }
+  const setSchedule = (id, url, connectionId = store.get('u1|connection')?.scheduleId) => {
+    const key = 'u1|meeting#m1'
+    const selected = { id, url, title: '고객 회의', startsAt: '', purpose: '', invitees: [], source: { kind: 'page', id: PAGE } }
+    store.set(key, { ...store.get(key), userId: 'u1', sk: 'meeting#m1',
+      schedule: { connectionId, revision: 'r', selectedId: id, candidates: id ? [selected] : [], manual: true } })
+  }
   const work = async () => {
     const original = console.error
     console.error = (...args) => logs.push(args.join(' '))
@@ -442,7 +456,7 @@ function setup() {
       console.error = original
     }
   }
-  return { server, store, jobs, logs, call, work, params, oauthCalls }
+  return { server, store, jobs, logs, call, work, params, oauthCalls, setSchedule }
 }
 const ME = '/me/notion'
 const MEETING = '/meetings/{id}/notion'
@@ -763,4 +777,119 @@ test('an expired token is renewed in the middle of a save without repeating cont
   assert.equal(app.server.live(saved.id).length, 3)
   assert.equal(app.oauthCalls.filter(({ input }) => input.grant_type === 'refresh_token').length, 1)
   assert.equal((await app.call('GET', PAGES)).status, 200)
+})
+
+test('a linked event page is used without a configured export target or another Notion search', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  app.setSchedule(PAGE, link(PAGE))
+  const preview = await app.call('POST', MEETING + '/schedule', { scheduleExcerpt: '고객 회의' })
+  assert.equal(preview.body.selected.id, PAGE)
+  assert.equal((await app.call('POST', MEETING, { ...doc, scheduleEntryId: PAGE })).status, 202)
+  assert.equal(app.jobs[0].notionJob.target.parentId, PAGE)
+  await app.work()
+  assert.equal((await app.call('GET', MEETING)).body.job.status, 'done')
+  assert.ok(!app.server.calls.some(c => c.path === '/search'))
+  assert.equal((await app.call('GET', ME)).body.target, undefined)
+})
+
+test('a timed block wins over the default, an explicit destination wins over the schedule, and replace stays in place', async () => {
+  const app = setup()
+  await connect(app)
+  app.setSchedule(TOGGLE, blockLink(TOGGLE))
+  assert.equal((await app.call('POST', MEETING, doc)).status, 202)
+  assert.equal(app.jobs[0].notionJob.target.parentId, TOGGLE)
+  await app.work()
+  assert.equal(app.server.live(TOGGLE).length, 1)
+  app.setSchedule(TEXT, blockLink(TEXT))
+  assert.equal((await app.call('POST', MEETING, { ...doc, replace: true })).status, 202)
+  assert.equal(app.jobs[0].notionJob.target.parentId, TOGGLE)
+  await app.work()
+  assert.equal((await app.call('POST', MEETING, { ...doc, targetUrl: link(PAGE) })).status, 202)
+  assert.equal(app.jobs[0].notionJob.target.parentId, PAGE)
+})
+
+test('rejects a changed, detached, or former-workspace schedule instead of writing to a different destination', async () => {
+  const app = setup()
+  await connect(app)
+  app.setSchedule(TOGGLE, blockLink(TOGGLE))
+  assert.equal((await app.call('POST', MEETING, { ...doc, scheduleEntryId: TEXT })).status, 409)
+  app.setSchedule(null)
+  assert.equal((await app.call('POST', MEETING, { ...doc, scheduleEntryId: TOGGLE })).status, 409)
+  app.setSchedule(TOGGLE, blockLink(TOGGLE), 'other-workspace')
+  assert.equal((await app.call('POST', MEETING, { ...doc, scheduleEntryId: TOGGLE })).status, 409)
+  assert.equal(app.jobs.length, 0)
+})
+
+test('a correction while verifying the linked destination cancels the stale export', async () => {
+  const app = setup()
+  await connect(app)
+  app.setSchedule(TOGGLE, blockLink(TOGGLE))
+  app.server.intercept = (_method, path) => {
+    if (path === '/blocks/' + TOGGLE) app.setSchedule(TEXT, blockLink(TEXT))
+  }
+  const response = await app.call('POST', MEETING, { ...doc, scheduleEntryId: TOGGLE })
+  assert.equal(response.status, 409)
+  assert.equal(app.jobs.length, 0)
+})
+
+test('a daily note table row places notes after the table in its page', async () => {
+  const app = setup()
+  await connect(app)
+  const tableId = '44444444-4444-4444-8444-444444444444'
+  app.server.blocks.set(tableId, { id: tableId, type: 'table', table: {}, parent: { page_id: PAGE }, kids: [TEXT] })
+  Object.assign(app.server.blocks.get(TEXT), { type: 'table_row', parent: { block_id: tableId } })
+  app.setSchedule(TEXT, blockLink(TEXT))
+  assert.equal((await app.call('POST', MEETING, { ...doc, scheduleEntryId: TEXT })).status, 202)
+  assert.equal(app.jobs[0].notionJob.target.parentId, PAGE)
+  assert.equal(app.jobs[0].notionJob.target.position.after_block.id, tableId)
+})
+
+test('the location picker descends through pages and toggles and keeps block links anchored to their own page', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  const sub = '44444444-4444-4444-8444-444444444444'
+  const deep = '55555555-5555-4555-8555-555555555555'
+  const fold = '66666666-6666-4666-8666-666666666666'
+  const add = (id, type, parent, body) => {
+    const owner = app.server.blocks.get(parent)
+    const ref = owner.type === 'child_page' ? { page_id: parent } : { block_id: parent }
+    owner.kids.push(id)
+    owner.has_children = true
+    app.server.blocks.set(id, { id, type, parent: ref, kids: [], [type]: body })
+  }
+  add(sub, 'child_page', PAGE, { title: '제품팀' })
+  add(deep, 'child_page', sub, { title: '일정표' })
+  add(fold, 'toggle', deep, { rich_text: [{ plain_text: '12월' }] })
+  const browse = async (id, pageId = id) => (await app.call('GET', PAGES, null, 'u1', 'm1', { tree: '1', inside: id, pageId })).body.items
+  assert.equal((await browse(PAGE)).find(b => b.id === sub).kind, 'page')
+  assert.equal((await browse(sub))[0].title, '일정표')
+  const [block] = await browse(deep)
+  assert.equal(block.url, link(deep).replace('/x-', '/') + '#' + fold.replaceAll('-', ''))
+  assert.equal((await app.call('PUT', ME, { targetUrl: block.url })).body.target.title, '12월')
+  assert.deepEqual(await browse(fold, deep), [])
+})
+
+test('a nested database opens its data source and pages through its entries', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  const db = '77777777-7777-4777-8777-777777777777'
+  const source = '88888888-8888-4888-8888-888888888888'
+  app.server.blocks.get(PAGE).kids.push(db)
+  app.server.blocks.set(db, { id: db, type: 'child_database', child_database: { title: '일정' } })
+  app.server.intercept = (method, path, input) => {
+    if (path === '/databases/' + db) return reply(200, { data_sources: [{ id: source, name: '회의 목록' }] })
+    if (path.startsWith('/data_sources/' + source + '/query')) return reply(200, {
+      results: [{ id: PAGE, properties: { 이름: { type: 'title', title: [{ plain_text: '킥오프' }] } } }],
+      next_cursor: input.start_cursor ? null : 'next-page',
+    })
+  }
+  const get = async (inside, kind, cursor) => (await app.call('GET', PAGES, null, 'u1', 'm1', { tree: '1', inside, kind, cursor })).body
+  assert.equal((await get(PAGE, 'page')).items.find(x => x.id === db).kind, 'database')
+  assert.equal((await get(db, 'database')).items[0].id, source)
+  const first = await get(source, 'data_source')
+  assert.equal(first.items[0].kind, 'page')
+  assert.equal(first.items[0].title, '킥오프')
+  assert.equal(first.nextCursor, 'next-page')
+  assert.equal((await get(source, 'data_source', first.nextCursor)).nextCursor, undefined)
 })

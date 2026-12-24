@@ -551,7 +551,13 @@ export class TransmeetStack extends cdk.Stack {
     notionKey.grantEncryptDecrypt(notionRole);
     notionTable.grantReadWriteData(notionRole);
     // 회의 소유자 확인
-    meetingsTable.grant(notionRole, 'dynamodb:GetItem');
+    meetingsTable.grant(notionRole, 'dynamodb:GetItem', 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem');
+    notionRole.addToPolicy(new iam.PolicyStatement({
+      actions: ['bedrock:InvokeModel'], resources: [
+        `arn:aws:bedrock:*:${this.account}:inference-profile/${BEDROCK_MODEL_ID}`,
+        `arn:aws:bedrock:*::foundation-model/${BEDROCK_MODEL_ID.replace('global.', '')}*`,
+      ],
+    }));
     // 오래 걸리는 쓰기는 자기 자신을 비동기로 불러 처리한다 (함수 ARN 을 참조하면 순환이 생긴다)
     notionRole.addToPolicy(
       new iam.PolicyStatement({
@@ -578,10 +584,13 @@ export class TransmeetStack extends cdk.Stack {
         REGION,
         MEETINGS_TABLE: meetingsTable.tableName,
         NOTION_TABLE: notionTable.tableName,
+        BEDROCK_MODEL_ID,
         NOTION_KEY_ID: notionKey.keyArn,
         NOTION_OAUTH_PREFIX,
       },
     });
+    summarizeFn.addEnvironment('NOTION_FUNCTION', NOTION_FUNCTION);
+    notionFn.grantInvoke(summarizeFn);
     const notionIntegration = new apigateway.LambdaIntegration(notionFn);
     const meNotionResource = meResource.addResource('notion');
     for (const method of ['GET', 'PUT', 'DELETE']) {
@@ -594,6 +603,8 @@ export class TransmeetStack extends cdk.Stack {
     const meetingNotionResource = meetingResource.addResource('notion');
     meetingNotionResource.addMethod('GET', notionIntegration, authed);
     meetingNotionResource.addMethod('POST', notionIntegration, authed);
+    const scheduleResource = meetingNotionResource.addResource('schedule');
+    for (const method of ['GET', 'POST', 'PUT']) scheduleResource.addMethod(method, notionIntegration, authed);
 
     // ─── S3 + CloudFront (Frontend Hosting) ────────────────────────────────────
 
@@ -656,6 +667,11 @@ export class TransmeetStack extends cdk.Stack {
       })
     );
     meetingsFn.addEnvironment('AUDIO_BUCKET', audioBucket.bucketName);
+    notionFn.addEnvironment('AUDIO_BUCKET', audioBucket.bucketName);
+    notionRole.addToPolicy(new iam.PolicyStatement({
+      actions: ['s3:ListBucket'], resources: [audioBucket.bucketArn],
+      conditions: { StringLike: { 's3:prefix': ['meetings/*/parts/'] } },
+    }));
 
 
     // ─── Route53 + ACM (custom domain) ─────────────────────────────────────────
@@ -756,6 +772,7 @@ export class TransmeetStack extends cdk.Stack {
       assumedBy: new iam.ServicePrincipal('ecs-tasks.amazonaws.com'),
     });
 
+    notionFn.grantInvoke(wsTaskRole);
     // 직접 입력한 문장의 음성 (backend/app/ws_handler.py _handle_tts_request)
     wsTaskRole.addToPolicy(
       new iam.PolicyStatement({ actions: ['polly:SynthesizeSpeech'], resources: ['*'] })
@@ -1077,6 +1094,7 @@ export class TransmeetStack extends cdk.Stack {
         PAGES_BUCKET: pagesBucket.bucketName,
         PAGES_PUBLIC_BASE_URL: `https://${APP_DOMAIN}/p`,
         // 녹음 구간·MP3 와 미팅 종료 메일 (backend/app/audio_store.py, mailer.py)
+        NOTION_FUNCTION,
         AUDIO_BUCKET: audioBucket.bucketName,
         MAIL_FROM,
         APP_BASE_URL: `https://${APP_DOMAIN}`,

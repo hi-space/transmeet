@@ -11,9 +11,11 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
+import type { ResolveSchedule, ScheduleSettings } from './scheduleStore'
+import type { NotionPlace } from '../../../src/types/notion'
 import { callerId, ownsMeeting } from '../shared/owner'
 import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
-import { createNotion, NotionError, type Notion } from './client'
+import { createNotion, NotionError, type Notion, type NotionPage } from './client'
 import {
   authorizeUrl,
   CALLBACK_PATH,
@@ -72,7 +74,7 @@ const PROGRESS_EVERY_MS = 2_000
 type Kind = 'inline' | 'toggle' | 'page'
 const KINDS: unknown[] = ['inline', 'toggle', 'page'] satisfies Kind[]
 
-interface Connection {
+interface Connection extends ScheduleSettings {
   token: Uint8Array
   /** 팝업으로 연결했을 때만 있다 */
   refreshToken?: Uint8Array
@@ -111,6 +113,7 @@ export interface WorkerEvent {
     userId: string
     meetingId: string
     jobId: string
+    connectionId?: string
     startedAt: string
     kind: Kind
     label: string
@@ -175,7 +178,9 @@ const sameToken = (a: Connection, b: Connection) => Buffer.compare(a.token, b.to
 async function renewToken(userId: string, connection: Connection): Promise<string | undefined> {
   const takeNewer = async () => {
     const latest = await loadConnection(userId)
-    if (!latest || sameToken(latest, connection)) return undefined
+    if (!latest || latest.scheduleId !== connection.scheduleId)
+      throw new UserError(409, 'Notion 연결이 바뀌었습니다. 다시 시도해 주세요.')
+    if (sameToken(latest, connection)) return undefined
     Object.assign(connection, latest)
     return decrypt(userId, latest.token)
   }
@@ -219,6 +224,37 @@ async function openNotion(userId: string, connection: Connection, deadline: numb
     deadline,
     ...(connection.refreshToken ? { renew: () => renewToken(userId, connection) } : {}),
   })
+}
+
+async function schedules(userId: string, current?: Connection) {
+  const connection = current ?? await loadConnection(userId)
+  if (!connection) return undefined
+  // Backfill existing connections without changing the identity another request just assigned.
+  if (!connection.scheduleId) {
+    const { Attributes } = await ddb.send(new UpdateCommand({
+      TableName: TABLE, Key: { userId, sk: CONNECTION },
+      UpdateExpression: 'SET scheduleId = if_not_exists(scheduleId, :id)',
+      ConditionExpression: '#token = :token', ExpressionAttributeNames: { '#token': 'token' },
+      ExpressionAttributeValues: { ':id': randomUUID(), ':token': connection.token },
+      ReturnValues: 'ALL_NEW',
+    }))
+    Object.assign(connection, Attributes)
+  }
+  const { scheduleStore } = await import('./scheduleStore')
+  return scheduleStore(ddb, userId, connection, deadline => openNotion(userId, connection, deadline))
+}
+
+async function warmSchedule(userId: string) {
+  if (!process.env.AWS_LAMBDA_FUNCTION_NAME || !process.env.BEDROCK_MODEL_ID) return
+  try {
+    await lambda.send(new InvokeCommand({
+      FunctionName: process.env.AWS_LAMBDA_FUNCTION_NAME, InvocationType: 'Event',
+      Payload: Buffer.from(JSON.stringify({ scheduleWarm: userId })),
+    }))
+  } catch {
+    // First summary also discovers sources when the initial scan was unavailable.
+    console.warn('Could not queue Notion schedule discovery')
+  }
 }
 
 const publicConnection = async (connection?: Connection) => {
@@ -290,22 +326,38 @@ async function saveConnection(userId: string, input: Record<string, unknown>) {
       throw error
     }
     // 다른 워크스페이스의 토큰일 수 있어 저장 위치는 새로 고르게 한다
-    return putConnection(
+    const updated = await putConnection(
       userId,
       {
         token: await encrypt(userId, token),
         last4: token.slice(-4),
+        scheduleId: randomUUID(),
+        scheduleTimeZone: text(input.timeZone, 80),
         workspace: me.bot?.workspace_name ?? undefined,
       },
       current
     )
+    await warmSchedule(userId)
+    return updated
   }
   if (!current) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
   const url = text(input.targetUrl, 2000)
   if (!url) throw new UserError(400, 'Notion 페이지나 블록의 링크를 넣어 주세요.')
   const notion = await openNotion(userId, current, deadline)
   const { title, place } = await resolveTarget(notion, targetId(url))
-  return putConnection(userId, { ...current, target: { url, title, place } }, current)
+  const target = { url, title, place }
+  try {
+    await ddb.send(new UpdateCommand({
+      TableName: TABLE, Key: { userId, sk: CONNECTION }, UpdateExpression: 'SET #target = :target',
+      ConditionExpression: '#token = :token', ExpressionAttributeNames: { '#token': 'token', '#target': 'target' },
+      ExpressionAttributeValues: { ':token': current.token, ':target': target },
+    }))
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException)
+      throw new UserError(409, '그사이 Notion 연결이 바뀌었습니다. 설정을 다시 열어 확인해 주세요.')
+    throw error
+  }
+  return publicConnection({ ...current, target })
 }
 
 async function disconnect(userId: string) {
@@ -377,9 +429,14 @@ async function finishOAuth(userId: string, input: Record<string, unknown>) {
     console.error('Notion code exchange failed:', error.message)
     throw new UserError(400, retry)
   }
-  return putConnection(
+  const sameWorkspace = !!current?.workspaceId && current.workspaceId === grant.workspace_id
+  const updated = await putConnection(
     userId,
     {
+      scheduleId: (sameWorkspace && current?.scheduleId) || randomUUID(),
+      preferredSource: sameWorkspace ? current?.preferredSource : undefined,
+      scheduleSources: sameWorkspace ? current?.scheduleSources : undefined,
+      scheduleTimeZone: text(input.timeZone, 80) ?? (sameWorkspace ? current?.scheduleTimeZone : undefined),
       token: await encrypt(userId, grant.access_token),
       refreshToken: grant.refresh_token ? await encrypt(userId, grant.refresh_token) : undefined,
       workspace: grant.workspace_name ?? undefined,
@@ -392,40 +449,76 @@ async function finishOAuth(userId: string, input: Record<string, unknown>) {
     },
     current
   )
+  await warmSchedule(userId)
+  return updated
 }
 
 // ─── 위치 고르기 ────────────────────────────────────────────────────────────
 
 const MAX_CHILD_REQUESTS = 5
 
+function pagePlace(page: NotionPage): NotionPlace {
+  return {
+    id: page.id, pageId: page.id, url: blockUrl(page.id), kind: 'page', hasChildren: true,
+    editedAt: page.last_edited_time,
+    icon: page.icon?.type === 'emoji' ? page.icon.emoji : undefined,
+    title: (Object.values(page.properties).find(value => value.type === 'title')?.title ?? [])
+      .map(part => part.plain_text ?? '').join('').slice(0, 200),
+  }
+}
+
 async function listPlaces(userId: string, query: Record<string, string | undefined>) {
   const connection = await loadConnection(userId)
   if (!connection) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
   const notion = await openNotion(userId, connection, Date.now() + 20_000)
+  const cursor = text(query.cursor, 500)
   if (query.inside === undefined) {
-    const { results } = await notion.search((query.q ?? '').trim().slice(0, 200))
-    return {
-      items: results.map((page) => ({
-        id: page.id,
-        url: blockUrl(page.id),
-        editedAt: page.last_edited_time,
-        icon: page.icon?.type === 'emoji' ? page.icon.emoji : undefined,
-        title: (Object.values(page.properties).find((value) => value.type === 'title')?.title ?? [])
-          .map((part) => part.plain_text ?? '')
-          .join('')
-          .slice(0, 200),
-      })),
-    }
+    const result = await notion.search((query.q ?? '').trim().slice(0, 200), cursor)
+    return { items: result.results.filter(page => !page.in_trash && !page.is_archived).map(pagePlace),
+      nextCursor: result.next_cursor ?? undefined }
   }
-  const pageId = targetId(blockUrl(query.inside))
+  const parentId = targetId(blockUrl(query.inside))
+  if (query.tree === '1') {
+    if (query.kind === 'database') {
+      const db = await notion.database(parentId)
+      return { items: db.data_sources.map(source => ({
+        id: source.id, title: source.name, kind: 'data_source', url: blockUrl(parentId), hasChildren: true,
+      })) }
+    }
+    if (query.kind === 'data_source') {
+      const result = await notion.queryDataSource(parentId, [], undefined, cursor)
+      return { items: result.results.filter(page => !page.in_trash && !page.is_archived).map(pagePlace),
+        nextCursor: result.next_cursor ?? undefined }
+    }
+    const pageId = query.pageId ? targetId(blockUrl(query.pageId)) : parentId
+    const { results, next_cursor } = await notion.children(parentId, cursor)
+    const items: NotionPlace[] = []
+    for (const block of results) {
+      if (block.in_trash) continue
+      const page = block.type === 'child_page'
+      const database = block.type === 'child_database'
+      const foldable = isFoldable(block)
+      if (!page && !database && !foldable && !block.has_children) continue
+      items.push({
+        id: block.id, pageId: page ? block.id : pageId,
+        kind: page ? 'page' : database ? 'database' : foldable ? 'block' : 'container',
+        hasChildren: page || database || !!block.has_children,
+        title: plainText(block) || (block.type === 'column' ? '열' : block.type === 'column_list' ? '열 목록' : '하위 항목'),
+        url: page || database ? blockUrl(block.id) : blockUrl(pageId, block.id),
+      })
+    }
+    return { items, nextCursor: next_cursor ?? undefined }
+  }
+  // Older clients know how to choose only a toggle on the first level.
+  const pageId = parentId
   const items: { id: string; url: string; title: string }[] = []
-  let cursor: string | undefined
+  let legacyCursor: string | undefined
   for (let i = 0; i < MAX_CHILD_REQUESTS; i += 1) {
-    const { results, next_cursor } = await notion.children(pageId, cursor)
+    const { results, next_cursor } = await notion.children(pageId, legacyCursor)
     for (const block of results.filter(isFoldable))
       items.push({ id: block.id, url: blockUrl(pageId, block.id), title: plainText(block) })
     if (!next_cursor) break
-    cursor = next_cursor
+    legacyCursor = next_cursor
   }
   return { items }
 }
@@ -483,6 +576,22 @@ async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
   }
 }
 
+/** The schedule link may identify a database row or a timed block inside a daily note. */
+async function scheduleTarget(notion: Notion, entry: { url: string; title: string }): Promise<Target> {
+  const pageUrl = new URL(entry.url)
+  const anchor = pageUrl.hash
+  pageUrl.hash = ''
+  const pageId = targetId(pageUrl.href)
+  if (anchor) {
+    const place = await resolveTarget(notion, targetId(entry.url))
+    if (place.pageId !== pageId) throw new UserError(409, '일정 블록이 다른 페이지로 이동했습니다. 저장 위치를 다시 골라 주세요.')
+    return place
+  }
+  const page = await notion.page(pageId)
+  if (page.in_trash || page.is_archived) throw new UserError(400, '휴지통에 있는 일정 페이지입니다.')
+  return { parentId: pageId, pageId, position: { type: 'end' }, title: entry.title, place: 'page' }
+}
+
 async function startExport(userId: string, meetingId: string, input: Record<string, unknown>) {
   const label = text(input.label, 500)
   const markdown = typeof input.markdown === 'string' ? input.markdown : ''
@@ -503,15 +612,40 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   const busy = new UserError(409, '이 회의를 Notion에 저장하고 있습니다.', 'running')
   if (record.job?.status === 'running') throw busy
 
-  const notion = await openNotion(userId, connection, Date.now() + 20_000)
   const previous = input.replace === true ? record.saved : undefined
   if (input.replace === true && !previous)
     throw new UserError(409, '이전에 저장한 내용이 없습니다. 새로 추가해 주세요.', 'previous_missing')
-  const link = text(input.targetUrl, 2000) ?? connection.target?.url
-  if (!previous && !link) throw new UserError(400, '저장할 위치의 Notion 링크를 넣어 주세요.')
-  const target = previous
-    ? await replacePlace(notion, previous)
-    : await resolveTarget(notion, targetId(link!))
+  const explicit = text(input.targetUrl, 2000)
+  if (input.targetUrl !== undefined && !explicit)
+    throw new UserError(400, '저장할 Notion 링크가 올바르지 않습니다.')
+  let selected: { id: string; url: string; title: string } | undefined
+  if (!previous && !explicit) {
+    const store = await schedules(userId, connection)
+    if (input.scheduleEntryId !== undefined) {
+      selected = (await store?.get(meetingId))?.selected
+      if (!selected || selected.id !== input.scheduleEntryId)
+        throw new UserError(409, '연결된 일정이 바뀌었습니다. 저장 위치를 다시 확인해 주세요.')
+    } else {
+      try {
+        selected = (await store?.resolve({
+          userId, meetingId, transcript: text(input.scheduleExcerpt, 8000) ?? '', timeZone: text(input.timeZone, 80),
+        }, { reuseSelection: true }))?.selected
+      } catch (error) {
+        if (!connection.target || error instanceof UserError) throw error
+        console.warn('Schedule lookup unavailable for export with a configured destination')
+      }
+    }
+  }
+
+  const notion = await openNotion(userId, connection, Date.now() + 20_000)
+  let target: Target
+  if (previous) target = await replacePlace(notion, previous)
+  else if (selected) target = await scheduleTarget(notion, selected)
+  else {
+    const link = explicit ?? connection.target?.url
+    if (!link) throw new UserError(400, '저장할 위치의 Notion 링크를 넣어 주세요.')
+    target = await resolveTarget(notion, targetId(link))
+  }
 
   const job: Job = {
     id: randomUUID(),
@@ -527,10 +661,11 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
         Key: { userId, sk: meetingKey(meetingId) },
         UpdateExpression: 'SET job = :job',
         // 두 번 눌러도 한 번만 쓴다
-        ConditionExpression:
-          'attribute_not_exists(job) OR job.#status <> :running OR job.startedAt < :stale',
-        ExpressionAttributeNames: { '#status': 'status' },
+        ConditionExpression: '(attribute_not_exists(job) OR job.#status <> :running OR job.startedAt < :stale)' +
+          (selected ? ' AND #schedule.connectionId = :cid AND #schedule.selectedId = :sid' : ''),
+        ExpressionAttributeNames: { '#status': 'status', ...(selected ? { '#schedule': 'schedule' } : {}) },
         ExpressionAttributeValues: {
+          ...(selected ? { ':cid': connection.scheduleId, ':sid': selected.id } : {}),
           ':job': job,
           ':running': 'running',
           ':stale': new Date(Date.now() - JOB_STALE_MS).toISOString(),
@@ -538,7 +673,11 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       })
     )
   } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) throw busy
+    if (error instanceof ConditionalCheckFailedException) {
+      if (selected && (await loadRecord(userId, meetingId)).job?.status !== 'running')
+        throw new UserError(409, '연결된 일정이 바뀌었습니다. 저장 위치를 다시 확인해 주세요.')
+      throw busy
+    }
     throw error
   }
   // 페이지로 만든 것은 페이지로만 바꾼다. 나머지는 펼치기와 토글 사이를 오갈 수 있다.
@@ -550,6 +689,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       userId,
       meetingId,
       jobId: job.id,
+      connectionId: connection.scheduleId,
       startedAt: job.startedAt,
       kind,
       label,
@@ -627,7 +767,8 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
   let created: string[] = []
   try {
     connection = await loadConnection(userId)
-    if (!connection) throw new UserError(400, 'Notion 연결이 해제됐습니다.')
+    if (!connection || (input.connectionId && connection.scheduleId !== input.connectionId))
+      throw new UserError(400, 'Notion 연결이 바뀌었습니다. 다시 저장해 주세요.')
     // 실패했을 때 쓰던 블록을 치울 시간을 남긴다
     const notion = await openNotion(userId, connection, endsAt - CLEANUP_MS)
 
@@ -730,6 +871,16 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
     if (method === 'PUT') return respond(200, await finishOAuth(userId, input))
   }
   const meetingId = event.pathParameters?.id
+  if (event.resource === '/meetings/{id}/notion/schedule' && meetingId) {
+    if (!(await ownsMeeting(ddb, meetingId, userId))) return respond(404, { error: 'Meeting not found' })
+    const store = await schedules(userId)
+    if (!store) return respond(200, { connected: false, candidates: [] })
+    if (method === 'GET') return respond(200, await store.get(meetingId))
+    if (method === 'POST') return respond(200, await store.resolve({
+      userId, meetingId, transcript: text(input.scheduleExcerpt, 8000) ?? '', timeZone: text(input.timeZone, 80),
+    }, { reuseSelection: true }))
+    if (method === 'PUT') return respond(200, await store.choose(meetingId, input))
+  }
   if (event.resource === '/meetings/{id}/notion' && meetingId) {
     if (!(await ownsMeeting(ddb, meetingId, userId)))
       return respond(404, { error: 'Meeting not found' })
@@ -740,10 +891,21 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
 }
 
 export async function handler(
-  event: APIGatewayProxyEvent | WorkerEvent,
+  event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule },
   context: Context
-): Promise<APIGatewayProxyResult | void> {
+): Promise<APIGatewayProxyResult | void | import('../../../src/types/schedule').ScheduleEntry | null> {
   // API Gateway 이벤트의 최상위 키는 요청자가 정할 수 없어 HTTP 로 작업을 흉내 낼 수 없다
+  if ('scheduleWarm' in event) {
+    const store = await schedules(event.scheduleWarm)
+    if (store) await store.warm()
+    return
+  }
+  if ('scheduleResolve' in event) {
+    const input = event.scheduleResolve
+    const store = await schedules(input.userId)
+    if (!store || !await ownsMeeting(ddb, input.meetingId, input.userId)) return null
+    return (await store.resolve(input)).selected ?? null
+  }
   if ('notionJob' in event) return runExport(event.notionJob, context)
   try {
     return await handleRequest(event)

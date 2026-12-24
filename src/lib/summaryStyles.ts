@@ -25,7 +25,7 @@ export const SUMMARY_STYLES = [
 export type BuiltinSummaryStyle = (typeof SUMMARY_STYLES)[number]['value']
 // 'custom' 은 회의 레코드의 summaryCustom 사본(내 양식)으로 요약한다.
 export type SummaryStyle = BuiltinSummaryStyle | 'custom'
-export const DEFAULT_SUMMARY_STYLE: SummaryStyle = 'detailed'
+export const DEFAULT_SUMMARY_STYLE = 'detailed' satisfies BuiltinSummaryStyle
 export const CUSTOM_SUMMARY_STYLE = 'custom' as const
 
 export type SummaryTemplateKind = 'instruction' | 'example'

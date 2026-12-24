@@ -152,6 +152,13 @@ async def sesv2_client():
 
 
 @asynccontextmanager
+async def lambda_client():
+    async with _session.create_client("lambda", region_name=config.REGION,
+                                      config=AioConfig(retries={"max_attempts": 0})) as client:
+        yield client
+
+
+@asynccontextmanager
 async def dynamodb_client():
     async with _session.create_client("dynamodb", region_name=config.REGION) as client:
         yield client

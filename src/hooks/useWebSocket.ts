@@ -490,6 +490,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       ws.send(
         JSON.stringify({
           action: 'summarize',
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           meetingId,
           ...(summaryStyle && { summaryStyle }),
           ...(messages && { messages }),
@@ -558,6 +559,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       ws.send(
         JSON.stringify({
           action: 'endMeeting',
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           meetingId,
           emailOnEnd,
           ...(summaryStyle && { summaryStyle }),

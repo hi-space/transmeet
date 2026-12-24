@@ -41,6 +41,7 @@ export interface TtsStreamServerMessage {
 
 export interface SummaryStreamServerMessage {
   type: 'summary_stream'
+  summaryGeneration?: string
   meetingId?: string
   phase: 'delta' | 'done' | 'error'
   summaryStyle?: SummaryStyle

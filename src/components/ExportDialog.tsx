@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Meeting } from '@/types/meeting'
 import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
@@ -11,6 +11,8 @@ import {
   saveMarkdown,
   transcriptMarkdown,
 } from '@/lib/meetingExport'
+import { spokenMessages } from '@/lib/notes'
+import { scheduleExcerpt } from '@/lib/scheduleExcerpt'
 import NotionExport from '@/components/NotionExport'
 import Dialog from '@/components/ui/Dialog'
 import Icon from '@/components/ui/Icon'
@@ -47,6 +49,15 @@ export default function ExportDialog({ meeting, onClose }: Props) {
   }, [pageUrl])
 
   const pageLoading = !!pageUrl && page.text === undefined && !page.failed
+  const excerpt = useMemo(
+    () =>
+      scheduleExcerpt(
+        spokenMessages(meeting.messages)
+          .map((m) => m.original)
+          .join('\n')
+      ),
+    [meeting.messages]
+  )
   const hasTranscript = meeting.messages.length > 0
   const empty = !meeting.summary?.trim() && !page.text && !(includeTranscript && hasTranscript)
 
@@ -129,6 +140,7 @@ export default function ExportDialog({ meeting, onClose }: Props) {
           <NotionExport
             key={meeting.id}
             meetingId={meeting.id}
+            scheduleExcerpt={excerpt}
             disabled={pageLoading || empty}
             content={() => ({
               label: meetingLabel(meeting),

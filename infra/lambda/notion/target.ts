@@ -55,7 +55,6 @@ const CONTAINERS = new Set([
   'callout',
   'column',
 ])
-const MAX_ANCESTORS = 20
 
 const isToggleable = (block: NotionBlock) =>
   (block[block.type] as { is_toggleable?: boolean } | undefined)?.is_toggleable === true
@@ -73,7 +72,9 @@ export function plainText(block: NotionBlock): string {
 
 async function pageOf(notion: Notion, block: NotionBlock): Promise<string> {
   let current = block
-  for (let i = 0; i < MAX_ANCESTORS; i += 1) {
+  const seen = new Set<string>()
+  while (!seen.has(current.id)) {
+    seen.add(current.id)
     if (current.type === 'child_page') return current.id
     if (current.parent.page_id) return current.parent.page_id
     if (!current.parent.block_id) break
@@ -118,5 +119,8 @@ export async function resolveTarget(notion: Notion, id: string): Promise<Target>
       title: plainText(block),
       place: 'inside',
     }
+  // A Notion table can contain only rows. Attach notes after the containing table.
+  if (block.type === 'table_row' && block.parent.block_id)
+    return placeAfter(notion, await notion.block(block.parent.block_id))
   return placeAfter(notion, block)
 }

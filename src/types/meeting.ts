@@ -44,6 +44,7 @@ export interface Meeting extends Partial<MeetingBrief> {
   messages: Message[]
   messageCount?: number // 목록 API에서 messages 없이 반환되는 경우 사용
   hasAudio?: boolean // 녹음이 저장돼 있으면 발언이 없어도 정리 대상이 아니다
+  summaryGeneration?: string
   summary?: string // raw markdown
   summaryStyle?: SummaryStyle // 다음 요약에 사용할 회의별 선택
   summaryGeneratedStyle?: SummaryStyle // 현재 요약을 실제로 생성한 방식

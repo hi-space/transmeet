@@ -53,7 +53,7 @@ async def check(browser, width):
                 if method == "PUT" and "targetUrl" in body:
                     state["connection"]["target"] = (
                         {"url": body["targetUrl"], "title": "2026년", "place": "inside"} if "#" in body["targetUrl"]
-                        else {"url": body["targetUrl"], "title": "팀 회의록", "place": "page"})
+                        else {"url": body["targetUrl"], "title": "주간 일정" if body["targetUrl"].endswith("/deep") else "팀 회의록", "place": "page"})
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
                 result = state["connection"]
@@ -62,18 +62,31 @@ async def check(browser, width):
                 assert body["origin"] == BASE
                 result = {"url": "https://api.notion.com/v1/oauth/authorize?state=s1", "state": "s1"}
             else:
-                assert body == {"code": "good", "state": "s1"}
+                assert body["code"] == "good" and body["state"] == "s1" and body["timeZone"]
                 result = state["connection"] = {"connected": True, "oauth": True, "workspace": "우리 팀"}
         elif path == "/me/notion/pages":
             query = parse_qs(urlparse(route.request.url).query)
             if "inside" in query:
-                assert query["inside"] == [PAGE_ID]
-                result = {"items": [{"id": "t", "url": PAGE_URL + "#t", "title": "2026년"}]}
+                parent = query["inside"][0]
+                if parent == PAGE_ID:
+                    result = {"items": [{"id": "t", "url": PAGE_URL + "#t", "title": "2026년", "kind": "block"},
+                                        {"id": "team", "url": PAGE_URL + "/team", "title": "제품팀", "kind": "page", "hasChildren": True}]}
+                elif parent == "team":
+                    result = {"items": [{"id": "deep", "url": PAGE_URL + "/deep", "title": "주간 일정", "kind": "page", "hasChildren": True}]}
+                else:
+                    assert parent == "deep"
+                    result = {"items": []}
             else:
                 names = ["팀 회의록", "개인 메모"] + [f"문서 {i}" for i in range(12)]
                 result = {"items": [{"id": PAGE_ID, "url": PAGE_URL, "title": name, "icon": "📒",
                                      "editedAt": datetime.now(timezone.utc).isoformat() if name == "팀 회의록" else "2025-12-01T03:00:00Z"}
                                     for name in names if query.get("q", [""])[0] in name]}
+        elif path.endswith("/notion/schedule"):
+            result = {"connected": state["connection"]["connected"], "candidates": []}
+            if state.get("schedule"):
+                result["selected"] = state["schedule"]
+            if method == "POST":
+                assert body["timeZone"] and "First words." in body["scheduleExcerpt"]
         elif path == "/meetings/m1/notion":
             if method == "POST":
                 saves.append(body)
@@ -139,9 +152,19 @@ async def check(browser, width):
     await shot("picker")
     await dialog.get_by_label("Notion 페이지 검색").fill("회의록")
     await expect(pages.get_by_role("listitem")).to_have_count(1)
-    await dialog.get_by_role("button", name="팀 회의록 안의 토글 보기").click()
+    await dialog.get_by_role("button", name="팀 회의록 하위 항목 보기").click()
+    await dialog.get_by_role("button", name="제품팀 하위 항목 보기").click()
+    await dialog.get_by_role("button", name="주간 일정 하위 항목 보기").click()
+    await expect(dialog.get_by_text("팀 회의록 › 제품팀 › 주간 일정")).to_be_visible()
+    await expect(dialog.get_by_role("button", name="페이지 맨 아래")).to_be_enabled()
+    await dialog.get_by_role("button", name="한 단계 위로").click()
+    await dialog.get_by_role("button", name="주간 일정", exact=True).click()
+    await expect(dialog.get_by_text("‘주간 일정’ 페이지 맨 아래")).to_be_visible()
+    assert state["connection"]["target"]["url"].endswith("/deep")
+    await dialog.get_by_role("button", name="바꾸기").click()
+    await dialog.get_by_role("button", name="팀 회의록 하위 항목 보기").click()
     await shot("toggles")
-    await dialog.get_by_role("list", name="토글").get_by_role("button", name="2026년").click()
+    await dialog.get_by_role("list", name="Notion 하위 항목").get_by_role("button", name="2026년").click()
     await expect(dialog.get_by_text("‘2026년’ 안")).to_be_visible()
     await dialog.get_by_role("button", name="바꾸기").click()
     await pages.get_by_role("button", name="팀 회의록 오늘").click()
@@ -181,6 +204,26 @@ async def check(browser, width):
     assert saves[2]["kind"] == "page" and "replace" not in saves[2]
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth")
     assert not overflow
+    await dialog.get_by_role("button", name="닫기").click()
+
+    # Connected meetings need no account-wide default. A one-off override never changes that default.
+    state["record"] = {}
+    state["connection"].pop("target", None)
+    state["schedule"] = {"id": "event", "title": "고객 킥오프", "url": PAGE_URL + "#event",
+                         "invitees": [], "purpose": "", "startsAt": ""}
+    dialog = await open_export()
+    await expect(dialog.get_by_role("link", name="고객 킥오프")).to_be_visible()
+    await dialog.get_by_role("button", name="Notion에 저장").click()
+    await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
+    assert saves[-1]["scheduleEntryId"] == "event" and "targetUrl" not in saves[-1]
+    await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
+    await dialog.get_by_role("button", name="바꾸기").click()
+    await dialog.get_by_role("button", name="팀 회의록 오늘").click()
+    await expect(dialog.get_by_text("이번 저장 위치 · 팀 회의록")).to_be_visible()
+    await dialog.get_by_role("button", name="Notion에 저장").click()
+    await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
+    assert saves[-1]["targetUrl"] == PAGE_URL and "scheduleEntryId" not in saves[-1]
+    assert "target" not in state["connection"]
     await dialog.get_by_role("button", name="닫기").click()
 
     await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()

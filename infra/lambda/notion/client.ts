@@ -24,12 +24,41 @@ export type Position = { type: 'end' } | { type: 'after_block'; after_block: { i
 
 export interface NotionPage {
   id: string
+  parent?: Parent
+  in_trash?: boolean
+  is_archived?: boolean
+  url?: string
+  created_time?: string
   last_edited_time?: string
   icon?: { type: string; emoji?: string } | null
-  properties: Record<string, { type: string; title?: { plain_text?: string }[] }>
+  properties: Record<string, NotionProperty>
 }
 
-export type Parent = { type: string; page_id?: string; block_id?: string }
+export interface NotionProperty {
+  id?: string
+  type: string
+  title?: { plain_text?: string }[]
+  rich_text?: { plain_text?: string }[]
+  people?: { name?: string | null }[]
+  date?: { start: string; end?: string | null; time_zone?: string | null } | null
+  multi_select?: { name: string }[]
+  select?: { name: string } | null
+  email?: string | null
+}
+
+export type Parent = { type: string; page_id?: string; block_id?: string; data_source_id?: string }
+
+export interface NotionDataSource {
+  id: string
+  title?: { plain_text?: string }[]
+  properties: Record<string, Pick<NotionProperty, 'id' | 'type'>>
+}
+
+export interface NotionList<T> {
+  results: T[]
+  next_cursor?: string | null
+  request_status?: { type?: string }
+}
 
 export interface NotionBlock {
   id: string
@@ -67,7 +96,10 @@ const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
  * 표는 만들 때 줄이 하나 이상 있어야 하므로 들어가는 만큼 함께 보낸다.
  */
 function inlineCount({ type, children }: BlockNode): number {
-  if (type !== 'table' && (children.length > BATCH_CHILDREN || children.some((c) => c.children.length)))
+  if (
+    type !== 'table' &&
+    (children.length > BATCH_CHILDREN || children.some((c) => c.children.length))
+  )
     return 0
   let size = 0
   let count = 0
@@ -89,10 +121,17 @@ export function createNotion(initialToken: string, options: Options = {}) {
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     // 추가 요청은 서버 오류 뒤에 이미 반영됐을 수 있어 다시 보내면 내용이 겹친다
-    const repeatable = method === 'GET' || method === 'DELETE' || path === '/search'
+    const repeatable =
+      method === 'GET' ||
+      method === 'DELETE' ||
+      path === '/search' ||
+      /^\/data_sources\/[^/]+\/query\?/.test(path)
     for (let attempt = 1; ; attempt += 1) {
       const gap = nextAt - Date.now()
-      if (gap > 0) await sleep(gap)
+      if (gap > 0) {
+        if (Date.now() + gap >= deadline) throw new NotionError(504, 'deadline')
+        await sleep(gap)
+      }
       nextAt = Date.now() + REQUEST_GAP_MS
       if (Date.now() >= deadline) throw new NotionError(504, 'deadline')
 
@@ -107,7 +146,9 @@ export function createNotion(initialToken: string, options: Options = {}) {
           },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           redirect: 'error',
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(
+            Math.max(1, Math.min(REQUEST_TIMEOUT_MS, deadline - Date.now()))
+          ),
         })
         if (response.ok) return (await response.json()) as T
       } catch {
@@ -134,7 +175,8 @@ export function createNotion(initialToken: string, options: Options = {}) {
         const refused = [409, 429, 529].includes(status)
         const blocked = error.additional_data?.rate_limit_reason === 'public_api_request_blocked'
         const retry = !blocked && (refused || (repeatable && status >= 500))
-        if (!retry || attempt >= MAX_ATTEMPTS) throw new NotionError(status, error.code ?? 'unknown')
+        if (!retry || attempt >= MAX_ATTEMPTS)
+          throw new NotionError(status, error.code ?? 'unknown')
         const after = Number(response.headers.get('retry-after'))
         if (after > 0) delay = after * 1000
       }
@@ -172,10 +214,7 @@ export function createNotion(initialToken: string, options: Options = {}) {
         const inlined = inlineCount(block)
         const item = sent(block, block.children.slice(0, inlined))
         const itemSize = bytes(item)
-        if (
-          batch.length &&
-          (total + 1 + inlined > BATCH_BLOCKS || size + itemSize > BATCH_BYTES)
-        )
+        if (batch.length && (total + 1 + inlined > BATCH_BLOCKS || size + itemSize > BATCH_BYTES))
           break
         batch.push({ block, inlined })
         payload.push(item)
@@ -197,16 +236,58 @@ export function createNotion(initialToken: string, options: Options = {}) {
 
   return {
     me: () =>
-      request<{ name?: string | null; bot?: { workspace_name?: string | null } }>('GET', '/users/me'),
+      request<{ name?: string | null; bot?: { workspace_name?: string | null } }>(
+        'GET',
+        '/users/me'
+      ),
     block: (id: string) => request<NotionBlock>('GET', `/blocks/${id}`),
     /** 연결이 볼 수 있는 페이지. 검색해도 관련도가 아니라 최근에 고친 순서로. */
-    search: (query: string) =>
-      request<{ results: NotionPage[] }>('POST', '/search', {
+    search: (query: string, cursor?: string, pageSize = 30) =>
+      request<NotionList<NotionPage>>('POST', '/search', {
         ...(query ? { query } : {}),
+        ...(cursor ? { start_cursor: cursor } : {}),
         sort: { timestamp: 'last_edited_time', direction: 'descending' },
         filter: { property: 'object', value: 'page' },
-        page_size: 30,
+        page_size: pageSize,
       }),
+    searchDataSources: (cursor?: string) =>
+      request<NotionList<NotionDataSource>>('POST', '/search', {
+        filter: { property: 'object', value: 'data_source' },
+        sort: { timestamp: 'last_edited_time', direction: 'descending' },
+        page_size: 100,
+        ...(cursor ? { start_cursor: cursor } : {}),
+      }),
+    queryDataSource: (id: string, properties: string[], filter?: unknown, cursor?: string) => {
+      const fields = new URLSearchParams(
+        properties.map((property) => ['filter_properties', property])
+      )
+      return request<NotionList<NotionPage>>(
+        'POST',
+        `/data_sources/${encodeURIComponent(id)}/query?${fields}`,
+        {
+          result_type: 'page',
+          filter,
+          page_size: 100,
+          ...(cursor ? { start_cursor: cursor } : {}),
+        }
+      )
+    },
+    database: (id: string) =>
+      request<{ data_sources: { id: string; name: string }[] }>(
+        'GET',
+        `/databases/${encodeURIComponent(id)}`
+      ),
+    dataSource: (id: string) =>
+      request<NotionDataSource>('GET', `/data_sources/${encodeURIComponent(id)}`),
+    page: (id: string, properties: string[] = []) => {
+      const fields = new URLSearchParams(
+        properties.map((property) => ['filter_properties', property])
+      )
+      return request<NotionPage>(
+        'GET',
+        `/pages/${encodeURIComponent(id)}${fields.size ? `?${fields}` : ''}`
+      )
+    },
     children: (id: string, cursor?: string) =>
       request<{ results: NotionBlock[]; next_cursor: string | null }>(
         'GET',

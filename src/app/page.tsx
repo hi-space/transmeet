@@ -276,6 +276,17 @@ export default function Home() {
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null)
   const msgAudioRef = useRef<HTMLAudioElement | null>(null)
   const meetingsRef = useRef(meetings)
+  // Older streams can finish after a manual calendar correction on another device.
+  const summaryGenerations = useRef(new Map<string, string>())
+  const acceptSummaryGeneration = useCallback((meetingId: string, generation?: string) => {
+    if (!generation) return true
+    const inMemory = summaryGenerations.current.get(meetingId) ?? ''
+    const saved = meetingsRef.current.find((m) => m.id === meetingId)?.summaryGeneration ?? ''
+    if (generation < inMemory || generation < saved) return false
+    if (generation !== inMemory) summaryStreamsRef.current.delete(meetingId)
+    summaryGenerations.current.set(meetingId, generation)
+    return true
+  }, [])
   meetingsRef.current = meetings
   const activeMeetingIdRef = useRef(activeMeetingId)
   activeMeetingIdRef.current = activeMeetingId
@@ -1432,6 +1443,7 @@ export default function Home() {
         }
       } else if (msg.type === 'summary_stream') {
         const targetId = msg.meetingId ?? summaryRequestRef.current?.meetingId ?? activeMeetingId
+        if (!acceptSummaryGeneration(targetId, msg.summaryGeneration)) return
         const generatedStyle = normalizeSummaryStyle(
           msg.summaryStyle ??
             (summaryRequestRef.current?.meetingId === targetId
@@ -1448,6 +1460,7 @@ export default function Home() {
                 ? {
                     ...m,
                     summary: (firstChunk ? '' : (m.summary ?? '')) + (msg.text ?? ''),
+                    summaryGeneration: msg.summaryGeneration ?? m.summaryGeneration,
                     summaryGeneratedStyle: generatedStyle,
                     summaryGeneratedLabel: generatedLabel,
                   }
@@ -1466,6 +1479,7 @@ export default function Home() {
                 ? {
                     ...m,
                     summary: msg.summary ?? m.summary,
+                    summaryGeneration: msg.summaryGeneration ?? m.summaryGeneration,
                     summaryGeneratedStyle: generatedStyle,
                     summaryGeneratedLabel: generatedLabel,
                     title: msg.title ?? m.title,
@@ -1616,6 +1630,7 @@ export default function Home() {
       speechSourceLang,
       settings.translationTarget,
       settings.translationModel,
+      acceptSummaryGeneration,
       setPageGenFor,
       startPageGenFor,
     ]
@@ -2313,8 +2328,9 @@ export default function Home() {
 
       // REST API fallback
       try {
-        const { summary, title, summaryGeneratedStyle, summaryGeneratedLabel } =
+        const { summary, summaryGeneration, title, summaryGeneratedStyle, summaryGeneratedLabel } =
           await api.meetings.summarize(activeMeetingId, summaryStyle)
+        if (!acceptSummaryGeneration(activeMeetingId, summaryGeneration)) return
         lastSummarizedCountRef.current[activeMeetingId] = msgCount
         setMeetings((prev) =>
           prev.map((m) =>
@@ -2322,6 +2338,7 @@ export default function Home() {
               ? {
                   ...m,
                   summary: parseSummary(summary),
+                  summaryGeneration,
                   summaryGeneratedStyle: normalizeSummaryStyle(
                     summaryGeneratedStyle ?? summaryStyle
                   ),
@@ -2338,7 +2355,7 @@ export default function Home() {
         setIsSummarizing(false)
       }
     },
-    [activeMeetingId, wsStatus, sendSummarize]
+    [activeMeetingId, wsStatus, sendSummarize, acceptSummaryGeneration]
   )
 
   // Keep ref in sync for use inside timers
@@ -3420,6 +3437,7 @@ export default function Home() {
                     ) : visibleUtilityTab === 'summary' ? (
                       <SummaryPanel
                         key={activeMeetingId}
+                        scheduleMeetingId={HAS_API ? activeMeetingId : undefined}
                         relatedMeetingId={activeMeetingId}
                         summary={activeMeeting?.summary}
                         hasMessages={voiceCount > 0}

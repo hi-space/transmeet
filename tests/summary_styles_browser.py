@@ -95,11 +95,26 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             "templateId": "tpl-gone", "name": "옛 양식", "kind": "instruction",
             "body": "옛 본문", "templateUpdatedAt": "2026-10-28T01:00:00Z"})
 
+    schedule = {"id": "notion-1", "title": "고객 킥오프", "startsAt": "2026-10-28T01:00:00Z",
+                "invitees": ["박서연"], "purpose": "일정 협의", "url": "https://www.notion.so/abc"}
+    schedule_state = {"connected": name == "schedule", "revision": "r1", "candidates": [schedule]}
+
     async def route_api(route):
         request = route.request
         path = urlparse(request.url).path.removeprefix("/__ui_api")
         status = 200
-        if request.method == "GET" and path == "/meetings":
+        if path.endswith("/notion/schedule"):
+            if request.method == "PUT":
+                body = request.post_data_json
+                assert body["revision"] == schedule_state["revision"]
+                if body["id"] is None:
+                    schedule_state.pop("selected", None)
+                else:
+                    assert body["id"] == schedule["id"]
+                    schedule_state["selected"] = schedule
+                schedule_state["revision"] += "x"
+            result = schedule_state
+        elif request.method == "GET" and path == "/meetings":
             result = [{k: m[k] for k in ("meetingId", "title", "createdAt", "messageCount")} for m in records.values()]
         elif request.method == "GET" and path.startswith("/meetings/"):
             await details_gate.wait()
@@ -166,7 +181,17 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         return await page.evaluate("window.__summaryRequests.filter(r => r.action === 'summarize')")
 
     try:
-        if name == "choices":
+        if name == "schedule":
+            panel = page.get_by_role("region", name="Notion 회의 일정")
+            await panel.get_by_role("button", name="일정 연결", exact=True).click()
+            await panel.get_by_role("button", name="고객 킥오프", exact=False).click()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(generated).to_contain_text("회의 요약")
+            await panel.get_by_role("button", name="변경", exact=True).click()
+            await panel.get_by_role("button", name="일정 연결 해제", exact=True).click()
+            await expect(panel.get_by_role("button", name="일정 연결", exact=True)).to_be_visible()
+            await page.wait_for_function("window.__summaryRequests.filter(x=>x.action === 'summarize').length === 2")
+        elif name == "choices":
             assert await selector.locator(":scope > option").count() == 4
             assert not await summary_requests()
             await selector.select_option("report")
@@ -304,9 +329,18 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await page.evaluate("window.__testSockets.findLast(s => s.readyState === 1).close()")
             await page.get_by_role("button", name="요약 새로 생성", exact=True).click()
             await expect(generated).to_contain_text("공유·보고용")
-            assert rest_summaries == [{"summaryStyle": "report"}]
+            assert len(rest_summaries) == 1 and rest_summaries[0]["summaryStyle"] == "report" and rest_summaries[0]["timeZone"]
             assert not await summary_requests()
 
+        if name == "schedule":
+            await page.evaluate("""() => {
+              const ws = window.__testSockets.findLast(s => s.readyState === 1);
+              const emit = (generation, phase, value) => ws.emit({type:'summary_stream', meetingId:'meeting-1',
+                summaryGeneration:generation, phase, text:value, summary:value});
+              emit('2026-12-24T10:01:00.000Z-b', 'done', '수정한 회의의 요약');
+              emit('2026-12-24T10:00:00.000Z-a', 'delta', '이전 초대장');
+            }""")
+            await expect(page.get_by_text("수정한 회의의 요약", exact=True)).to_be_visible()
         assert not errors, errors
         print(json.dumps({"scenario": name, "passed": True, "saves": len(saves)}, ensure_ascii=False))
     except Exception:
@@ -324,6 +358,7 @@ async def main():
             only = os.environ.get("TRANSMEET_TEST_SCENARIO")
             for name, options in [
                 ("choices", {}),
+                ("schedule", {}),
                 ("automatic", {"auto_count": 2}),
                 ("end", {"initial_style": "report"}),
                 ("rest", {"initial_style": "report"}),

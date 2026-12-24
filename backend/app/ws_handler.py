@@ -53,7 +53,7 @@ import struct
 import wave
 import weakref
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
@@ -89,7 +89,9 @@ from .page_agent import (
     run_unpublish,
     start_page_generation,
 )
+from .notion_schedule import resolve_schedule
 from .summary_prompt import (
+    schedule_header,
     SUMMARY_SYSTEM_PROMPT,
     build_summary_prompt,
     normalize_summary_style,
@@ -376,7 +378,7 @@ def _buffer_audio(state: "ConnectionState", conn_id: str, pcm: bytes) -> None:
         _start_flush(state, conn_id)
         state.audio_meeting_id = state.meeting_id
     if not state.audio_pcm:
-        state.audio_started_at = datetime.now(timezone.utc)
+        state.audio_started_at = datetime.now(timezone.utc) - timedelta(seconds=len(pcm) / recovery.BYTES_PER_SEC)
     state.audio_pcm.extend(pcm)
     if len(state.audio_pcm) >= AUDIO_PART_BYTES:
         _start_flush(state, conn_id)
@@ -1727,6 +1729,7 @@ async def _stream_summary(
     inline_messages: Optional[list] = None,
     summary_style: Optional[str] = None,
     prepared_title: Optional[str] = None,
+    time_zone: Optional[str] = None,
 ) -> Optional[str]:
     """Fetch meeting messages and stream a summary via converse_stream. 만든 요약을 돌려주고, 실패하면 None.
 
@@ -1740,34 +1743,24 @@ async def _stream_summary(
     수 초~수십 초 침묵하므로, 요청한 소켓 하나에 묶으면 그 사이 미팅 전환·재접속으로 소켓이 바뀔 때
     닫힌 소켓에 보내다 예외로 죽고 저장도 안 된다(2026-10-09). 보낼 곳이 없어도 요약은 끝까지 만들어 저장한다.
     """
+    generation = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z") + "-" + uuid4().hex
+
+    async def emit(payload):
+        await send({**payload, "summaryGeneration": generation})
+
     style = normalize_summary_style(summary_style)
     try:
-        lines: List[str] = []
-        current_title = ""
-        saved_style = None
         custom = None
-        if inline_messages:
-            lines = transcript_lines(inline_messages)
-            async with dynamodb_client() as ddb:
-                meta = await ddb.get_item(
-                    TableName=config.MEETINGS_TABLE,
-                    Key={"meetingId": {"S": meeting_id}},
-                    ProjectionExpression="title, summaryStyle",
-                )
-            current_title = meta.get("Item", {}).get("title", {}).get("S", "")
-            saved_style = meta.get("Item", {}).get("summaryStyle", {}).get("S")
-        else:
-            async with dynamodb_client() as ddb:
-                result = await ddb.get_item(
-                    TableName=config.MEETINGS_TABLE,
-                    Key={"meetingId": {"S": meeting_id}},
-                    ProjectionExpression="title, summaryStyle",
-                )
-                # 대화는 회의 항목이 아니라 메시지 테이블에서 읽는다.
-                stored = await message_store.load_messages(ddb, meeting_id)
-            current_title = result.get("Item", {}).get("title", {}).get("S", "")
-            saved_style = result.get("Item", {}).get("summaryStyle", {}).get("S")
-            lines = transcript_lines(stored)
+        async with dynamodb_client() as ddb:
+            meta = await ddb.get_item(
+                TableName=config.MEETINGS_TABLE, Key={"meetingId": {"S": meeting_id}},
+                ProjectionExpression="title, summaryStyle, userId, manualScheduleRevision", ConsistentRead=True,
+            )
+            messages = inline_messages or await message_store.load_messages(ddb, meeting_id)
+        item = meta.get("Item", {})
+        current_title = item.get("title", {}).get("S", "")
+        saved_style = item.get("summaryStyle", {}).get("S")
+        lines = transcript_lines(messages)
 
         # 종료 단계에서 준비한 제목을 써서 오래된 메타데이터가 읽혀도 중복 생성하지 않는다.
         current_title = prepared_title or current_title
@@ -1781,11 +1774,23 @@ async def _stream_summary(
         label = custom["name"] if style == "custom" and custom else None
         style_fields: Dict[str, Any] = {"summaryStyle": style, **({"summaryLabel": label} if label else {})}
         if not lines:
-            await send({"type": "summary_stream", "phase": "error", "meetingId": meeting_id, "error": "No messages to summarize"})
+            await emit({"type": "summary_stream", "phase": "error", "meetingId": meeting_id, "error": "No messages to summarize"})
             return None
         transcript = "\n".join(lines)
 
-        user_prompt = build_summary_prompt(current_title, transcript, style, custom)
+        # Include audio still in memory before its next S3 flush.
+        live = []
+        for connection in active_connections.values():
+            if connection.audio_meeting_id == meeting_id and connection.audio_started_at and connection.audio_pcm:
+                start = connection.audio_started_at
+                end = start + timedelta(seconds=len(connection.audio_pcm) / (2 * audio_store.SAMPLE_RATE))
+                live.append({"start": start.isoformat(), "end": end.isoformat()})
+        if config.NOTION_FUNCTION and meeting_id in _pending_uploads:
+            await asyncio.wait(list(_pending_uploads[meeting_id]), timeout=1)
+        revision = item.get("manualScheduleRevision")
+        schedule = await resolve_schedule(meeting_id, item.get("userId", {}).get("S", ""), transcript, live, time_zone)
+        header = schedule_header(schedule)
+        user_prompt = build_summary_prompt(current_title, transcript, style, custom, schedule)
         summary_model_id = config.SUMMARY_MODEL_ID or model_id
         logger.info("[ws] summary start meeting_id=%s model=%s lines=%d", meeting_id, summary_model_id, len(lines))
 
@@ -1809,8 +1814,10 @@ async def _stream_summary(
                         delta = event.get("contentBlockDelta", {}).get("delta", {}).get("text")
                         if not delta:
                             continue
+                        if not summary:
+                            delta = header + delta
                         summary += delta
-                        await send({"type": "summary_stream", "phase": "delta", "meetingId": meeting_id,
+                        await emit({"type": "summary_stream", "phase": "delta", "meetingId": meeting_id,
                                     **style_fields, "text": delta})
                     break
                 except Exception as e:
@@ -1839,12 +1846,14 @@ async def _stream_summary(
                     TableName=config.MEETINGS_TABLE,
                     Key={"meetingId": {"S": meeting_id}},
                     UpdateExpression=(
-                        "SET summary = :s, summarizedAt = :t, summaryGeneratedStyle = :style, summaryGeneratedLabel = :label"
+                        "SET summary = :s, summaryGeneration = :gen, summarizedAt = :t, summaryGeneratedStyle = :style, summaryGeneratedLabel = :label"
                         if label else
-                        "SET summary = :s, summarizedAt = :t, summaryGeneratedStyle = :style REMOVE summaryGeneratedLabel"
+                        "SET summary = :s, summaryGeneration = :gen, summarizedAt = :t, summaryGeneratedStyle = :style REMOVE summaryGeneratedLabel"
                     ),
-                    ConditionExpression=MEETING_EXISTS,
+                    ConditionExpression=MEETING_EXISTS + (" AND manualScheduleRevision = :rev" if revision else " AND attribute_not_exists(manualScheduleRevision)"),
                     ExpressionAttributeValues={
+                        **({":rev": revision} if revision else {}),
+                        ":gen": {"S": generation},
                         ":s": {"S": summary},
                         ":t": {"S": _iso_now()},
                         ":style": {"S": style},
@@ -1854,9 +1863,17 @@ async def _stream_summary(
             except ClientError as e:
                 if not _is_condition_failed(e):
                     raise
+                latest = await ddb.get_item(
+                    TableName=config.MEETINGS_TABLE, Key={"meetingId": {"S": meeting_id}},
+                    ProjectionExpression="manualScheduleRevision", ConsistentRead=True,
+                )
+                if latest.get("Item", {}).get("manualScheduleRevision") != revision and latest.get("Item"):
+                    await emit({"type": "summary_stream", "phase": "error", "meetingId": meeting_id,
+                                "error": "회의 일정이 변경됐습니다. 새 일정으로 요약해 주세요."})
+                    return None
                 # 요약하는 사이 회의가 지워졌다 — 저장·제목 생성 없이 오류로 알린다
                 logger.warning("[ws] Skipped summary save — meeting does not exist: meeting_id=%s", meeting_id)
-                await send({"type": "summary_stream", "phase": "error", "meetingId": meeting_id,
+                await emit({"type": "summary_stream", "phase": "error", "meetingId": meeting_id,
                             "error": "미팅이 삭제되어 요약을 저장하지 못했습니다"})
                 return None
 
@@ -1868,17 +1885,17 @@ async def _stream_summary(
         }
         if new_title:
             done_payload["title"] = new_title
-        await send(done_payload)
+        await emit(done_payload)
         logger.info("[ws] summary done meeting_id=%s chars=%d", meeting_id, len(summary))
         return summary
 
     except SummaryModelUnavailable as e:
         logger.error("[ws] _stream_summary models unavailable for meeting_id=%s: %s", meeting_id, e)
-        await send({"type": "summary_stream", "phase": "error", "meetingId": meeting_id,
+        await emit({"type": "summary_stream", "phase": "error", "meetingId": meeting_id,
                     "error": "모델이 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해 주세요"})
     except Exception:
         logger.exception("[ws] _stream_summary failed for meeting_id=%s", meeting_id)
-        await send({"type": "summary_stream", "phase": "error", "meetingId": meeting_id, "error": "Summary generation failed"})
+        await emit({"type": "summary_stream", "phase": "error", "meetingId": meeting_id, "error": "Summary generation failed"})
     return None
 
 
@@ -2009,6 +2026,7 @@ async def _end_meeting(
     inline_messages: Optional[list] = None,
     summary_style: Optional[str] = None,
     page_style: Optional[str] = None,
+    time_zone: Optional[str] = None,
 ) -> None:
     """마지막 발언·제목 준비 → 페이지 자동 생성 시작 → 오디오·요약·메일 마무리.
 
@@ -2075,7 +2093,7 @@ async def _end_meeting(
         await send({"type": "meeting_end", "meetingId": meeting_id, "phase": "summary"})
         summary = await _stream_summary(
             send, meeting_id, state.model_id, inline_messages=inline_messages, summary_style=summary_style,
-            prepared_title=prepared_title,
+            prepared_title=prepared_title, time_zone=time_zone,
         )
 
         status = await _send_end_email(state, meeting_id, summary) if email_on_end else "skipped"
@@ -2844,7 +2862,7 @@ async def ws_endpoint(
                         _meeting_broadcaster(mid), state, mid,
                         email_on_end=bool(data.get("emailOnEnd")),
                         inline_messages=data.get("messages"),
-                        summary_style=data.get("summaryStyle"), page_style=data.get("pageStyle"),
+                        summary_style=data.get("summaryStyle"), page_style=data.get("pageStyle"), time_zone=data.get("timeZone"),
                     ))
 
             elif action == "prepare_audio":
@@ -2864,7 +2882,7 @@ async def ws_endpoint(
                     asyncio.create_task(
                         _stream_summary(
                             _meeting_broadcaster(mid), mid, state.model_id,
-                            inline_messages=inline_messages, summary_style=data.get("summaryStyle"),
+                            inline_messages=inline_messages, summary_style=data.get("summaryStyle"), time_zone=data.get("timeZone"),
                         )
                     )
 

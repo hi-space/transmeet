@@ -12,6 +12,7 @@ import {
 import { callerId } from '../shared/owner';
 import {
   buildSummaryPrompt,
+  scheduleHeader,
   parseSummaryCustom,
   resolveSummaryStyle,
   SUMMARY_MAX_TOKENS,
@@ -162,7 +163,7 @@ export const handler = async (
     const result = await ddb.send(
       new GetCommand({
         TableName: process.env.MEETINGS_TABLE,
-        Key: { meetingId },
+        Key: { meetingId }, ConsistentRead: true,
       })
     );
 
@@ -176,7 +177,7 @@ export const handler = async (
       };
     }
 
-    const body = JSON.parse(event.body ?? '{}') as { mode?: string; messages?: unknown; summaryStyle?: unknown };
+    const body = JSON.parse(event.body ?? '{}') as { mode?: string; messages?: unknown; summaryStyle?: unknown; timeZone?: string };
     if (body.mode === 'brief') {
       return await generateBrief(meetingId, body.messages, requestStartedAt);
     }
@@ -211,11 +212,14 @@ export const handler = async (
       process.env.SUMMARIZE_MODEL_ID ?? process.env.BEDROCK_MODEL_ID ?? '';
     const title = (result.Item.title as string | undefined) ?? '';
 
+    const schedule = process.env.NOTION_FUNCTION
+      ? await (await import('../shared/scheduleContext')).resolveSchedule(userId, meetingId, transcript, body.timeZone)
+      : undefined;
     const bedrockRes = await bedrock.send(
       new ConverseCommand({
         modelId,
         system: [{ text: SUMMARY_SYSTEM_PROMPT }],
-        messages: [{ role: 'user', content: [{ text: buildSummaryPrompt(title, transcript, summaryStyle, custom) }] }],
+        messages: [{ role: 'user', content: [{ text: buildSummaryPrompt(title, transcript, summaryStyle, custom, schedule) }] }],
         inferenceConfig: { maxTokens: SUMMARY_MAX_TOKENS },
         // backend config.SUMMARY_EFFORT 와 동일. Opus 5.5 는 thinking 을 끌 수 없어 effort 로 첫 토큰 지연을 줄인다.
         additionalModelRequestFields: { output_config: { effort: 'low' } },
@@ -223,19 +227,23 @@ export const handler = async (
     );
 
     const summary =
-      bedrockRes.output?.message?.content?.find((b) => b.text)?.text ?? '';
+      scheduleHeader(schedule) + (bedrockRes.output?.message?.content?.find((b) => b.text)?.text ?? '');
 
     // Persist summary
+    const revision = result.Item.manualScheduleRevision;
+    const summaryGeneration = requestStartedAt + '-' + crypto.randomUUID();
     try {
       await ddb.send(
         new UpdateCommand({
           TableName: process.env.MEETINGS_TABLE,
           Key: { meetingId },
           UpdateExpression: summaryLabel
-            ? 'SET summary = :s, summarizedAt = :t, summaryGeneratedStyle = :style, summaryGeneratedLabel = :label'
-            : 'SET summary = :s, summarizedAt = :t, summaryGeneratedStyle = :style REMOVE summaryGeneratedLabel',
-          ConditionExpression: MEETING_EXISTS,
+            ? 'SET summary = :s, summaryGeneration = :gen, summarizedAt = :t, summaryGeneratedStyle = :style, summaryGeneratedLabel = :label'
+            : 'SET summary = :s, summaryGeneration = :gen, summarizedAt = :t, summaryGeneratedStyle = :style REMOVE summaryGeneratedLabel',
+          ConditionExpression: MEETING_EXISTS + (revision ? ' AND manualScheduleRevision = :rev' : ' AND attribute_not_exists(manualScheduleRevision)'),
           ExpressionAttributeValues: {
+            ...(revision ? { ':rev': revision } : {}),
+            ':gen': summaryGeneration,
             ':s': summary,
             ':style': summaryStyle,
             ':t': new Date().toISOString(),
@@ -246,6 +254,13 @@ export const handler = async (
     } catch (err) {
       // 요약하는 사이 미팅이 지워졌다 — 자동 제목도 만들지 않는다
       if (isConditionFailed(err)) {
+        const latest = await ddb.send(new GetCommand({
+          TableName: process.env.MEETINGS_TABLE, Key: { meetingId },
+          ProjectionExpression: 'manualScheduleRevision', ConsistentRead: true,
+        }));
+        if (latest.Item && latest.Item.manualScheduleRevision !== revision) {
+          return { statusCode: 409, headers, body: JSON.stringify({ error: '회의 일정이 바뀌었습니다. 새 일정으로 요약해 주세요.' }) };
+        }
         return {
           statusCode: 404,
           headers,
@@ -266,6 +281,7 @@ export const handler = async (
       headers,
       body: JSON.stringify({
         summary,
+        summaryGeneration,
         meetingId,
         summaryGeneratedStyle: summaryStyle,
         ...(summaryLabel ? { summaryGeneratedLabel: summaryLabel } : {}),

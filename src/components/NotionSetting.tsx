@@ -123,7 +123,8 @@ export default function NotionSetting({ initial, onChange }: Props) {
     <div className="space-y-2">
       <span className="ui-setting-label">Notion에 저장</span>
       <p className="ui-setting-hint">
-        회의록 내보내기에서 요약과 회의 페이지를 내 Notion에 넣습니다.
+        녹음 시간에 맞는 일정을 찾아 요약에 반영하고, 회의록을 그 일정에 저장합니다. 일정을 찾지
+        못했을 때 사용할 기본 저장 위치도 지정할 수 있습니다.
       </p>
       {!info ? (
         loadFailed ? (

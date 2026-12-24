@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionConnection, type NotionPlace } from '@/lib/api'
 import NotionConnect from '@/components/NotionConnect'
 import Icon from '@/components/ui/Icon'
@@ -25,12 +25,19 @@ interface Props {
   oauth: boolean
   onPicked: (connection: NotionConnection) => void
   onCancel?: () => void
+  onPickOnce?: (target: { url: string; title: string }) => void
 }
 
 /** 연결이 볼 수 있는 Notion 페이지나 그 안의 토글을 골라 저장 위치로 정한다. */
-export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
+export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: Props) {
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState<NotionPlace | null>(null)
+  const [trail, setTrail] = useState<NotionPlace[]>([])
+  const page = trail.at(-1)
+  const [nextCursor, setNextCursor] = useState<string>()
+  const [loadingMore, setLoadingMore] = useState(false)
+  const requestRef = useRef<AbortController>()
+  const canPick = (place: NotionPlace) =>
+    !place.kind || place.kind === 'page' || place.kind === 'block'
   const [items, setItems] = useState<NotionPlace[] | null>(null)
   const [reload, setReload] = useState(0)
   const [link, setLink] = useState('')
@@ -40,16 +47,18 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
 
   useEffect(() => {
     const controller = new AbortController()
+    requestRef.current = controller
     setItems(null)
+    setNextCursor(undefined)
+    setLoadingMore(false)
     setError(null)
     const timer = setTimeout(
       () => {
-        const request = page
-          ? api.notion.toggles(page.id, controller.signal)
-          : api.notion.pages(query.trim(), controller.signal)
-        request.then(
+        api.notion.places(query, page, undefined, controller.signal).then(
           (next) => {
-            if (!controller.signal.aborted) setItems(next)
+            if (controller.signal.aborted) return
+            setItems(next.items)
+            setNextCursor(next.nextCursor)
           },
           (cause: unknown) => {
             if (controller.signal.aborted) return
@@ -66,7 +75,29 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
     }
   }, [query, page, reload])
 
-  const pick = async (targetUrl: string) => {
+  const more = async () => {
+    const controller = requestRef.current
+    if (!controller || !nextCursor || loadingMore) return
+    setLoadingMore(true)
+    setError(null)
+    try {
+      const next = await api.notion.places(query, page, nextCursor, controller.signal)
+      if (controller.signal.aborted) return
+      setItems((previous) => [...(previous ?? []), ...next.items])
+      setNextCursor(next.nextCursor)
+    } catch (cause) {
+      if (!controller.signal.aborted)
+        setError(apiErrorMessage(cause, '다음 항목을 불러오지 못했습니다.'))
+    } finally {
+      if (!controller.signal.aborted) setLoadingMore(false)
+    }
+  }
+
+  const pick = async (targetUrl: string, title = targetUrl) => {
+    if (onPickOnce) {
+      onPickOnce({ url: targetUrl, title })
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -88,9 +119,9 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
           <button
             type="button"
             className="ui-button ui-button-secondary min-h-11 shrink-0"
-            onClick={() => setPage(null)}
+            onClick={() => setTrail((path) => path.slice(0, -1))}
           >
-            페이지 목록
+            {trail.length === 1 ? '페이지 목록' : '한 단계 위로'}
           </button>
         ) : (
           <input
@@ -104,7 +135,9 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
           />
         )}
         {page && (
-          <p className="min-w-0 flex-1 truncate text-xs text-ink">{page.title || '제목 없음'}</p>
+          <p className="min-w-0 flex-1 break-words text-xs text-ink">
+            {trail.map((p) => p.title || '제목 없음').join(' › ')}
+          </p>
         )}
         <button
           type="button"
@@ -129,14 +162,14 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
         className="scrollbar-thin max-h-60 overflow-y-auto rounded-lg border border-border"
         aria-busy={!items || saving}
       >
-        {page && (
+        {page && canPick(page) && (
           <button
             type="button"
             className="ui-button min-h-11 w-full justify-start rounded-none text-left"
             disabled={saving}
-            onClick={() => pick(page.url)}
+            onClick={() => pick(page.url, page.title)}
           >
-            페이지 맨 아래
+            {page.kind === 'block' ? '이 블록 안에 저장' : '페이지 맨 아래'}
           </button>
         )}
         {!items ? (
@@ -144,26 +177,36 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
             불러오는 중…
           </p>
         ) : items.length === 0 ? (
-          !error && (
+          !error &&
+          !nextCursor && (
             <p className="p-3 text-xs text-muted">
               {page
-                ? '이 페이지에는 토글이 없습니다.'
+                ? '이 위치에 더 들어갈 항목이 없습니다.'
                 : query.trim()
                   ? '제목이 맞는 페이지가 없습니다.'
                   : '아직 보이는 페이지가 없습니다. 방금 허용한 페이지는 잠시 뒤 새로고침하면 나타납니다.'}
             </p>
           )
         ) : (
-          <ul aria-label={page ? '토글' : 'Notion 페이지'}>
+          <ul aria-label={page ? 'Notion 하위 항목' : 'Notion 페이지'}>
             {items.map((item) => (
               <li key={item.id} className="flex items-center">
                 <button
                   type="button"
                   className="ui-button min-h-11 min-w-0 flex-1 justify-start rounded-none text-left"
                   disabled={saving}
-                  onClick={() => pick(item.url)}
+                  onClick={() =>
+                    canPick(item) ? pick(item.url, item.title) : setTrail((path) => [...path, item])
+                  }
                 >
-                  <span aria-hidden="true">{page ? '▸' : (item.icon ?? '📄')}</span>
+                  <span aria-hidden="true">
+                    {item.icon ??
+                      (item.kind === 'block'
+                        ? '▸'
+                        : item.kind === 'database' || item.kind === 'data_source'
+                          ? '▦'
+                          : '📄')}
+                  </span>
                   <span className="min-w-0 flex-1 truncate">{item.title || '제목 없음'}</span>
                   {item.editedAt && (
                     <span className="shrink-0 text-xs font-normal text-muted">
@@ -171,14 +214,14 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
                     </span>
                   )}
                 </button>
-                {!page && (
+                {(item.hasChildren ?? !page) && canPick(item) && (
                   <button
                     type="button"
                     className="ui-icon-button shrink-0"
-                    aria-label={`${item.title || '제목 없음'} 안의 토글 보기`}
-                    title="이 페이지 안의 토글 보기"
+                    aria-label={`${item.title || '제목 없음'} 하위 항목 보기`}
+                    title="이 페이지 하위 항목 보기"
                     disabled={saving}
-                    onClick={() => setPage(item)}
+                    onClick={() => setTrail((path) => [...path, item])}
                   >
                     <Icon name="chevronRight" className="h-4 w-4" />
                   </button>
@@ -186,6 +229,16 @@ export default function NotionPicker({ oauth, onPicked, onCancel }: Props) {
               </li>
             ))}
           </ul>
+        )}
+        {nextCursor && (
+          <button
+            type="button"
+            className="ui-button min-h-11 w-full"
+            disabled={loadingMore || saving}
+            onClick={more}
+          >
+            {loadingMore ? '불러오는 중…' : '더 보기'}
+          </button>
         )}
       </div>
       {error && (

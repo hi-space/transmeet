@@ -164,7 +164,9 @@ for (const { name, title, expectedTitle } of [
     // 요약·제목 저장 모두 지워진 회의를 되살리지 않는다
     assert.ok(session.updates.length >= 1)
     for (const update of session.updates) {
-      assert.equal(update.ConditionExpression, 'attribute_exists(meetingId)')
+      assert.equal(update.ConditionExpression, update.UpdateExpression.startsWith('SET summary')
+        ? 'attribute_exists(meetingId) AND attribute_not_exists(manualScheduleRevision)'
+        : 'attribute_exists(meetingId)')
     }
   })
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -62,9 +63,27 @@ def _custom_body(custom: Dict[str, str]) -> str:
     return "\n".join(lines + ["<사용자_양식>", custom["body"], "</사용자_양식>", *tail])
 
 
+def schedule_header(schedule: Optional[dict]) -> str:
+    if not schedule:
+        return ""
+
+    def plain(value: str) -> str:
+        return re.sub(r"([\\`*_{}\[\]()<>#!|~])", r"\\\1", " ".join(value.split()))
+
+    rows = [f"**회의명** · {plain(schedule['title'])}"]
+    if schedule.get("invitees"):
+        rows.append("**참석 예정자** · " + ", ".join(plain(name) for name in schedule["invitees"]))
+    if schedule.get("purpose"):
+        rows.append("**초대 목적** · " + plain(schedule["purpose"]))
+    return "  \n".join(rows) + "\n\n"
+
+
 def build_summary_prompt(title: str, transcript: str, style: Any = DEFAULT_SUMMARY_STYLE,
-                         custom: Optional[Dict[str, str]] = None) -> str:
+                         custom: Optional[Dict[str, str]] = None, schedule: Optional[dict] = None) -> str:
     head = f"미팅 제목: {title.strip()}\n\n" if title and title.strip() else ""
     style = resolve_summary_style(style, None, custom)
     body = _custom_body(custom) if style == CUSTOM_SUMMARY_STYLE else "\n".join(_DEFINITIONS["prompts"][style])
+    if schedule:
+        fields = {k: schedule[k] for k in ("title", "invitees", "purpose")}
+        head += _DEFINITIONS["scheduleInstruction"] + "\n" + json.dumps(fields, ensure_ascii=False) + "\n\n"
     return f"{head}{body}\n---\n{transcript}"

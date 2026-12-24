@@ -1,3 +1,5 @@
+import type { NotionPlace } from '@/types/notion'
+export type { NotionPlace } from '@/types/notion'
 import type { Meeting, MeetingBrief, MeetingPage, Message } from '@/types/meeting'
 import { getIdToken } from '@/lib/cognito'
 import { spokenMessages } from '@/lib/notes'
@@ -11,6 +13,7 @@ import {
   type SummaryTemplateKind,
 } from '@/lib/summaryStyles'
 import { parseMeetingTags, type MeetingTags } from '@/lib/meetingTags'
+import type { MeetingSchedule } from '@/types/schedule'
 import { isPageStyle, type PageStyle } from '@/lib/pageStyles'
 
 // ─── Server-side types ──────────────────────────────────────────────────────
@@ -40,6 +43,7 @@ export interface ApiMeeting extends Partial<MeetingBrief> {
   /** 녹음이 저장된 미팅 — 발언이 0개여도 빈 미팅으로 정리하지 않는다 */
   hasAudio?: boolean
   summary?: string
+  summaryGeneration?: string
   summaryStyle?: SummaryStyle
   summaryGeneratedStyle?: SummaryStyle
   summaryGeneratedLabel?: string
@@ -154,6 +158,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
     messages,
     messageCount: m.messageCount,
     hasAudio: m.hasAudio,
+    summaryGeneration: m.summaryGeneration,
     summary: m.summary ? parseSummary(m.summary) : undefined,
     summaryStyle: normalizeSummaryStyle(m.summaryStyle),
     summaryGeneratedStyle: m.summary ? normalizeSummaryStyle(m.summaryGeneratedStyle) : undefined,
@@ -184,14 +189,6 @@ export interface NotionConnection {
   target?: { url: string; title: string; place: 'page' | 'inside' | 'after' }
 }
 
-export interface NotionPlace {
-  id: string
-  url: string
-  title: string
-  icon?: string
-  editedAt?: string
-}
-
 export interface NotionRecord {
   saved?: { id: string; url: string; kind: NotionKind; savedAt: string }
   job?: {
@@ -205,6 +202,8 @@ export interface NotionRecord {
 }
 
 export interface NotionSaveInput {
+  targetUrl?: string
+  scheduleEntryId?: string
   label: string
   markdown: string
   transcript?: string
@@ -319,13 +318,17 @@ export const api = {
     summarize: (id: string, summaryStyle?: SummaryStyle) =>
       apiFetch<{
         summary: string
+        summaryGeneration?: string
         meetingId: string
         title?: string
         summaryGeneratedStyle?: SummaryStyle
         summaryGeneratedLabel?: string
       }>(`/meetings/${id}/summarize`, {
         method: 'POST',
-        body: JSON.stringify({ summaryStyle }),
+        body: JSON.stringify({
+          summaryStyle,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       }),
     // 내 양식(custom)은 templateId 만 보낸다 — 사본은 서버가 양식 테이블에서 읽어 만든다
     updateSummaryStyle: (id: string, summaryStyle: SummaryStyle, templateId?: string) =>
@@ -398,17 +401,29 @@ export const api = {
     update: (input: { token?: string; targetUrl?: string }) =>
       apiFetch<NotionConnection>('/me/notion', {
         method: 'PUT',
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
         signal: AbortSignal.timeout(30_000),
       }),
-    pages: (query: string, signal?: AbortSignal) =>
-      apiFetch<{ items: NotionPlace[] }>(`/me/notion/pages?q=${encodeURIComponent(query)}`, {
+    places: (
+      query: string,
+      parent: NotionPlace | undefined,
+      cursor: string | undefined,
+      signal: AbortSignal
+    ) => {
+      const params = new URLSearchParams({ tree: '1' })
+      if (parent) {
+        params.set('inside', parent.id)
+        params.set('kind', parent.kind ?? 'page')
+        if (parent.pageId) params.set('pageId', parent.pageId)
+      } else if (query.trim()) params.set('q', query.trim())
+      if (cursor) params.set('cursor', cursor)
+      return apiFetch<{ items: NotionPlace[]; nextCursor?: string }>(`/me/notion/pages?${params}`, {
         signal,
-      }).then((r) => r.items),
-    toggles: (pageId: string, signal?: AbortSignal) =>
-      apiFetch<{ items: NotionPlace[] }>(`/me/notion/pages?inside=${encodeURIComponent(pageId)}`, {
-        signal,
-      }).then((r) => r.items),
+      })
+    },
     startOAuth: () =>
       apiFetch<{ url: string; state: string }>('/me/notion/oauth', {
         method: 'POST',
@@ -417,9 +432,38 @@ export const api = {
     finishOAuth: (input: { code: string; state: string }) =>
       apiFetch<NotionConnection>('/me/notion/oauth', {
         method: 'PUT',
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       }),
     disconnect: () => apiFetch<void>('/me/notion', { method: 'DELETE' }),
+    exportSchedule: (meetingId: string, scheduleExcerpt: string, signal: AbortSignal) =>
+      apiFetch<MeetingSchedule>(`/meetings/${meetingId}/notion/schedule`, {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({
+          scheduleExcerpt,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+      }),
+    schedule: (meetingId: string, signal?: AbortSignal) =>
+      apiFetch<MeetingSchedule>(`/meetings/${meetingId}/notion/schedule`, {
+        signal,
+        cache: 'no-store',
+      }),
+    chooseSchedule: (
+      meetingId: string,
+      input: ({ id: string | null } | { url: string }) & { revision?: string }
+    ) =>
+      apiFetch<MeetingSchedule>(`/meetings/${meetingId}/notion/schedule`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...input,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+        signal: AbortSignal.timeout(28_000),
+      }),
     record: (meetingId: string) => apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`),
     save: (meetingId: string, input: NotionSaveInput) =>
       apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`, {
