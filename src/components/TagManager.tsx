@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Icon from '@/components/ui/Icon'
 import { api, apiErrorMessage } from '@/lib/api'
 import type { ArchiveDocument } from '@/lib/archive'
 import { isKindTag } from '@/lib/meetingTags'
-import type { TagRename } from '@/lib/tagRules'
+import { mergedInto, type TagRename, type TagRules } from '@/lib/tagRules'
 import {
   cleanTagName,
   planTagChange,
@@ -39,6 +39,20 @@ export default function TagManager({
   const [done, setDone] = useState('')
   const uses = { group: groups, topic: topics }
 
+  const [rules, setRules] = useState<TagRules>({})
+  // 없어도 이름을 바꾸고 지울 수 있다. 합친 기록만 보이지 않는다
+  const loadRules = useCallback(
+    () =>
+      api.archiveTags.rules().then(
+        (r) => setRules(r.rules),
+        () => {}
+      ),
+    []
+  )
+  useEffect(() => void loadRules(), [loadRules])
+  const separate = (name: string) =>
+    void run('topic', [{ from: name, to: name }], `‘${name}’을(를) 따로 씁니다.`)
+  const removed = mergedInto(rules, '')
   const [plan, setPlan] = useState<{ to: string; from: string[]; on: boolean }[]>()
 
   async function run(type: TagType, changes: TagRename[], message: string) {
@@ -65,7 +79,7 @@ export default function TagManager({
         `끝까지 바꾸지 못했습니다. 다시 누르면 나머지를 이어서 바꿉니다. ${apiErrorMessage(e, '')}`
       )
     } finally {
-      await resync()
+      await Promise.all([resync(), loadRules()])
       setProgress('')
     }
   }
@@ -282,10 +296,33 @@ export default function TagManager({
                             {other ? '합치기' : '저장'}
                           </button>
                         </div>
+                        {type === 'topic' && mergedInto(rules, name).length > 0 && (
+                          <div className="text-xs text-muted">
+                            <p>합쳐진 이름</p>
+                            <ul className="mt-1 flex flex-wrap gap-1.5">
+                              {mergedInto(rules, name).map((old) => (
+                                <li
+                                  key={old}
+                                  className="flex max-w-full items-center gap-1 rounded-md bg-subtle pl-2 text-ink"
+                                >
+                                  <span className="truncate">{old}</span>
+                                  <button
+                                    type="button"
+                                    disabled={!!progress}
+                                    aria-label={`${old} 분리`}
+                                    onClick={() => separate(old)}
+                                    className="min-h-8 px-2 text-muted underline hover:text-ink"
+                                  >
+                                    분리
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                         {other && (
                           <p className="text-xs text-muted">
-                            이미 있는 ‘{other.name}’(회의 {other.count}건)와 하나로 합칩니다. 합친
-                            뒤에는 자동으로 다시 나눌 수 없습니다.
+                            이미 있는 ‘{other.name}’(회의 {other.count}건)와 하나로 합칩니다.
                           </p>
                         )}
                       </form>
@@ -314,6 +351,30 @@ export default function TagManager({
           </section>
         )
       })}
+      {removed.length > 0 && (
+        <details className="pt-4 text-xs text-muted">
+          <summary className="cursor-pointer">쓰지 않는 태그 {removed.length}</summary>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {removed.map((name) => (
+              <li
+                key={name}
+                className="flex max-w-full items-center gap-1 rounded-md bg-subtle pl-2 text-ink"
+              >
+                <span className="truncate">{name}</span>
+                <button
+                  type="button"
+                  disabled={!!progress}
+                  aria-label={`${name} 다시 쓰기`}
+                  onClick={() => separate(name)}
+                  className="min-h-8 px-2 text-muted underline hover:text-ink"
+                >
+                  다시 쓰기
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }

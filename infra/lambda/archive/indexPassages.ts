@@ -15,9 +15,10 @@ import { passages } from './passages'
 import { archiveRevision } from './revision'
 import { extractDigest } from './digest'
 import { extractTopics, topicsSource } from './topics'
-import { loadTagRules } from './tagRules'
+import { claimTidy, readTagRules, saveTagRules, type StoredRules } from './tagRules'
+import { suggestTidyTags } from './tidyTags'
 import { groupKey, knownGroups, splitTitle } from '../../../src/lib/meetingTitle'
-import { currentTag } from '../../../src/lib/tagRules'
+import { currentTag, type TagRules } from '../../../src/lib/tagRules'
 import { isKindTag } from '../../../src/lib/meetingTags'
 import {
   buildTaggedDocument,
@@ -51,8 +52,7 @@ async function storedPassages(meetingId: string) {
 }
 
 // Tags already used in this owner's archive under their current names, most common first.
-async function topicVocabulary(userId: string, exceptMeetingId: string) {
-  const rules = await loadTagRules(db, userId)
+async function topicVocabulary(userId: string, exceptMeetingId: string, rules: TagRules) {
   const ids: string[] = []
   const titles: { title: string; startedAt: string }[] = []
   let cursor: Record<string, unknown> | undefined
@@ -76,6 +76,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
   } while (cursor)
   const table = process.env.ARCHIVE_TABLE!
   const topics = new Map<string, { topic: ArchiveTopic; count: number }>()
+  const byHand = new Set<string>()
   for (let i = 0; i < ids.length; i += 100) {
     let pending = ids.slice(i, i + 100).map((meetingId) => ({ meetingId }))
     for (let attempt = 0; pending.length; attempt++) {
@@ -96,6 +97,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
           // The owner's own list says exactly what it means; rules rename only the model's tags.
           const label = row.document.tags?.topics ? topic.label : currentTag(rules, topic.label)
           if (!label || isKindTag(topic.label) || isKindTag(label)) continue
+          if (row.document.tags?.topics) byHand.add(label)
           const key = label === topic.label ? topic.key : label.normalize('NFKC').toLowerCase()
           const entry = topics.get(key) ?? { topic: { key, label }, count: 0 }
           entry.count++
@@ -112,13 +114,46 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
   const names = new Set(groups.map(groupKey))
   const subjects = Array.from(topics.values())
     .sort((a, b) => b.count - a.count)
-    .map(({ topic }) => topic)
-    .filter((topic) => !names.has(groupKey(topic.label)))
+    .filter(({ topic }) => !names.has(groupKey(topic.label)))
     .slice(0, 200)
   return {
-    rules,
     subjects,
+    byHand,
+    meetings: ids.length,
     groups: groups.map((label) => ({ key: label.normalize('NFKC').toLowerCase(), label })),
+  }
+}
+
+// Tags scatter as meetings pile up. Gather them before the next meeting picks from the list.
+async function tidiedVocabulary(userId: string, meetingId: string) {
+  const stored: StoredRules = await readTagRules(db, userId)
+  const vocabulary = await topicVocabulary(userId, meetingId, stored.rules)
+  const { subjects, groups, byHand, meetings } = vocabulary
+  const pinned = new Set([...stored.pinned, ...Array.from(byHand, groupKey)])
+  const isOneOff = ({ topic, count }: (typeof subjects)[number]) =>
+    count === 1 && !pinned.has(groupKey(topic.label))
+  try {
+    if (!(await claimTidy(db, userId, stored, subjects.filter(isOneOff).length)))
+      return { ...vocabulary, rules: stored.rules }
+    const plan = await suggestTidyTags({
+      meetings,
+      tags: subjects.map(({ topic, count }) => ({ name: topic.label, count })),
+      groups: groups.map((g) => g.label),
+      keep: subjects.map(({ topic }) => topic.label).filter((name) => pinned.has(groupKey(name))),
+    })
+    const changes = [
+      ...plan.merge.flatMap(({ to, from }) => from.map((name) => ({ from: name, to }))),
+      ...plan.drop.map((name) => ({ from: name, to: '' })),
+    ]
+    const gone = new Set(changes.map((c) => groupKey(c.from)))
+    const left = subjects.filter((s) => isOneOff(s) && !gone.has(groupKey(s.topic.label))).length
+    const rules = await saveTagRules(db, userId, changes, left)
+    console.log('Archive tags tidied', subjects.length, changes.length)
+    return { ...(await topicVocabulary(userId, meetingId, rules)), rules }
+  } catch (err) {
+    // Tidying can wait. The meeting still gets its tags.
+    console.warn('Archive tag tidying unavailable', (err as Error).name)
+    return { ...vocabulary, rules: stored.rules }
   }
 }
 
@@ -176,9 +211,10 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
     if (archive.topicsSource !== source) {
       // Topics and passages fail independently. Finish the passages before asking for a retry.
       try {
-        const { rules, subjects, groups } = await topicVocabulary(archive.userId, meetingId)
+        const { rules, subjects, groups } = await tidiedVocabulary(archive.userId, meetingId)
         const title = meeting.title || '제목 없는 회의'
-        const vocabulary = splitTitle(title).group ? subjects : [...subjects, ...groups]
+        const listed = subjects.map(({ topic }) => topic)
+        const vocabulary = splitTitle(title).group ? listed : [...listed, ...groups]
         const [topics, digest] = await Promise.all([
           extractTopics(
             meeting,

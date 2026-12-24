@@ -1,8 +1,8 @@
 import { splitTitle, groupKey } from './meetingTitle'
 import type { ArchiveDocument, ArchiveTopic } from './archive'
 
-/** 옛 이름(groupKey) → 지금 이름. 빈 값이면 더 쓰지 않는 태그다. */
-export type TagRules = Record<string, string>
+/** 옛 이름(groupKey) → 지금 이름. to 가 비면 더 쓰지 않는 태그, 자기 자신이면 따로 두기로 한 태그다. */
+export type TagRules = Record<string, TagRename>
 export interface TagRename {
   from: string
   to: string
@@ -15,16 +15,25 @@ export function changeRules(rules: TagRules, changes: TagRename[]): TagRules {
   const next = { ...rules }
   for (const { from, to } of changes) {
     const old = groupKey(from)
-    for (const [key, value] of Object.entries(next)) if (groupKey(value) === old) next[key] = to
-    next[old] = to
+    for (const [key, rule] of Object.entries(next))
+      if (rule.to && groupKey(rule.to) === old) next[key] = { ...rule, to }
+    next[old] = { from: next[old]?.from ?? from, to }
   }
   // 지금 쓰는 이름을 다른 이름으로 돌려보내지 않는다. 표기만 바꾼 규칙은 남긴다.
-  for (const { to } of changes)
-    if (to && groupKey(next[groupKey(to)] ?? to) !== groupKey(to)) delete next[groupKey(to)]
+  for (const { to } of changes) {
+    const rule = next[groupKey(to)]
+    if (to && rule && groupKey(rule.to) !== groupKey(to)) delete next[groupKey(to)]
+  }
   return next
 }
 
-export const currentTag = (rules: TagRules, label: string) => rules[groupKey(label)] ?? label
+export const currentTag = (rules: TagRules, label: string) => rules[groupKey(label)]?.to ?? label
+
+/** 이 태그로 합쳐진 옛 이름. 이름이 비면 태그에서 뺀 것들. */
+export const mergedInto = (rules: TagRules, name: string) =>
+  Object.values(rules)
+    .filter((rule) => rule.to === name && groupKey(rule.from) !== groupKey(name))
+    .map((rule) => rule.from)
 
 /** AI가 단 태그에만 적용한다. 사용자가 직접 정한 목록은 그대로 둔다. */
 export function applyTagRules<T extends ArchiveDocument>(doc: T, rules: TagRules): T {

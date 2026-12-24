@@ -57,8 +57,10 @@ async def scenario(browser, width):
             else:
                 data = {"results": [ROW], "topics": [{"key": "파일럿", "label": "파일럿", "count": 1}]}
         elif path == "/archive/tags":
-            body = request.post_data_json
-            if request.method == "PUT":
+            body = request.post_data_json if request.method != "GET" else None
+            if request.method == "GET":
+                data = {"rules": {"현장시험": {"from": "현장 시험", "to": "파일럿"}, "잡담": {"from": "잡담", "to": ""}}}
+            elif request.method == "PUT":
                 rules.append(body["changes"])
                 data = {"saved": len(body["changes"])}
             else:
@@ -131,6 +133,13 @@ async def scenario(browser, width):
         await expect(results.get_by_text("[한빛전자] 파일럿 검토")).to_be_visible()
         # Renaming a tag changes every meeting that carries it. Deleting asks first.
         await page.get_by_role("link", name="태그 관리", exact=True).click()
+        # A name merged by mistake can be split off again.
+        await page.get_by_role("button", name="파일럿 이름 바꾸기").click()
+        await page.screenshot(path=f"{ARTIFACTS}/split-{width}.png")
+        await page.get_by_role("button", name="현장 시험 분리").click()
+        await expect(page.get_by_text("‘현장 시험’을(를) 따로 씁니다.")).to_be_visible()
+        assert rules.pop() == [{"from": "현장 시험", "to": "현장 시험"}]
+        await expect(page.get_by_text("쓰지 않는 태그 1")).to_be_visible()
         # AI proposes, the owner decides. Nothing changes until it is applied.
         await page.get_by_role("button", name="AI로 정리").click()
         await expect(page.get_by_text("이렇게 묶을까요?", exact=False)).to_be_visible()

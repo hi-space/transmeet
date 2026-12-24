@@ -88,6 +88,7 @@ function archiveFixture(t) {
     outage: false,
     beforeIndexWrite: null,
     topicCalls: [],
+    tidyCalls: [],
     digestCalls: 0,
     digest: {
       kind: 'customer',
@@ -99,6 +100,23 @@ function archiveFixture(t) {
   const bedrock = {
     async send(command) {
       const { input } = command
+      if (command instanceof ConverseStreamCommand) {
+        const prompt = input.messages[0].content[0].text
+        state.tidyCalls.push(prompt)
+        if (state.tidyOutage) throw new Error('Tidy model unavailable')
+        const listed = Array.from(prompt.matchAll(/^(\d+)\. (.+) \(\d+\)$/gm), (m) => m[2])
+        const numbers = (names) => names.map((name) => listed.indexOf(name) + 1)
+        const { merge, drop } = state.tidyPlan
+        const text = JSON.stringify({
+          merge: merge.map((m) => ({ name: m.to, from: numbers(m.from) })),
+          drop: numbers(drop),
+        })
+        return {
+          stream: (async function* () {
+            yield { contentBlockDelta: { delta: { text } } }
+          })(),
+        }
+      }
       if (command instanceof ConverseCommand) {
         const prompt = input.messages[0].content[0].text
         if (input.toolConfig?.toolChoice.tool.name === 'save_digest') {
@@ -138,6 +156,8 @@ function archiveFixture(t) {
       const p = command.input
       if (command instanceof PutCommand) {
         assert.equal(p.TableName, 'rules')
+        if (state.rules && state.rules.version !== p.ExpressionAttributeValues[':version'])
+          throw Object.assign(new Error(), { name: 'ConditionalCheckFailedException' })
         state.rules = p.Item
         return {}
       }
@@ -462,6 +482,60 @@ test('an existing tag wins over a new one, and renamed tags stay renamed for lat
     (await labels()).map(([label]) => label),
     ['배포 일정']
   )
+})
+
+test('scattered tags are gathered on their own, sparing names the owner chose', async (t) => {
+  const { state, meeting, query, index, tags } = archiveFixture(t)
+  const names = Array.from({ length: 14 }, (_, i) => `로봇 데이터 ${i}`)
+  const row = (labels, own) => ({
+    userId: 'owner',
+    topicsSource: 's',
+    document: {
+      topics: labels.map((label) => ({ key: label, label })),
+      ...(own && { tags: { topics: labels } }),
+    },
+  })
+  state.others = [{ meetingId: 'm0' }, { meetingId: 'm2' }]
+  state.archives = { m0: row(names), m2: row(['직접 단 태그'], true) }
+  await tags('PUT', { changes: [{ from: '옛 이름', to: '로봇 데이터 1' }] })
+  state.tidyPlan = {
+    merge: [{ to: '로봇 데이터', from: names.slice(0, 13) }],
+    drop: [names[13], '직접 단 태그'],
+  }
+  state.topics = [{ label: '로봇 데이터', aliases: [] }]
+  const read = async (summary) => {
+    meeting.summary = summary
+    await query()
+    await index()
+    return (await query('', { ids: 'm1' })).entries.m1.doc.topics.map((x) => x.label)
+  }
+
+  // An outage must not cost the meeting its tags, nor be retried at once.
+  state.tidyOutage = true
+  assert.ok((await read('첫 요약')).includes('로봇 데이터'))
+  assert.equal(state.tidyCalls.length, 1)
+  state.tidyOutage = false
+  await read('둘째 요약')
+  assert.equal(state.tidyCalls.length, 1)
+
+  state.rules.tidyStartedAt = 0
+  assert.deepEqual(await read('셋째 요약'), ['고객', '로봇 데이터'])
+  assert.equal(state.tidyCalls.length, 2)
+  assert.match(state.tidyCalls[1], /<keep>\n로봇 데이터 1\n직접 단 태그\n<\/keep>/)
+  // The meeting picks from the gathered list.
+  assert.match(
+    state.topicCalls.at(-1),
+    /<tags>\n(\d+\. (로봇 데이터|로봇 데이터 1|직접 단 태그)\n){3}<\/tags>/
+  )
+  const { rules } = (await tags('GET')).body
+  assert.equal(rules['로봇데이터13'].to, '')
+  assert.equal(rules['로봇데이터1'], undefined)
+  assert.equal(rules['직접단태그'], undefined)
+
+  // Nothing new has scattered, so later meetings do not tidy again.
+  state.rules.tidyStartedAt = 0
+  await read('넷째 요약')
+  assert.equal(state.tidyCalls.length, 2)
 })
 
 test('a tidy plan uses each tag once and ignores numbers the model invented', async () => {

@@ -267,6 +267,8 @@ export const api = {
       ),
   },
   archiveTags: {
+    rules: () =>
+      apiFetch<{ rules: import('./tagRules').TagRules }>('/archive/tags', { cache: 'no-store' }),
     /** 태그 이름 규칙: 지금 있는 회의와 앞으로 AI가 달 태그에 모두 적용된다. to 가 비면 뺀다 */
     change: (changes: { from: string; to: string }[]) =>
       apiFetch<{ saved: number }>('/archive/tags', {

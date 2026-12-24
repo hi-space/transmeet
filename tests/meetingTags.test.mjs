@@ -139,7 +139,7 @@ test('a tag change edits only titles and lists set by hand; rules cover the rest
   )
 })
 
-const { applyTagRules, changeRules, currentTag, parseTagChanges } =
+const { applyTagRules, changeRules, currentTag, mergedInto, parseTagChanges } =
   loadTypeScript('src/lib/tagRules.ts')
 
 test('tag rules follow later renames, can be undone and spare lists set by hand', () => {
@@ -154,6 +154,18 @@ test('tag rules follow later renames, can be undone and spare lists set by hand'
   const back = changeRules(rules, [{ from: '로봇 데이터 파이프라인', to: '로봇 데이터' }])
   assert.equal(currentTag(back, '로봇 데이터'), '로봇 데이터')
   assert.equal(currentTag(changeRules(rules, [{ from: '메모', to: '잡담' }]), '잡담'), '잡담')
+
+  // Splitting a merged name gives it back its own tag, whatever happens to the rest later.
+  const split = changeRules(rules, [
+    { from: 'Physical AI 파이프라인', to: 'Physical AI 파이프라인' },
+  ])
+  assert.deepEqual(mergedInto(rules, '로봇 데이터 파이프라인'), [
+    'Physical AI 파이프라인',
+    '로봇 데이터',
+  ])
+  assert.deepEqual(mergedInto(split, '로봇 데이터 파이프라인'), ['로봇 데이터'])
+  assert.equal(currentTag(split, 'Physical AI 파이프라인'), 'Physical AI 파이프라인')
+  assert.deepEqual(mergedInto(split, ''), ['잡담'])
 
   const topics = [
     { key: '한빛', label: '한빛' },

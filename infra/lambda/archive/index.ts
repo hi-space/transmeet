@@ -244,6 +244,7 @@ async function storedDocument(
 }
 
 async function manageTags(event: APIGatewayProxyEvent, userId: string) {
+  if (event.httpMethod === 'GET') return respond(200, { rules: await loadTagRules(ddb, userId) })
   let body: Record<string, unknown>
   try {
     body = JSON.parse(event.body ?? '{}') ?? {}
