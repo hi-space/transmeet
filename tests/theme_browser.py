@@ -326,7 +326,7 @@ async def desktop(browser, base, errors, report):
         await choose(page, "paper", "Paper Atelier")
         await dialog.get_by_role("button", name="IBM Plex Sans KR", exact=True).click()
         await dialog.get_by_role("button", name="블루", exact=True).click()
-        await dialog.get_by_role("button", name="110%", exact=True).click()
+        await dialog.get_by_role("button", name="105%", exact=True).click()
         await dialog.get_by_role("button", name="여유롭게", exact=True).click()
         await close_settings(page)
         font = await page.locator(".voice-original").first.evaluate("el=>getComputedStyle(el).fontFamily")
@@ -335,7 +335,7 @@ async def desktop(browser, base, errors, report):
         await expect(page.locator("html")).to_have_attribute("data-preset", "paper")
         await expect(page.locator("html")).to_have_attribute("data-font", "plex")
         await expect(page.locator("html")).to_have_attribute("data-accent", "blue")
-        await expect(page.locator("html")).to_have_attribute("data-scale", "110")
+        await expect(page.locator("html")).to_have_attribute("data-scale", "105")
         await expect(page.locator("html")).to_have_attribute("data-line-spacing", "relaxed")
 
         # Reload can open a fresh meeting; select the saved sample for reading-size checks.
@@ -345,10 +345,10 @@ async def desktop(browser, base, errors, report):
         await expect(page.locator("html")).to_have_attribute("data-theme-mode", "system")
         await expect(page.locator("html")).to_have_attribute("data-accent", "cyan")
         await expect(page.locator("html")).to_have_attribute("data-font", "default")
-        await expect(page.locator("html")).to_have_attribute("data-scale", "110")
+        await expect(page.locator("html")).to_have_attribute("data-scale", "105")
         await expect(page.locator("html")).to_have_attribute("data-line-spacing", "relaxed")
         await choose(page, "clear", "Clear Focus")
-        await expect(page.locator("html")).to_have_attribute("data-scale", "110")
+        await expect(page.locator("html")).to_have_attribute("data-scale", "105")
         await expect(page.locator("html")).to_have_attribute("data-line-spacing", "relaxed")
         await close_settings(page)
         await page.get_by_role("combobox", name="대화 글자 크기", exact=True).select_option("lg")
@@ -376,7 +376,7 @@ async def desktop(browser, base, errors, report):
         await choose(page, "navy", "Navy Note")
         await expect(other.locator("html")).to_have_attribute("data-preset", "navy")
         await other.evaluate("""localStorage.setItem('transmeet-theme',JSON.stringify({
-          preset:'cobalt',mode:'dark',accent:'rose',font:'mono',scale:110,lineSpacing:'compact'
+          preset:'cobalt',mode:'dark',accent:'rose',font:'mono',scale:105,lineSpacing:'compact'
         }))""")
         await expect(page.locator("html")).to_have_attribute("data-preset", "slate")
         await expect(page.locator("html")).to_have_attribute("data-font", "mono")
@@ -394,7 +394,7 @@ async def mobile(browser, base, errors):
         try:
             for preset, label, _mode in PRESETS:
                 dialog = await choose(page, preset, label)
-                await dialog.get_by_role("button", name="120%", exact=True).click()
+                await dialog.get_by_role("button", name="105%", exact=True).click()
                 await check_layout(page, f"{preset}-{width}-settings")
                 await page.locator("#settings-content").evaluate("el => el.scrollTop = 0")
                 await screenshot(page, f"{preset}-{width}-settings")
@@ -402,7 +402,7 @@ async def mobile(browser, base, errors):
                 await check_layout(page, f"{preset}-{width}")
                 if width == 375:
                     await screenshot(page, f"{preset}-mobile")
-            print(f"PASS {width}px: all six presets, 120% scale, settings and recording controls", flush=True)
+            print(f"PASS {width}px: all six presets, 105% scale, settings and recording controls", flush=True)
         finally:
             await context.close()
 
@@ -496,14 +496,14 @@ async def sidebar_states(browser, base, errors, report):
 async def blue_theme_states(browser, base, errors, report):
     context, page = await new_context(browser, base, errors, theme={
         "preset": "cobalt", "mode": "dark", "accent": "rose",
-        "font": "mono", "scale": 110, "lineSpacing": "compact",
+        "font": "mono", "scale": 105, "lineSpacing": "compact",
     })
     try:
         for _ in range(2):
             await expect(page.locator("html")).to_have_attribute("data-preset", "slate")
             await expect(page.locator("html")).to_have_attribute("data-font", "mono")
             await expect(page.locator("html")).to_have_attribute("data-accent", "rose")
-            await expect(page.locator("html")).to_have_attribute("data-scale", "110")
+            await expect(page.locator("html")).to_have_attribute("data-scale", "105")
             await expect(page.locator("html")).to_have_attribute("data-line-spacing", "compact")
             await page.reload(wait_until="networkidle")
         await page.locator(f'.meeting-sidebar span[title="{guide.TITLE}"]').click()

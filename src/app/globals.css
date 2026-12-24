@@ -130,12 +130,12 @@
     font-size: 90%;
   }
 
-  :root[data-scale='110'] {
-    font-size: 110%;
+  :root[data-scale='95'] {
+    font-size: 95%;
   }
 
-  :root[data-scale='120'] {
-    font-size: 120%;
+  :root[data-scale='105'] {
+    font-size: 105%;
   }
 
   :root[data-line-spacing='compact'] {

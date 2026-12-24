@@ -246,7 +246,7 @@ export default function ThemeSettings({ voiceFontSize, onVoiceFontSizeChange }: 
 
       <SettingRow id="theme-scale" label="화면 크기">
         <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
-          {([90, 100, 110, 120] as const).map((scale) => (
+          {([90, 95, 100, 105] as const).map((scale) => (
             <Choice
               key={scale}
               label={`${scale}%`}

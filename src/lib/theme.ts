@@ -5,12 +5,14 @@ export const THEME_VALUES = {
   mode: ['system', 'light', 'dark'],
   accent: ['theme', 'cyan', 'amazon', 'blue', 'violet', 'emerald', 'rose'],
   font: ['default', 'sans', 'plex', 'mono'],
-  scale: [90, 100, 110, 120],
+  scale: [90, 95, 100, 105],
   lineSpacing: ['compact', 'normal', 'relaxed'],
 } as const
 
 const FONT_REPLACEMENT = { from: 'serif', to: 'plex' } as const
 const PRESET_REPLACEMENT = { from: 'cobalt', to: 'slate' } as const
+// 크게 보던 사용자가 100%로 돌아가지 않도록 가장 가까운 크기로 옮깁니다.
+const SCALE_REPLACEMENT = { from: [110, 120], to: 105 } as const
 
 export type ThemeSettings = {
   [K in keyof typeof THEME_VALUES]: (typeof THEME_VALUES)[K][number]
@@ -92,6 +94,9 @@ export function normalizeThemeSettings(value: unknown): ThemeSettings {
   const saved = { ...(value as Record<string, unknown>) }
   if (saved.font === FONT_REPLACEMENT.from) saved.font = FONT_REPLACEMENT.to
   if (saved.preset === PRESET_REPLACEMENT.from) saved.preset = PRESET_REPLACEMENT.to
+  if ((SCALE_REPLACEMENT.from as readonly unknown[]).includes(saved.scale)) {
+    saved.scale = SCALE_REPLACEMENT.to
+  }
   return Object.fromEntries(
     Object.entries(THEME_VALUES).map(([key, allowed]) => [
       key,
@@ -130,6 +135,7 @@ export const THEME_BOOTSTRAP_SCRIPT = `
   var allowed = ${JSON.stringify(THEME_VALUES)};
   var fontReplacement = ${JSON.stringify(FONT_REPLACEMENT)};
   var presetReplacement = ${JSON.stringify(PRESET_REPLACEMENT)};
+  var scaleReplacement = ${JSON.stringify(SCALE_REPLACEMENT)};
   var saved = {};
   try {
     var parsed = JSON.parse(localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}) || 'null');
@@ -137,6 +143,7 @@ export const THEME_BOOTSTRAP_SCRIPT = `
   } catch (_) {}
   if (saved.font === fontReplacement.from) saved.font = fontReplacement.to;
   if (saved.preset === presetReplacement.from) saved.preset = presetReplacement.to;
+  if (scaleReplacement.from.indexOf(saved.scale) !== -1) saved.scale = scaleReplacement.to;
   var theme = {};
   Object.keys(defaults).forEach(function (key) {
     theme[key] = allowed[key].indexOf(saved[key]) !== -1 ? saved[key] : defaults[key];

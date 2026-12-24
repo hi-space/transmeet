@@ -45,7 +45,7 @@ test('replaces the retired font while preserving the rest of a saved theme', () 
     mode: 'dark',
     accent: 'amazon',
     font: 'serif',
-    scale: 120,
+    scale: 105,
     lineSpacing: 'relaxed',
   })
   assert.deepEqual(normalizeThemeSettings(saved), {
@@ -87,7 +87,7 @@ test('saved appearance is applied by the bootstrap before React starts', () => {
       mode: 'light',
       accent: 'amazon',
       font: 'plex',
-      scale: 120,
+      scale: 105,
       lineSpacing: 'relaxed',
     }),
     prefersDark: true,
@@ -96,18 +96,18 @@ test('saved appearance is applied by the bootstrap before React starts', () => {
   assert.equal(root.style.colorScheme, 'light')
   assert.equal(root.dataset.accent, 'amazon')
   assert.equal(root.dataset.font, 'plex')
-  assert.equal(root.dataset.scale, '120')
+  assert.equal(root.dataset.scale, '105')
   assert.equal(root.dataset.lineSpacing, 'relaxed')
 })
 
 test('the bootstrap replaces a saved retired font before the first paint', () => {
   const { root, dark } = bootstrap({
-    saved: '{"mode":"dark","accent":"amazon","font":"serif","scale":110,"lineSpacing":"compact"}',
+    saved: '{"mode":"dark","accent":"amazon","font":"serif","scale":95,"lineSpacing":"compact"}',
   })
   assert.equal(dark, true)
   assert.equal(root.dataset.font, 'plex')
   assert.equal(root.dataset.accent, 'amazon')
-  assert.equal(root.dataset.scale, '110')
+  assert.equal(root.dataset.scale, '95')
   assert.equal(root.dataset.lineSpacing, 'compact')
 })
 
@@ -136,7 +136,7 @@ test('older saved themes keep their custom appearance and gain the basic preset'
     mode: 'dark',
     accent: 'rose',
     font: 'mono',
-    scale: 120,
+    scale: 105,
     lineSpacing: 'relaxed',
   })
   assert.deepEqual(result, {
@@ -144,7 +144,7 @@ test('older saved themes keep their custom appearance and gain the basic preset'
     mode: 'dark',
     accent: 'rose',
     font: 'mono',
-    scale: 120,
+    scale: 105,
     lineSpacing: 'relaxed',
   })
 })
@@ -155,10 +155,10 @@ test('approved presets survive storage while unknown presets fall back independe
     assert.equal(normalizeThemeSettings({ preset, accent: 'theme' }).accent, 'theme')
   }
   for (const preset of ['sage', 'soft-sage', '__proto__', 'constructor', null]) {
-    const result = normalizeThemeSettings({ preset, accent: 'blue', scale: 110 })
+    const result = normalizeThemeSettings({ preset, accent: 'blue', scale: 95 })
     assert.equal(result.preset, 'default')
     assert.equal(result.accent, 'blue')
-    assert.equal(result.scale, 110)
+    assert.equal(result.scale, 95)
   }
 })
 
@@ -168,7 +168,7 @@ test('selecting a preset applies its recommended look and keeps personal reading
     mode: 'system',
     accent: 'rose',
     font: 'mono',
-    scale: 120,
+    scale: 105,
     lineSpacing: 'relaxed',
   })
   for (const [preset, mode] of [
@@ -183,7 +183,7 @@ test('selecting a preset applies its recommended look and keeps personal reading
       mode,
       accent: 'theme',
       font: 'default',
-      scale: 120,
+      scale: 105,
       lineSpacing: 'relaxed',
     })
   }
@@ -199,7 +199,7 @@ test('returning to basic styling preserves reading preferences until a full rese
         mode: 'light',
         accent: 'theme',
         font: 'default',
-        scale: 110,
+        scale: 95,
         lineSpacing: 'compact',
       },
       'default'
@@ -209,7 +209,7 @@ test('returning to basic styling preserves reading preferences until a full rese
       mode: 'system',
       accent: 'cyan',
       font: 'default',
-      scale: 110,
+      scale: 95,
       lineSpacing: 'compact',
     }
   )
@@ -225,7 +225,7 @@ test('preset, custom mode and accents agree between first paint and runtime appl
           mode,
           accent: 'theme',
           font: 'plex',
-          scale: 110,
+          scale: 95,
           lineSpacing: 'relaxed',
         }
         const early = bootstrap({ saved: JSON.stringify(saved), prefersDark: true })
@@ -258,7 +258,7 @@ test('retired Cobalt migrates to Blue Slate without resetting custom appearance'
     mode: 'dark',
     accent: 'rose',
     font: 'mono',
-    scale: 120,
+    scale: 105,
     lineSpacing: 'relaxed',
   })
   assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'slate' })
@@ -271,15 +271,26 @@ test('Cobalt and retired-font migrations also apply together before the first pa
     mode: 'system',
     accent: 'theme',
     font: 'serif',
-    scale: 110,
+    scale: 95,
     lineSpacing: 'compact',
   }
   const { root, dark } = bootstrap({ saved: JSON.stringify(saved), prefersDark: true })
   assert.equal(root.dataset.preset, 'slate')
   assert.equal(root.dataset.font, 'plex')
   assert.equal(root.dataset.accent, 'theme')
-  assert.equal(root.dataset.scale, '110')
+  assert.equal(root.dataset.scale, '95')
   assert.equal(root.dataset.lineSpacing, 'compact')
   assert.equal(dark, true)
   assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'slate', font: 'plex' })
+})
+
+test('retired larger sizes become the largest remaining size, before and after first paint', () => {
+  for (const scale of [110, 120]) {
+    assert.equal(normalizeThemeSettings({ scale }).scale, 105)
+    assert.equal(bootstrap({ saved: JSON.stringify({ scale }) }).root.dataset.scale, '105')
+  }
+  for (const scale of [90, 95, 100, 105]) {
+    assert.equal(normalizeThemeSettings({ scale }).scale, scale)
+    assert.equal(bootstrap({ saved: JSON.stringify({ scale }) }).root.dataset.scale, String(scale))
+  }
 })
