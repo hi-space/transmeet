@@ -47,6 +47,11 @@ def brief_errors(final: Dict[str, Any], brief: Dict[str, Any]) -> List[str]:
         want, got = len(v._dicts(final.get(key))), len(v._dicts(brief.get(key)))
         if want != got:
             errors.append(f"{key} 항목 수가 원본과 다릅니다: 원본 {want}, 간결판 {got}")
+    for key in ("background", "points", "wrapup", "implications", "references", "topics"):
+        for i, x in enumerate(v._dicts(brief.get(key)), 1):
+            lines = x.get("lines")
+            if not (isinstance(lines, list) and lines and all(isinstance(s, str) and s.strip() for s in lines)):
+                errors.append(f"{key} {i}번째 항목의 lines 는 비어 있지 않은 문자열 배열이어야 합니다")
     if _refs(final) != _refs(brief):
         errors.append("references 의 url·verdict·순서가 원본과 다릅니다")
     return errors
@@ -72,8 +77,14 @@ async def write_brief(llm, inp: v.VisualInputs, final: Dict[str, Any], usage: Di
     raise ValueError("간결판을 만들지 못했습니다: " + "; ".join(errors[:3]))
 
 
+def _lines(item: Dict[str, Any]) -> str:
+    """한 줄이면 글로, 여러 줄이면 불릿으로."""
+    lines = item.get("lines")
+    return v.ul(lines) if len(lines) > 1 else v.t(lines[0])
+
+
 def _rows(items: Any) -> str:
-    return "".join(f"<li><b>{v.t(x.get('lead'))}</b><div>{v.t(x.get('text'))}{v.ul(x.get('sub'))}</div></li>" for x in v._dicts(items))
+    return "".join(f"<li><b>{v.t(x.get('lead'))}</b><div>{_lines(x)}</div></li>" for x in v._dicts(items))
 
 
 def _block(title: str, items: Any, cls: str = "rows") -> str:
@@ -89,7 +100,7 @@ def _references(items: Any) -> str:
     for r in refs:
         cls, label = v.VERDICT.get(r.get("verdict"), v.VERDICT["na"])
         rows += (f'<li><div><a href="{html_lib.escape(r["url"])}">{html_lib.escape(str(r.get("title", "")))}</a>'
-                 f'<span class="badge {cls}">{label}</span></div><div>{v.t(r.get("note"))}</div></li>')
+                 f'<span class="badge {cls}">{label}</span></div><div>{_lines(r)}</div></li>')
     check = sum(r.get("verdict") != "ok" for r in refs)
     count = f"{len(refs)}건" + (f", 확인 필요 {check}건" if check else "")
     return ('<section class="block" data-section="references"><details class="fold">'
@@ -101,7 +112,7 @@ def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], c
     m, e = inp.meta, html_lib.escape
     ov_svg = v.overview_svg(w, svgs)
     points = "".join(f'<li id="point-{e(str(p.get("n", "")))}"><span class="num">{v.circled(p.get("n"))}</span>'
-                     f'<div><b>{v.t(p.get("title"))}</b><span class="ln">{v.t(p.get("line"))}</span></div></li>'
+                     f'<div><b>{v.t(p.get("title"))}</b><div class="ln">{_lines(p)}</div></div></li>'
                      for p in v._dicts(w.get("points")))
     overview = ('<section data-section="summary"><h2>전체 구조</h2>'
                 + (f'<figure class="overview">{ov_svg}{v.LEGEND}</figure>' if ov_svg else "")
@@ -109,7 +120,7 @@ def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], c
     cards = ""
     for topic in v._dicts(w.get("topics")):
         svg = svgs.get(str(topic.get("id", "")), "")
-        cards += (f'<article class="card"><h3>{v.t(topic.get("title"))}</h3>{v.ul(topic.get("bullets"))}'
+        cards += (f'<article class="card"><h3>{v.t(topic.get("title"))}</h3>{v.ul(topic.get("lines"))}'
                   + (f"<figure>{svg}</figure>" if svg else "") + "</article>")
     return f"""<!doctype html>
 <html lang="ko">

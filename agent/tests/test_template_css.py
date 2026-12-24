@@ -13,3 +13,9 @@ def test_page_css_has_no_forbidden_constructs():
 def test_visual_css_hides_tall_overview_on_desktop():
     css = (ASSETS / "visual.css").read_text(encoding="utf-8")
     assert ".ov-tall{display:none}" in css and "word-break:keep-all" in css
+
+
+def test_brief_point_grid_does_not_reach_nested_bullets():
+    """번호 설명 안의 불릿까지 두 칸 격자가 걸리면 글자가 한 자씩 세로로 깨진다."""
+    css = (ASSETS / "brief.css").read_text(encoding="utf-8")
+    assert ".pts>li{" in css and ".pts li{" not in css

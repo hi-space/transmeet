@@ -138,11 +138,11 @@ WRITTEN = {"about": "배포 파이프라인 점검", "headline": "<mark>금요�
 
 
 BRIEF = {"headline": "<mark>금요일까지 끝냅니다.</mark>", "takeaways": ["알림은 다음 주"],
-         "background": [{"lead": "지금 상황", "text": "배포 파이프라인 진행 중"}],
-         "points": [{"n": 1, "title": "파이프라인", "line": "금요일 완료"}],
-         "wrapup": [{"lead": "전체 방향", "text": "금요일 완료"}], "implications": [{"lead": "마감", "text": "촉박(추정)"}],
-         "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "ok", "note": "일치"}],
-         "topics": [{"id": "t1", "title": "금요일 완료", "bullets": ["알림은 분리"]}]}
+         "background": [{"lead": "지금 상황", "lines": ["배포 파이프라인 진행 중"]}],
+         "points": [{"n": 1, "title": "파이프라인", "lines": ["금요일 완료"]}],
+         "wrapup": [{"lead": "전체 방향", "lines": ["금요일 완료"]}], "implications": [{"lead": "마감", "lines": ["촉박(추정)"]}],
+         "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "ok", "lines": ["일치"]}],
+         "topics": [{"id": "t1", "title": "금요일 완료", "lines": ["알림은 분리"]}]}
 
 
 def visual_models():

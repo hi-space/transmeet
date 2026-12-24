@@ -24,11 +24,11 @@ FINAL = {
 }
 BRIEF = {
     "headline": "<mark>금요일까지 끝냅니다.</mark>", "takeaways": ["알림은 다음 주"],
-    "background": [{"lead": "지금 상황", "text": "진행 중"}, {"lead": "걸린 문제", "sub": ["마감 임박", "<script>x</script>"]}],
-    "points": [{"n": 1, "title": "파이프라인", "line": "금요일 완료"}],
-    "topics": [{"id": "t1", "title": "금요일 완료", "bullets": ["알림은 분리"]}],
-    "wrapup": [{"lead": "방향", "text": "금요일 완료"}], "implications": [{"lead": "마감", "text": "촉박(추정)"}],
-    "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "na", "note": "미확인"}],
+    "background": [{"lead": "지금 상황", "lines": ["진행 중"]}, {"lead": "걸린 문제", "lines": ["마감 임박", "<script>x</script>"]}],
+    "points": [{"n": 1, "title": "파이프라인", "lines": ["금요일 완료"]}],
+    "topics": [{"id": "t1", "title": "금요일 완료", "lines": ["알림은 분리"]}],
+    "wrapup": [{"lead": "방향", "lines": ["금요일 완료"]}], "implications": [{"lead": "마감", "lines": ["촉박(추정)"]}],
+    "references": [{"title": "CodeDeploy", "url": "https://docs.aws.amazon.com/codedeploy/", "verdict": "na", "lines": ["미확인"]}],
 }
 
 
@@ -46,7 +46,7 @@ def test_brief_errors_accepts_a_faithful_brief():
 @pytest.mark.parametrize("bad, word", [
     (changed(headline=" "), "headline"),
     (changed(topics=[]), "topics"),
-    (changed(points=[{"n": 2, "title": "x", "line": "y"}]), "points"),
+    (changed(points=[{"n": 2, "title": "x", "lines": ["y"]}]), "points"),
     (changed(references=[]), "references"),
     (changed(references=[{**BRIEF["references"][0], "verdict": "ok"}]), "references"),
     (changed(references=[{**BRIEF["references"][0], "url": "https://evil.example/"}]), "references"),
@@ -54,6 +54,9 @@ def test_brief_errors_accepts_a_faithful_brief():
     (changed(implications="문자열"), "implications"),
     (changed(background="한 단락"), "background"),
     (changed(takeaways="한 줄"), "takeaways"),
+    (changed(wrapup=[{"lead": "방향", "text": "예전 형식"}]), "wrapup 1번째"),
+    (changed(topics=[{"id": "t1", "title": "x", "lines": "문자열"}]), "topics 1번째"),
+    (changed(points=[{"n": 1, "title": "x", "lines": [" "]}]), "points 1번째"),
 ])
 def test_brief_errors_reports_dropped_or_altered_items(bad, word):
     assert any(word in e for e in B.brief_errors(FINAL, bad))
@@ -72,6 +75,13 @@ async def test_write_brief_recovers_from_broken_json_and_gives_up_after_two_trie
     assert await B.write_brief(llm, INP, FINAL, {}) == BRIEF
     with pytest.raises(ValueError, match="topics"):
         await B.write_brief(FakeChatModel(responses=[ai(json.dumps(changed(topics=[])))] * 2), INP, FINAL, {})
+
+
+def test_one_line_is_text_and_several_lines_are_bullets():
+    two = changed(points=[{"n": 1, "title": "파이프라인", "lines": ["금요일 완료", "알림은 분리"]}])
+    html = B.render_brief(INP, two, {}, "")
+    assert "<li>금요일 완료</li><li>알림은 분리</li>" in html
+    assert "<div>촉박(추정)</div>" in html
 
 
 def test_render_order_folded_references_and_validity():
