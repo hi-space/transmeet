@@ -150,7 +150,7 @@ test('older saved themes keep their custom appearance and gain the basic preset'
 })
 
 test('approved presets survive storage while unknown presets fall back independently', () => {
-  for (const preset of ['paper', 'midnight', 'slate', 'navy', 'clear']) {
+  for (const preset of ['paper', 'midnight', 'navy', 'clear', 'hermes']) {
     assert.equal(normalizeThemeSettings({ preset, accent: 'theme' }).preset, preset)
     assert.equal(normalizeThemeSettings({ preset, accent: 'theme' }).accent, 'theme')
   }
@@ -174,9 +174,9 @@ test('selecting a preset applies its recommended look and keeps personal reading
   for (const [preset, mode] of [
     ['paper', 'light'],
     ['midnight', 'dark'],
-    ['slate', 'light'],
     ['navy', 'light'],
     ['clear', 'light'],
+    ['hermes', 'light'],
   ]) {
     assert.deepEqual(themeModule.createPresetTheme(current, preset), {
       preset,
@@ -218,7 +218,7 @@ test('returning to basic styling preserves reading preferences until a full rese
 test('preset, custom mode and accents agree between first paint and runtime application', () => {
   const originalDocument = globalThis.document
   try {
-    for (const preset of ['default', 'paper', 'midnight', 'slate', 'navy', 'clear']) {
+    for (const preset of ['default', 'paper', 'midnight', 'navy', 'clear', 'hermes']) {
       for (const mode of ['light', 'dark', 'system']) {
         const saved = {
           preset,
@@ -252,7 +252,7 @@ test('invalid and absent stored presets apply basic styling before the first pai
   }
 })
 
-test('retired Cobalt migrates to Blue Slate without resetting custom appearance', () => {
+test('retired Cobalt migrates to Navy Note without resetting custom appearance', () => {
   const saved = Object.freeze({
     preset: 'cobalt',
     mode: 'dark',
@@ -261,7 +261,7 @@ test('retired Cobalt migrates to Blue Slate without resetting custom appearance'
     scale: 105,
     lineSpacing: 'relaxed',
   })
-  assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'slate' })
+  assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'navy' })
   assert.equal(saved.preset, 'cobalt')
 })
 
@@ -275,13 +275,13 @@ test('Cobalt and retired-font migrations also apply together before the first pa
     lineSpacing: 'compact',
   }
   const { root, dark } = bootstrap({ saved: JSON.stringify(saved), prefersDark: true })
-  assert.equal(root.dataset.preset, 'slate')
+  assert.equal(root.dataset.preset, 'navy')
   assert.equal(root.dataset.font, 'plex')
   assert.equal(root.dataset.accent, 'theme')
   assert.equal(root.dataset.scale, '95')
   assert.equal(root.dataset.lineSpacing, 'compact')
   assert.equal(dark, true)
-  assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'slate', font: 'plex' })
+  assert.deepEqual(normalizeThemeSettings(saved), { ...saved, preset: 'navy', font: 'plex' })
 })
 
 test('retired larger sizes become the largest remaining size, before and after first paint', () => {
@@ -293,4 +293,13 @@ test('retired larger sizes become the largest remaining size, before and after f
     assert.equal(normalizeThemeSettings({ scale }).scale, scale)
     assert.equal(bootstrap({ saved: JSON.stringify({ scale }) }).root.dataset.scale, String(scale))
   }
+})
+
+test('retired Blue Slate becomes Navy Note, before and after the first paint', () => {
+  const saved = { preset: 'slate', mode: 'dark', accent: 'theme', scale: 95 }
+  assert.equal(normalizeThemeSettings(saved).preset, 'navy')
+  assert.equal(normalizeThemeSettings(saved).mode, 'dark')
+  const { root } = bootstrap({ saved: JSON.stringify(saved) })
+  assert.equal(root.dataset.preset, 'navy')
+  assert.equal(root.dataset.scale, '95')
 })

@@ -1,7 +1,7 @@
 export const THEME_STORAGE_KEY = 'transmeet-theme'
 
 export const THEME_VALUES = {
-  preset: ['default', 'paper', 'midnight', 'slate', 'navy', 'clear'],
+  preset: ['default', 'paper', 'midnight', 'navy', 'clear', 'hermes'],
   mode: ['system', 'light', 'dark'],
   accent: ['theme', 'cyan', 'amazon', 'blue', 'violet', 'emerald', 'rose'],
   font: ['default', 'sans', 'plex', 'mono'],
@@ -10,7 +10,8 @@ export const THEME_VALUES = {
 } as const
 
 const FONT_REPLACEMENT = { from: 'serif', to: 'plex' } as const
-const PRESET_REPLACEMENT = { from: 'cobalt', to: 'slate' } as const
+// 없어진 블루 계열 테마는 가장 비슷한 Navy Note로 옮깁니다.
+const PRESET_REPLACEMENT = { from: ['cobalt', 'slate'], to: 'navy' } as const
 // 크게 보던 사용자가 100%로 돌아가지 않도록 가장 가까운 크기로 옮깁니다.
 const SCALE_REPLACEMENT = { from: [110, 120], to: 105 } as const
 
@@ -38,12 +39,6 @@ export const THEME_PRESETS = [
     mode: 'dark',
   },
   {
-    value: 'slate',
-    label: 'Blue Slate',
-    description: '블루그레이 · 단정한 카드',
-    mode: 'light',
-  },
-  {
     value: 'navy',
     label: 'Navy Note',
     description: '네이비 상단바 · 문서형 대화',
@@ -53,6 +48,12 @@ export const THEME_PRESETS = [
     value: 'clear',
     label: 'Clear Focus',
     description: '큰 본문 · 진한 글자 · 오렌지',
+    mode: 'light',
+  },
+  {
+    value: 'hermes',
+    label: 'Hermès Orange',
+    description: '크림 · 에스프레소 · 에르메스 오렌지',
     mode: 'light',
   },
 ] as const
@@ -93,7 +94,9 @@ export function normalizeThemeSettings(value: unknown): ThemeSettings {
 
   const saved = { ...(value as Record<string, unknown>) }
   if (saved.font === FONT_REPLACEMENT.from) saved.font = FONT_REPLACEMENT.to
-  if (saved.preset === PRESET_REPLACEMENT.from) saved.preset = PRESET_REPLACEMENT.to
+  if ((PRESET_REPLACEMENT.from as readonly unknown[]).includes(saved.preset)) {
+    saved.preset = PRESET_REPLACEMENT.to
+  }
   if ((SCALE_REPLACEMENT.from as readonly unknown[]).includes(saved.scale)) {
     saved.scale = SCALE_REPLACEMENT.to
   }
@@ -142,7 +145,7 @@ export const THEME_BOOTSTRAP_SCRIPT = `
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) saved = parsed;
   } catch (_) {}
   if (saved.font === fontReplacement.from) saved.font = fontReplacement.to;
-  if (saved.preset === presetReplacement.from) saved.preset = presetReplacement.to;
+  if (presetReplacement.from.indexOf(saved.preset) !== -1) saved.preset = presetReplacement.to;
   if (scaleReplacement.from.indexOf(saved.scale) !== -1) saved.scale = scaleReplacement.to;
   var theme = {};
   Object.keys(defaults).forEach(function (key) {

@@ -32,9 +32,9 @@ PRESETS = [
     ("default", "기본 스타일", "system"),
     ("paper", "Paper Atelier", "light"),
     ("midnight", "Midnight Studio", "dark"),
-    ("slate", "Blue Slate", "light"),
     ("navy", "Navy Note", "light"),
     ("clear", "Clear Focus", "light"),
+    ("hermes", "Hermès Orange", "light"),
 ]
 
 INIT = r"""cfg => {
@@ -271,6 +271,7 @@ async def desktop(browser, base, errors, report):
             await expect(dialog.locator(".theme-preset-option")).to_have_count(6)
             assert await dialog.get_by_role("button", name="Soft Sage 테마", exact=True).count() == 0
             assert await dialog.get_by_role("button", name="Cobalt Grid 테마", exact=True).count() == 0
+            assert await dialog.get_by_role("button", name="Blue Slate 테마", exact=True).count() == 0
             await expect(page.locator("html")).to_have_attribute("data-theme-mode", preferred_mode)
             await close_settings(page)
             await check_layout(page, preset)
@@ -378,7 +379,7 @@ async def desktop(browser, base, errors, report):
         await other.evaluate("""localStorage.setItem('transmeet-theme',JSON.stringify({
           preset:'cobalt',mode:'dark',accent:'rose',font:'mono',scale:105,lineSpacing:'compact'
         }))""")
-        await expect(page.locator("html")).to_have_attribute("data-preset", "slate")
+        await expect(page.locator("html")).to_have_attribute("data-preset", "navy")
         await expect(page.locator("html")).to_have_attribute("data-font", "mono")
         await other.evaluate("localStorage.removeItem('transmeet-theme')")
         await expect(page.locator("html")).to_have_attribute("data-preset", "default")
@@ -434,7 +435,7 @@ async def sidebar_states(browser, base, errors, report):
                 failures.append((name, result))
 
     try:
-        for preset, label in [("slate", "Blue Slate"), ("navy", "Navy Note"), ("clear", "Clear Focus")]:
+        for preset, label in [("navy", "Navy Note"), ("clear", "Clear Focus"), ("hermes", "Hermès Orange")]:
             await choose(page, preset, label)
             await close_settings(page)
             more = page.locator('.meeting-list-item[data-active="true"] button[aria-expanded]')
@@ -466,7 +467,7 @@ async def sidebar_states(browser, base, errors, report):
             ])
             await cancel.click()
 
-        await choose(page, "slate", "Blue Slate")
+        await choose(page, "navy", "Navy Note")
         await close_settings(page)
         await page.get_by_role("button", name="회의 목록 접기", exact=True).focus()
         for name, selector in [
@@ -481,8 +482,8 @@ async def sidebar_states(browser, base, errors, report):
                 width:parseFloat(getComputedStyle(el).outlineWidth)
             })""")
             if style["outline"] == "none" or style["width"] < 2:
-                failures.append(("slate-focus-" + name, style))
-            await measure("slate-focus-" + name, [{
+                failures.append(("navy-focus-" + name, style))
+            await measure("navy-focus-" + name, [{
                 "selector": selector,
                 "property": "outlineColor",
                 "backgroundSelector": ".meeting-sidebar",
@@ -500,7 +501,7 @@ async def blue_theme_states(browser, base, errors, report):
     })
     try:
         for _ in range(2):
-            await expect(page.locator("html")).to_have_attribute("data-preset", "slate")
+            await expect(page.locator("html")).to_have_attribute("data-preset", "navy")
             await expect(page.locator("html")).to_have_attribute("data-font", "mono")
             await expect(page.locator("html")).to_have_attribute("data-accent", "rose")
             await expect(page.locator("html")).to_have_attribute("data-scale", "105")
@@ -509,7 +510,7 @@ async def blue_theme_states(browser, base, errors, report):
         await page.locator(f'.meeting-sidebar span[title="{guide.TITLE}"]').click()
         await expect(page.locator(".voice-message")).to_have_count(4)
 
-        for preset, label in [("slate", "Blue Slate"), ("navy", "Navy Note")]:
+        for preset, label in [("navy", "Navy Note")]:
             dialog = await choose(page, preset, label)
             await dialog.get_by_role("button", name="여유롭게", exact=True).click()
             await close_settings(page)
@@ -566,7 +567,7 @@ async def blue_theme_states(browser, base, errors, report):
         assert all(value["ratio"] >= 4.5 for value in values), values
         await page.keyboard.press("Escape")
         await page.set_viewport_size({"width":1440,"height":960})
-        await choose(page, "slate", "Blue Slate")
+        await choose(page, "clear", "Clear Focus")
         await close_settings(page)
         header = await page.locator(".app-header").evaluate("el=>getComputedStyle(el).backgroundColor")
         assert header == "rgb(255, 255, 255)", header

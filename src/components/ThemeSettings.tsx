@@ -8,7 +8,7 @@ import type { ThemeSettings as ThemePreferences } from '@/lib/theme'
 
 const ACCENTS: { value: ThemePreferences['accent']; label: string; color: string }[] = [
   { value: 'cyan', label: '청록', color: '#34756f' },
-  { value: 'amazon', label: '오렌지', color: '#ff9900' },
+  { value: 'amazon', label: '오렌지', color: '#e8641b' },
   { value: 'blue', label: '블루', color: '#4b6f9e' },
   { value: 'violet', label: '라벤더', color: '#7c6197' },
   { value: 'emerald', label: '세이지', color: '#55765c' },

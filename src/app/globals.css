@@ -34,20 +34,20 @@
   }
 
   :root[data-accent='amazon'] {
-    --accent-50: 255 248 235;
-    --accent-100: 255 237 204;
-    --accent-200: 255 216 153;
-    --accent-300: 255 195 102;
-    --accent-400: 255 174 51;
-    --accent-500: 255 153 0;
-    --accent-600: 180 83 9;
-    --accent-700: 146 64 14;
-    --accent-800: 120 53 15;
-    --accent-900: 96 40 14;
-    --accent-950: 69 26 3;
-    --primary: 255 153 0;
-    --primary-hover: 232 139 0;
-    --primary-foreground: 35 47 62;
+    --accent-50: 254 246 240;
+    --accent-100: 252 233 220;
+    --accent-200: 248 209 184;
+    --accent-300: 243 176 136;
+    --accent-400: 238 138 82;
+    --accent-500: 232 100 27;
+    --accent-600: 184 72 14;
+    --accent-700: 152 57 12;
+    --accent-800: 120 46 14;
+    --accent-900: 92 37 14;
+    --accent-950: 52 21 9;
+    --primary: 232 100 27;
+    --primary-hover: 240 116 44;
+    --primary-foreground: 42 26 18;
   }
 
   :root[data-accent='blue'] {

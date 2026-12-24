@@ -225,7 +225,7 @@
 }
 
 /* A shared blue palette supports both the card and document layouts. */
-:root:is([data-preset='slate'], [data-preset='navy']) {
+:root[data-preset='navy'] {
   --surface-canvas: 235 240 245;
   --surface-panel: 255 255 255;
   --surface-subtle: 242 246 250;
@@ -281,7 +281,7 @@
   --blue-lead-bg: 237 243 250;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']).dark {
+:root[data-preset='navy'].dark {
   --surface-canvas: 20 29 40;
   --surface-panel: 29 42 57;
   --surface-subtle: 24 35 48;
@@ -434,6 +434,83 @@
   --sidebar-bg: 16 23 33;
   --brand-main: 230 237 247;
   --brand-wordmark: 242 246 251;
+}
+
+/* Hermès: the orange box and its brown ribbon. Orange marks only actions and selection. */
+:root[data-preset='hermes'] {
+  --surface-canvas: 247 243 237;
+  --surface-panel: 255 254 252;
+  --surface-subtle: 250 247 242;
+  --surface-hover: 241 234 225;
+  --border: 227 217 205;
+  --ink: 46 32 25;
+  --muted: 115 97 85;
+  --panel-radius: 0.5rem;
+  --control-radius: 0.3125rem;
+  --tab-radius: 0.25rem;
+  --message-radius: 0.375rem;
+  --dialog-radius: 0.625rem;
+  --record-radius: 0.375rem;
+  --panel-shadow: 0 1px 3px rgb(62 39 26 / 0.04);
+  --tab-active-shadow: inset 0 -2px 0 rgb(var(--accent-500));
+  --sidebar-bg: 48 33 26;
+  --sidebar-panel: 62 45 36;
+  --sidebar-hover: 72 53 43;
+  --sidebar-border: 92 71 59;
+  --sidebar-ink: 250 244 236;
+  --sidebar-muted: 208 191 176;
+  --sidebar-active-bg: 76 55 44;
+  --sidebar-active-panel: 255 254 252;
+  --sidebar-active-panel-ink: 46 32 25;
+  --sidebar-active-hover: 92 68 55;
+  --sidebar-active-ink: 255 250 244;
+  --sidebar-active-muted: 222 206 192;
+  --sidebar-active-border: 76 55 44;
+  --sidebar-button-bg: 250 244 236;
+  --sidebar-button-ink: 46 32 25;
+  --sidebar-button-hover: 240 229 216;
+  --sidebar-danger: 254 202 202;
+  --sidebar-focus: 255 250 244;
+  --brand-main: 46 32 25;
+  --brand-secondary: 232 100 27;
+  --brand-wordmark: 46 32 25;
+  --theme-accent-50: 254 246 240;
+  --theme-accent-100: 252 233 220;
+  --theme-accent-200: 248 209 184;
+  --theme-accent-300: 243 176 136;
+  --theme-accent-400: 238 138 82;
+  --theme-accent-500: 232 100 27;
+  --theme-accent-600: 184 72 14;
+  --theme-accent-700: 152 57 12;
+  --theme-accent-800: 120 46 14;
+  --theme-accent-900: 92 37 14;
+  --theme-accent-950: 52 21 9;
+  --theme-primary: 232 100 27;
+  --theme-primary-hover: 240 116 44;
+  --theme-primary-foreground: 42 26 18;
+}
+
+:root[data-preset='hermes'].dark {
+  --surface-canvas: 24 18 15;
+  --surface-panel: 36 28 24;
+  --surface-subtle: 30 23 19;
+  --surface-hover: 54 42 35;
+  --border: 78 62 52;
+  --ink: 246 239 231;
+  --muted: 200 184 170;
+  --sidebar-bg: 28 20 16;
+  --sidebar-panel: 44 33 27;
+  --sidebar-hover: 56 42 34;
+  --sidebar-border: 78 62 52;
+  --sidebar-active-bg: 62 45 36;
+  --sidebar-active-hover: 76 56 45;
+  --sidebar-active-border: 62 45 36;
+  --brand-main: 246 239 231;
+  --brand-wordmark: 246 239 231;
+}
+
+:root[data-preset='hermes'] .meeting-list-item[data-active='true'] {
+  box-shadow: inset 3px 0 0 rgb(var(--primary));
 }
 
 .meeting-sidebar {
@@ -601,15 +678,6 @@
   box-shadow: inset 0 0 0 1px #425967;
 }
 
-.theme-preset-sample[data-preview-preset='slate'] {
-  --sample-canvas: #ebf0f5;
-  --sample-panel: #fff;
-  --sample-sidebar: #d9e4ef;
-  --sample-ink: #213144;
-  --sample-accent: #38608a;
-  --sample-radius: 3px;
-}
-
 .theme-preset-sample[data-preview-preset='navy'] {
   --sample-canvas: #f3f5f7;
   --sample-panel: #fff;
@@ -636,6 +704,15 @@
   --sample-ink: #18212c;
   --sample-accent: #ff8638;
   --sample-radius: 3px;
+}
+
+.theme-preset-sample[data-preview-preset='hermes'] {
+  --sample-canvas: #f7f3ed;
+  --sample-panel: #fffefc;
+  --sample-sidebar: #30211a;
+  --sample-ink: #2e2019;
+  --sample-accent: #e8641b;
+  --sample-radius: 2px;
 }
 
 .theme-sample-sidebar {
@@ -813,43 +890,39 @@
   font-weight: 500;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) .voice-message {
+:root[data-preset='navy'] .voice-message {
   box-shadow: 0 2px 5px rgb(36 61 87 / 0.025);
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) [data-voice-size='compact'] .voice-stack {
+:root[data-preset='navy'] [data-voice-size='compact'] .voice-stack {
   padding: 1rem;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy'])
-  [data-voice-size='compact']
-  .voice-message-inner {
+:root[data-preset='navy'] [data-voice-size='compact'] .voice-message-inner {
   padding: 1rem 1.125rem;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy'])
-  [data-voice-size='compact']
-  :is(.voice-original, .voice-translation) {
+:root[data-preset='navy'] [data-voice-size='compact'] :is(.voice-original, .voice-translation) {
   font-size: 0.9375rem;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) .summary-prose :is(h1, h2, h3) {
+:root[data-preset='navy'] .summary-prose :is(h1, h2, h3) {
   color: rgb(var(--ink));
   letter-spacing: -0.02em;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) .summary-prose > h2:first-child + p {
+:root[data-preset='navy'] .summary-prose > h2:first-child + p {
   padding: 0.75rem 0.875rem;
   background: rgb(var(--blue-lead-bg));
   border-radius: 0.5rem;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) .sidebar-group-button {
+:root[data-preset='navy'] .sidebar-group-button {
   border-color: transparent;
   background: transparent;
 }
 
-:root:is([data-preset='slate'], [data-preset='navy']) .sidebar-new-meeting {
+:root[data-preset='navy'] .sidebar-new-meeting {
   border-color: rgb(var(--sidebar-active-border));
   min-height: 2.5rem;
 }
@@ -941,6 +1014,47 @@
   font-weight: 700;
 }
 
+/* A solid orange button dominates the page; keep the orange to its icon.
+   A custom accent still colors the button as in the other themes. */
+:root[data-preset='hermes'][data-accent='theme'] .recording-control.bg-primary {
+  --primary: 62 45 36;
+  --primary-hover: 82 60 48;
+  --primary-foreground: 250 244 236;
+  box-shadow: 0 2px 6px rgb(62 39 26 / 0.16);
+}
+
+:root[data-preset='hermes'][data-accent='theme'].dark .recording-control.bg-primary {
+  --primary: 84 63 51;
+  --primary-hover: 102 77 63;
+}
+
+:root[data-preset='hermes'][data-accent='theme'] .recording-control.bg-primary svg {
+  color: rgb(var(--accent-400));
+}
+
+/* The shared amber for speaker 2 is too close to this theme's orange. */
+:root[data-preset='hermes'] .voice-message[data-speaker-index='1'] .voice-speaker-dot {
+  background: #3a7087;
+}
+
+:root[data-preset='hermes'] .voice-message[data-speaker-index='1'] .voice-speaker-label {
+  color: #2c5b70;
+}
+
+:root[data-preset='hermes'].dark .voice-message[data-speaker-index='1'] .voice-speaker-label {
+  color: #9cc8da;
+}
+
+:root[data-preset='hermes'] .summary-prose :is(h1, h2, h3) {
+  color: rgb(var(--ink));
+}
+
+:root[data-preset='hermes'] .summary-prose > h2:first-child + p {
+  padding: 0.6875rem 0.875rem;
+  border-left: 3px solid rgb(var(--accent-500));
+  background: rgb(var(--accent-500) / 0.07);
+}
+
 @media (min-width: 1024px) {
   :root[data-preset]:not([data-preset='default']) .meeting-heading > :first-child {
     height: auto;
@@ -958,7 +1072,7 @@
     font-weight: 700;
   }
 
-  :root:is([data-preset='slate'], [data-preset='navy']) .meeting-heading .meeting-title {
+  :root[data-preset='navy'] .meeting-heading .meeting-title {
     font-size: 1.375rem;
     letter-spacing: -0.045em;
   }
