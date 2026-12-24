@@ -17,6 +17,7 @@ import {
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM_PROMPT,
 } from '../shared/summaryPrompt';
+import { needsTitle, titleFromResponse, titleRequest } from '../shared/titlePrompt';
 import { loadMessages, spokenMessages, type StoredMessage } from '../shared/messages';
 import { normalizeSummaryStyle } from '../../../src/lib/summaryStyles';
 
@@ -35,46 +36,23 @@ const headers = {
   'Access-Control-Allow-Origin': '*',
 };
 
-const DEFAULT_TITLE_PREFIX = 'Meeting ';
-// 기본 날짜·시간 형식. backend/app/ws_handler.py 의 판별식과 맞춘다.
-const DEFAULT_TITLE_TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/;
-
 async function maybeGenerateTitle(args: {
   meetingId: string;
   currentTitle: string;
   messages: StoredMessage[];
 }): Promise<string | null> {
   const { meetingId, currentTitle, messages } = args;
-  if (!currentTitle.startsWith(DEFAULT_TITLE_PREFIX) && !DEFAULT_TITLE_TIMESTAMP.test(currentTitle)) return null;
+  if (!needsTitle(currentTitle)) return null;
   if (messages.length === 0) return null;
 
   try {
-    const head = messages
-      .slice(0, 20)
-      .map((m) => m.originalText)
-      .join('\n');
-
-    const titleModelId = process.env.BEDROCK_MODEL_ID ?? '';
     const res = await bedrock.send(
       new ConverseCommand({
-        modelId: titleModelId,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                text: `다음 회의 내용을 보고 짧은 제목을 생성하세요 (10-20자, 한국어). 제목만 출력하세요.\n\n${head}`,
-              },
-            ],
-          },
-        ],
-        inferenceConfig: { maxTokens: 64 },
-        // 생각이 켜져 있으면 64토큰을 생각에 다 써서 제목이 비는 경우가 있다.
-        additionalModelRequestFields: { thinking: { type: 'disabled' } },
+        modelId: process.env.BEDROCK_MODEL_ID ?? '',
+        ...titleRequest(currentTitle, messages.map((m) => m.originalText)),
       })
     );
-
-    const title = (res.output?.message?.content?.find((block) => block.text)?.text ?? '').trim();
+    const title = titleFromResponse(currentTitle, res);
     if (!title) return null;
 
     await ddb.send(

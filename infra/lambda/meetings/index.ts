@@ -10,7 +10,7 @@ import {
   UpdateCommand,
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
-import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime'
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
 import { S3Client, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { randomUUID } from 'crypto'
 import { callerId, ownsMeeting } from '../shared/owner'
@@ -21,6 +21,7 @@ import {
   type SummaryCustom,
 } from '../../../src/lib/summaryStyles'
 import { isPageStyle } from '../../../src/lib/pageStyles'
+import { titleFromResponse, titleRequest } from '../shared/titlePrompt'
 import { deleteMessages, findNoteKey, loadMessages, spokenMessages } from '../shared/messages'
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.REGION }))
@@ -338,46 +339,24 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
             return respond(404, { error: 'Meeting not found' })
           }
 
-          // 제목에는 앞 20개 발언이면 충분하다.
-          const messages = spokenMessages(await loadMessages(ddb, meetingId, { limit: 40 })).slice(0, 20)
+          const messages = spokenMessages(await loadMessages(ddb, meetingId))
           if (messages.length === 0) {
             return respond(400, { error: 'No messages to generate title from' })
           }
 
-          const transcript = messages
-            .map((m) => `[${m.speaker}] ${m.originalText}`)
-            .join('\n')
-
-          const bedrockRes = await getBedrock().send(
-            new InvokeModelCommand({
-              modelId: process.env.BEDROCK_MODEL_ID ?? '',
-              contentType: 'application/json',
-              accept: 'application/json',
-              body: JSON.stringify({
-                anthropic_version: 'bedrock-2023-05-31',
-                max_tokens: 64,
-                // Haiku 5.5 는 기본으로 생각을 켜는데, 발언이 지저분하면 64토큰을 생각에 다 써서
-                // 텍스트 없이 끝난다(빈 제목). 제목 한 줄에는 생각이 필요 없다.
-                thinking: { type: 'disabled' },
-                messages: [
-                  {
-                    role: 'user',
-                    content: `다음 회의 내용을 보고 짧은 제목을 생성하세요 (10-20자, 한국어). 제목만 출력하세요.\n\n${transcript}`,
-                  },
-                ],
-              }),
-            })
+          const currentTitle = (result.Item.title as string | undefined) ?? ''
+          const title = titleFromResponse(
+            currentTitle,
+            await getBedrock().send(
+              new ConverseCommand({
+                modelId: process.env.BEDROCK_MODEL_ID ?? '',
+                ...titleRequest(currentTitle, messages.map((m) => m.originalText)),
+              })
+            )
           )
-
-          const bedrockResult = JSON.parse(
-            Buffer.from(bedrockRes.body as Uint8Array).toString('utf-8')
-          ) as { content?: Array<{ type?: string; text?: string }> }
-
-          const title = (bedrockResult.content?.find((block) => block.type === 'text')?.text ?? '').trim()
           if (!title) {
-            // 빈 제목으로 덮어쓰지 않는다 — 기존 제목을 남기고 실패로 알린다
-            console.error('Title generation returned no text:', meetingId)
-            return respond(502, { error: 'Title generation returned no text' })
+            // 발언이 너무 적거나 깨져 안건을 알 수 없다. 기존 제목을 남긴다
+            return respond(422, { error: 'Could not determine a title' })
           }
 
           try {

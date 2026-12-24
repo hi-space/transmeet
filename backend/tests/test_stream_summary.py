@@ -29,6 +29,7 @@ class FakeBedrock:
         self.chunks = chunks
         self.calls = []
         self.title_calls = []
+        self.topic = "제품 출시 일정 확정"
 
     async def converse_stream(self, **kwargs):
         self.calls.append(kwargs)
@@ -41,10 +42,10 @@ class FakeBedrock:
 
     async def converse(self, **kwargs):
         self.title_calls.append(kwargs)
-        # 실제 Haiku 5.5 처럼 생각 블록이 텍스트보다 먼저 온다
+        # 실제 Haiku 5.5 처럼 생각 블록이 도구 호출보다 먼저 온다
         return {"output": {"message": {"content": [
             {"reasoningContent": {"reasoningText": {"text": "", "signature": "sig"}}},
-            {"text": "제품 출시 일정 확정"},
+            {"toolUse": {"toolUseId": "t", "name": "save_title", "input": {"topic": self.topic}}},
         ]}}}
 
 
@@ -168,6 +169,8 @@ async def test_stream_uses_requested_or_saved_style_and_reports_generated_style(
     ("2026. 10. 28. 오전 9:05:06", "제품 출시 일정 확정"),
     ("2026. 10. 28. 오후 1:05:06", "제품 출시 일정 확정"),
     ("Meeting 2026. 10. 28. 오후 1:05:06", "제품 출시 일정 확정"),
+    ("[한빛전자]", "[한빛전자] 제품 출시 일정 확정"),
+    ("[한빛전자] 킥오프", None),
     ("제품 회의", None),
     ("2026. 10. 28. 오후 1:05:06 제품 회의", None),
 ])
@@ -469,7 +472,7 @@ async def test_custom_label_summary_for_deleted_meeting_reports_error(monkeypatc
     assert any(r.levelno == logging.WARNING and "meeting does not exist" in r.getMessage() for r in caplog.records)
 
 
-async def test_auto_title_reads_the_text_block_with_thinking_disabled(monkeypatch):
+async def test_auto_title_uses_the_translation_model_with_thinking_disabled(monkeypatch):
     """요약 모델이 무엇이든 제목은 생각을 끈 번역 모델로 만든다 — 생각에 토큰을 다 쓰면 빈 제목이 된다."""
     bedrock, ddb = FakeBedrock([]), FakeDDB()
     install(monkeypatch, bedrock, ddb)
@@ -480,3 +483,26 @@ async def test_auto_title_reads_the_text_block_with_thinking_disabled(monkeypatc
     call = bedrock.title_calls[0]
     assert call["modelId"] == ws_handler.config.BEDROCK_MODEL_ID
     assert call["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+
+
+@pytest.mark.parametrize("topic", ["", '""', None, "회의 내용이 대부분 알아볼 수 없는 텍스트라 주제를 파악하기 어렵습니다. " * 2])
+async def test_auto_title_keeps_the_default_when_the_topic_is_unknown(monkeypatch, topic):
+    bedrock, ddb = FakeBedrock([]), FakeDDB()
+    bedrock.topic = topic
+    install(monkeypatch, bedrock, ddb)
+
+    assert await ws_handler._generate_title_if_default("m1", "2026. 10. 28. 오전 9:05:06", ["네"]) is None
+    assert ddb.updates == []
+
+
+async def test_auto_title_reads_the_whole_meeting_not_just_the_greeting(monkeypatch):
+    bedrock, ddb = FakeBedrock([]), FakeDDB()
+    install(monkeypatch, bedrock, ddb)
+    lines = ["마이크 들리시나요"] * 3000 + ["출시는 다음 달로 확정합니다"]
+
+    await ws_handler._generate_title_if_default("m1", "[한빛전자]", lines)
+
+    prompt = bedrock.title_calls[0]["messages"][0]["content"][0]["text"]
+    assert prompt.startswith("<label>[한빛전자]</label>")
+    assert "출시는 다음 달로 확정합니다\n</transcript>" in prompt
+    assert len(prompt) < 17000

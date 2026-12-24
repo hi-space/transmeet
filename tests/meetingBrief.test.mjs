@@ -79,6 +79,7 @@ function setup({
   const dependencies = {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
     '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
+    '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
     '@aws-sdk/lib-dynamodb': {

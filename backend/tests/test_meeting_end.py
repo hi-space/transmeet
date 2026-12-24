@@ -419,7 +419,7 @@ async def test_automatic_page_uses_resolved_meeting_title(env, monkeypatch, orig
     class Bedrock:
         async def converse(self, **kwargs):
             requests.append(kwargs)
-            return {"output": {"message": {"content": [{"text": "제품 출시 일정 확정"}]}}}
+            return {"output": {"message": {"content": [{"toolUse": {"input": {"topic": "제품 출시 일정 확정"}}}]}}}
 
     @asynccontextmanager
     async def bedrock():

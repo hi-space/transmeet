@@ -97,6 +97,7 @@ from .summary_prompt import (
     resolve_summary_style,
     transcript_lines,
 )
+from .title_prompt import needs_title, title_from_response, title_request
 from .nemotron_stream import MAX_INPUT_BYTES, NemotronStream, NemotronStreamError, QwenStream, WhisperStream
 from .stt import (
     active_endpoint_for,
@@ -1667,45 +1668,26 @@ async def _handle_tts_request(
 
 # ─── Summary streaming ───────────────────────────────────────────────────────
 
-_DEFAULT_TITLE_PREFIX = "Meeting "
-# 기본 날짜·시간 형식. infra/lambda/summarize/index.ts 의 판별식과 맞춘다.
-_DEFAULT_TITLE_TIMESTAMP = re.compile(r"\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}")
-
-
-def _is_default_title(title: str) -> bool:
-    return title.startswith(_DEFAULT_TITLE_PREFIX) or bool(_DEFAULT_TITLE_TIMESTAMP.fullmatch(title))
-
-
 async def _generate_title_if_default(
     meeting_id: str,
     current_title: str,
     transcript_lines: List[str],
 ) -> Optional[str]:
-    """Generate and persist an AI title only when the current title is the auto-default.
+    """Generate and persist an AI title when the title is the default, or only a `[customer]` label.
 
     Returns the new title on success, None if skipped or failed.
     """
-    if not _is_default_title(current_title):
+    if not needs_title(current_title):
         return None
     if not transcript_lines:
         return None
     try:
-        head = "\n".join(transcript_lines[:20])
-        prompt = (
-            "다음 회의 내용을 보고 짧은 제목을 생성하세요 (10-20자, 한국어). "
-            f"제목만 출력하세요.\n\n{head}"
-        )
         async with bedrock_client() as br:
-            # 요약 모델(Opus 5.5)은 생각을 끌 수 없고, 켜 두면 64토큰을 생각에 다 써서 제목이
-            # 빈다. 제목 한 줄은 번역 모델(Haiku 5.5)에 생각을 끄고 맡긴다.
+            # 제목은 요약 모델 대신 번역 모델(Haiku 5.5)에 맡긴다 — 종료할 때 페이지 생성이 이 결과를 기다린다.
             resp = await br.converse(
-                modelId=config.BEDROCK_MODEL_ID,
-                messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": 64},
-                additionalModelRequestFields={"thinking": {"type": "disabled"}},
+                modelId=config.BEDROCK_MODEL_ID, **title_request(current_title, transcript_lines),
             )
-        blocks = resp.get("output", {}).get("message", {}).get("content", [])
-        title = next((b["text"] for b in blocks if b.get("text")), "").strip()
+        title = title_from_response(current_title, resp)
         if not title:
             return None
         async with dynamodb_client() as ddb:
@@ -2062,7 +2044,7 @@ async def _end_meeting(
         # 요약에도 결과를 넘겨 같은 제목을 사용하고, 제목 생성 실패는 페이지를 막지 않는다.
         title, _ = await _meeting_meta(meeting_id)
         prepared_title = None
-        if _is_default_title(title):
+        if needs_title(title):
             try:
                 async with dynamodb_client() as ddb:
                     messages = await message_store.load_messages(ddb, meeting_id)

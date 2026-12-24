@@ -64,7 +64,8 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
       DynamoDBDocumentClient: { from: () => ddb },
       GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchGetCommand, BatchWriteCommand, TransactWriteCommand,
     },
-    '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, InvokeModelCommand: Command },
+    '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
+    '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, ConverseCommand: Command },
     '@aws-sdk/client-s3': {
       S3Client: class { async send(command) { sent.push(command); return {} } },
       DeleteObjectCommand,  DeleteObjectsCommand: Command, ListObjectsV2Command: Command,

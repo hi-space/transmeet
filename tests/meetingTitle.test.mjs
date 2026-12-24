@@ -23,13 +23,10 @@ class PutCommand extends Command {}
 class UpdateCommand extends Command {}
 class QueryCommand extends Command {}
 class BatchWriteCommand extends Command {}
-class InvokeModelCommand extends Command {}
 
 const generatedTitle = '제품 출시 일정 확정'
 
-// 실제 Haiku 5.5 응답처럼 thinking 블록이 텍스트보다 앞에 온다. thinkingOnly 는 max_tokens 를
-// 생각에 다 써서 텍스트 블록 없이 끝난 응답이다.
-function setup({ deleted = false, thinkingOnly = false } = {}) {
+function setup({ deleted = false, topic = generatedTitle } = {}) {
   process.env.MESSAGES_TABLE = 'transmeet-messages'
   let item
   let storedMessages = []
@@ -62,6 +59,7 @@ function setup({ deleted = false, thinkingOnly = false } = {}) {
   const dependencies = {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
     '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
+    '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     crypto: { randomUUID },
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
@@ -76,20 +74,16 @@ function setup({ deleted = false, thinkingOnly = false } = {}) {
     '@aws-sdk/client-s3': { S3Client: class {} },
     '@aws-sdk/client-bedrock-runtime': {
       ConverseCommand: Command,
-      InvokeModelCommand,
       BedrockRuntimeClient: class {
         async send(command) {
-          if (command instanceof InvokeModelCommand) {
-            modelRequests.push(JSON.parse(command.input.body))
-            const content = [{ type: 'thinking', thinking: '', signature: 'sig' }]
-            if (!thinkingOnly) content.push({ type: 'text', text: generatedTitle })
-            const body = JSON.stringify({ content, stop_reason: thinkingOnly ? 'max_tokens' : 'end_turn' })
-            return { body: new TextEncoder().encode(body) }
-          }
           modelRequests.push(command.input)
-          const text = command.input.inferenceConfig.maxTokens === 64 ? generatedTitle : '회의 요약'
-          const content = [{ reasoningContent: { reasoningText: { text: '', signature: 'sig' } } }]
-          if (!thinkingOnly) content.push({ text })
+          // 실제 Haiku 5.5 응답처럼 생각 블록이 앞에 온다
+          const content = [
+            { reasoningContent: { reasoningText: { text: '', signature: 'sig' } } },
+            command.input.toolConfig
+              ? { toolUse: { toolUseId: 't', name: 'save_title', input: { topic } } }
+              : { text: '회의 요약' },
+          ]
           return { output: { message: { content } } }
         }
       },
@@ -147,6 +141,8 @@ for (const { name, title, expectedTitle } of [
   { name: 'new meetings use a timestamp and receive an AI title after summarizing', expectedTitle: generatedTitle },
   { name: 'timestamp defaults remain eligible for AI titles', title: '2026. 10. 28. 오전 9:05:06', expectedTitle: generatedTitle },
   { name: 'legacy Meeting defaults remain eligible for AI titles', title: 'Meeting 2026. 10. 28. 오후 1:05:06', expectedTitle: generatedTitle },
+  { name: 'a customer label keeps the label and receives a topic', title: '[한빛전자]', expectedTitle: `[한빛전자] ${generatedTitle}` },
+  { name: 'a labelled custom title survives summarization', title: '[한빛전자] 킥오프' },
   { name: 'custom titles survive summarization', title: '제품 회의' },
   { name: 'custom titles beginning with a timestamp survive summarization', title: '2026. 10. 28. 오후 1:05:06 제품 회의' },
 ]) {
@@ -172,42 +168,37 @@ for (const { name, title, expectedTitle } of [
   })
 }
 
-test('POST /meetings/{id}/title uses only the first 20 spoken messages', async () => {
+test('POST /meetings/{id}/title samples the whole meeting and keeps the customer label', async () => {
   const session = setup()
-  await session.create()
-  const stored = Array.from({ length: 25 }, (_, i) => ({
+  await session.create('[한빛전자] 예전 제목')
+  const stored = Array.from({ length: 3000 }, (_, i) => ({
     meetingId: 'm', sk: `t#${i}`, id: `message-${i}`, speaker: 'A', originalText: `발언-${i}-끝`,
   }))
   const res = await session.generateTitle(stored)
   assert.equal(res.statusCode, 200)
-  assert.equal(JSON.parse(res.body).title, generatedTitle)
-  assert.equal(session.queries.length, 1)
-  assert.equal(session.queries[0].Limit, 40)
-  const prompt = session.modelRequests[0].messages[0].content
-  assert.ok(prompt.includes('발언-19-끝'))
-  assert.ok(!prompt.includes('발언-20-끝'))
+  assert.equal(JSON.parse(res.body).title, `[한빛전자] ${generatedTitle}`)
+  const request = session.modelRequests[0]
+  const prompt = request.messages[0].content[0].text
+  assert.ok(prompt.startsWith('<label>[한빛전자]</label>'))
+  assert.ok(prompt.includes('발언-0-끝') && prompt.includes('발언-2999-끝'))
+  assert.ok(prompt.length < 17000)
   assert.equal(session.updates.at(-1).ConditionExpression, 'attribute_exists(meetingId)')
-  // 제목 한 줄에 생각은 필요 없다 — 켜 두면 max_tokens 를 생각에 다 써서 빈 제목이 나온다
-  assert.deepEqual(session.modelRequests[0].thinking, { type: 'disabled' })
+  assert.deepEqual(request.additionalModelRequestFields, { thinking: { type: 'disabled' } })
 })
 
-test('POST /meetings/{id}/title never saves an empty title', async () => {
-  const session = setup({ thinkingOnly: true })
-  await session.create()
-  const res = await session.generateTitle([
-    { meetingId: 'm', sk: 't#0', id: 'message-0', speaker: 'A', originalText: '안녕하세요' },
-  ])
-  assert.equal(res.statusCode, 502)
-  assert.equal(session.updates.filter((u) => u.UpdateExpression.startsWith('SET title')).length, 0)
-})
-
-test('automatic title after summary disables thinking', async () => {
-  const session = setup()
-  await session.create()
-  await session.summarize()
-  const titleRequest = session.modelRequests.find((r) => r.inferenceConfig?.maxTokens === 64)
-  assert.deepEqual(titleRequest.additionalModelRequestFields, { thinking: { type: 'disabled' } })
-})
+for (const topic of ['', '""', undefined, '회의 내용을 알아볼 수 없어 제목을 만들기 어렵습니다. '.repeat(3)]) {
+  test(`an unknown topic never replaces the title: ${JSON.stringify(topic)?.slice(0, 20)}`, async () => {
+    // undefined 는 기본값으로 바뀌므로 null 로 넘긴다
+    const session = setup({ topic: topic ?? null })
+    await session.create()
+    const res = await session.generateTitle([
+      { meetingId: 'm', sk: 't#0', id: 'message-0', speaker: 'A', originalText: '네' },
+    ])
+    assert.equal(res.statusCode, 422)
+    assert.equal(JSON.parse((await session.summarize()).body).title, undefined)
+    assert.equal(session.updates.filter((u) => u.UpdateExpression.startsWith('SET title')).length, 0)
+  })
+}
 
 test('title generation and summary return 404 when the meeting was deleted meanwhile', async () => {
   const session = setup({ deleted: true })
