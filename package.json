@@ -16,7 +16,7 @@
     "test:auth": "node --test tests/passwords.test.mjs && python3 tests/auth_browser.py",
     "test:brief": "node --test tests/meetingBrief.test.mjs",
     "test:speakers": "node --test tests/speakers.test.mjs",
-    "test:summary": "node --experimental-strip-types --experimental-default-type=module --test tests/summaryStyles.test.mjs tests/summaryTemplates.test.mjs tests/meetingEnd.test.mjs",
+    "test:summary": "node --experimental-strip-types --experimental-default-type=module --test tests/summaryStyles.test.mjs tests/summaryTemplates.test.mjs tests/remarkLineBreaks.test.mjs tests/meetingEnd.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

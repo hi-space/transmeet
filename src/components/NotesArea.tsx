@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkLineBreaks from '@/lib/remarkLineBreaks'
 import { Message } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
 import { useMessageJump } from '@/hooks/useMessageJump'
@@ -326,7 +327,9 @@ export default function NotesArea({
                 className={`mt-3 rounded-lg border p-3 ${message.qaStreamPhase === 'error' ? 'border-red-200 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-500/10 dark:text-red-400' : 'border-subtle bg-subtle'}`}
               >
                 <div className="prose max-w-none text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.qaResponse}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>
+                    {message.qaResponse}
+                  </ReactMarkdown>
                   {message.qaStreamPhase === 'streaming' && (
                     <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-accent-500 align-middle" />
                   )}

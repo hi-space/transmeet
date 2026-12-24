@@ -3,6 +3,7 @@
 import { useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkLineBreaks from '@/lib/remarkLineBreaks'
 import Icon from '@/components/ui/Icon'
 import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
 import {
@@ -195,7 +196,7 @@ export default function SummaryPanel({
             ref={contentRef}
             className="summary-prose prose max-w-none break-words text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
           >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{summary}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>{summary}</ReactMarkdown>
             {isSummarizing && (
               <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse rounded-sm bg-accent-500" />
             )}
