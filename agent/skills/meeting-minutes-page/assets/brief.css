@@ -2,9 +2,8 @@
 .brief{max-width:1240px;margin:0 auto;padding:20px 28px 64px}
 .brief h1{margin:0 0 6px}
 .meta{color:var(--muted);font-size:15px;margin:0 0 22px}
-.brief>section{margin-top:28px;border-top:1px solid var(--line);padding-top:28px}
-.brief>.key{margin-top:0;border-top:0;padding-top:0}
-.brief h2{font-size:22px;font-weight:700;margin:0 0 14px}
+.brief>section{margin-top:18px;padding:24px 28px 26px;background:var(--panel);border:1px solid var(--edge);border-radius:14px;box-shadow:var(--lift)}
+.brief h2{font-size:21px;font-weight:700;margin:0 0 14px}
 .lead{font-size:clamp(21px,2.4vw,27px);font-weight:700;line-height:1.5;margin:0 0 14px}
 .take{margin:0;padding-left:1.15em}
 .take li{margin:5px 0}
@@ -41,8 +40,10 @@
 }
 @media (max-width:760px){
   .brief{padding:14px 14px 48px}
+  .brief>section{margin-top:12px;padding:18px 16px 20px}
   .bg>li{grid-template-columns:minmax(0,1fr)!important}
 }
 @media print{
+  .brief>section{padding:14px 16px}
   .fold::details-content{content-visibility:visible;height:auto}
 }

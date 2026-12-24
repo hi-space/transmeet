@@ -1,11 +1,5 @@
 /* 비즈니스 미팅 페이지 — visual.css, brief.css 뒤에 붙는다 */
 .shell>.biz{margin:0;max-width:none;padding:36px 0 80px}
-/* 섹션마다 카드 하나. 바탕을 한 단계 어둡게 깔아 경계를 만든다 */
-:root{--page:#eef0f4;--card:#ffffff;--edge:#d5d9e1}
-@media (prefers-color-scheme:dark){:root{--page:#101215;--card:#191c21;--edge:#353a43}}
-body{background:var(--page)}
-.brief.biz>section{margin-top:18px;padding:24px 28px 26px;background:var(--card);border:1px solid var(--edge);border-radius:10px}
-.brief.biz>section>h2{margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:21px}
 .brief.biz>.key .lead{margin-bottom:12px}
 .biz h3{margin:0 0 10px;font-size:18px}
 .biz h4{font-size:16.5px}
@@ -52,10 +46,8 @@ body{background:var(--page)}
 .deal-ask{margin-top:14px}
 .biz .side th{padding-top:16px;color:var(--ink);font-size:16px;font-weight:700;text-align:left}
 .biz .side .count{color:var(--muted);font-weight:400}
-@media print{body{background:none}.brief.biz>section{padding:14px 16px}}
 @media (max-width:760px){
   .shell>.biz{padding:16px 0 48px}
-  .brief.biz>section{margin-top:12px;padding:18px 16px 20px}
   .choice{padding:14px}
   .pair,.talk{grid-template-columns:minmax(0,1fr)}
   .biz .asks>li{grid-template-columns:minmax(0,1fr)}
