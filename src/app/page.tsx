@@ -28,6 +28,8 @@ import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
 import MeetingContentStatus from '@/components/MeetingContentStatus'
+import { knownCustomers, splitTitle, withCustomer } from '@/lib/meetingTitle'
+import CustomerPicker from '@/components/CustomerPicker'
 import EditableTitle from '@/components/EditableTitle'
 import Icon from '@/components/ui/Icon'
 import Tabs from '@/components/ui/Tabs'
@@ -741,6 +743,8 @@ export default function Home() {
     },
     [generatingTitleId]
   )
+
+  const customers = useMemo(() => knownCustomers(meetings), [meetings])
 
   const handleUpdateTitle = useCallback(async (id: string, title: string) => {
     openedMeetingIdsRef.current.add(id)
@@ -3105,14 +3109,27 @@ export default function Home() {
           <div className="meeting-heading shrink-0">
             <div className="flex h-11 items-center gap-2 px-3 lg:h-12 lg:px-5">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-1 items-center gap-1">
                   {activeMeeting ? (
-                    <EditableTitle
-                      key={activeMeeting.id}
-                      title={activeMeeting.title}
-                      onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
-                      className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
-                    />
+                    <>
+                      <EditableTitle
+                        key={activeMeeting.id}
+                        title={activeMeeting.title}
+                        onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
+                        className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
+                      />
+                      <CustomerPicker
+                        key={`customer-${activeMeeting.id}`}
+                        customer={splitTitle(activeMeeting.title).customer}
+                        known={customers}
+                        onSelect={(customer) =>
+                          handleUpdateTitle(
+                            activeMeeting.id,
+                            withCustomer(activeMeeting.title, customer, activeMeeting.startedAt)
+                          )
+                        }
+                      />
+                    </>
                   ) : (
                     <h1 className="meeting-title truncate text-sm font-semibold text-ink">
                       새 회의

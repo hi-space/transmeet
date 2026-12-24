@@ -1,19 +1,19 @@
 import type { ConverseCommandInput, ConverseCommandOutput } from '@aws-sdk/client-bedrock-runtime'
 import definitions from '../../../backend/app/title_prompt.json'
+import { isDefaultTitle, splitTitle } from '../../../src/lib/meetingTitle'
 
 // 회의 제목 자동 생성. backend/app/title_prompt.py 와 같은 JSON 정의·규칙을 쓴다.
 
-// 기본 날짜·시간 형식
-const TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/
-const LABEL = /^\s*(\[[^\[\]]+\])\s*/
-
 /** 날짜형 기본 제목이거나 `[고객]` 만 적힌 제목. 그 밖에는 사용자가 정한 제목이라 두고 본다. */
-export const needsTitle = (title: string) =>
-  title.startsWith('Meeting ') ||
-  TIMESTAMP.test(title) ||
-  (LABEL.test(title) && !title.replace(LABEL, ''))
+export const needsTitle = (title: string) => {
+  const { customer, rest } = splitTitle(title)
+  return isDefaultTitle(title) || (!!customer && !rest)
+}
 
-const labelOf = (title: string) => LABEL.exec(title)?.[1] ?? ''
+const labelOf = (title: string) => {
+  const { customer } = splitTitle(title)
+  return customer && `[${customer}]`
+}
 
 // 첫머리는 인사와 마이크 점검이 대부분이라, 긴 회의는 처음부터 끝까지 고르게 뽑는다.
 function sample(text: string) {
