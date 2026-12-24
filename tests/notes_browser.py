@@ -123,6 +123,8 @@ async def scenario(browser, width):
         if width < 1024:
             await page.get_by_role("button", name="회의 목록 열기", exact=True).click()
         await page.get_by_role("navigation", name="회의 기록").get_by_text(title, exact=True).click()
+    # Opening a meeting shows its summary first; the unsaved note is still in its tab.
+    await page.get_by_role("tab", name="내 메모", exact=True).click()
     await expect(retry).to_be_visible()
     await retry.click()
     await expect(retry).to_have_count(0)

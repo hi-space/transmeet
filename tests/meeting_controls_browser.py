@@ -171,6 +171,9 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
         return await page.evaluate(
             "action => window.__recordingRequests.filter(r => r.action === action)", action)
 
+    def tab(label):
+        return page.get_by_role("tab", name=label).filter(visible=True)
+
     async def assert_audio_stopped():
         assert await page.evaluate(
             "window.__capturedStreams.every(s => s.getTracks().every(t => t.readyState === 'ended'))")
@@ -237,8 +240,11 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
 
             if width >= 1024:
                 nav = page.get_by_role("navigation", name="회의 기록")
+                # Opening a meeting always starts at its summary, not the last used tab.
+                await tab("회의 페이지").click()
                 await nav.get_by_text(records["meeting-2"]["title"], exact=True).click()
                 await expect(start).to_be_visible()
+                await expect(tab("요약")).to_have_attribute("aria-selected", "true")
                 await nav.get_by_text(records["meeting-1"]["title"], exact=True).click()
                 await expect(resume).to_be_visible()
 
@@ -258,14 +264,18 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
             assert len(sent) == 1 and sent[0]["meetingId"] == "meeting-1", sent
             assert sent[0]["emailOnEnd"] is True, sent
             assert len(await requests("stopRecording")) == 1
-            # Automatic server generation opens the progress panel without a
-            # second user action or a duplicate generate_page request.
+            # Automatic server generation is tracked without a duplicate
+            # generate_page request, and the summary stays in view.
             await page.evaluate("""() => {
               window.__recordingSockets.filter(s => s.readyState === 1).forEach(s =>
                 s.emit({type: 'page_stream', meetingId: 'meeting-1', phase: 'status',
                         started: true, text: '미팅 기록을 불러오는 중'}));
             }""")
             progress = page.get_by_role("status").filter(has_text="페이지 생성 중")
+            await page.wait_for_timeout(300)
+            await expect(tab("요약")).to_have_attribute("aria-selected", "true")
+            await expect(progress).to_have_count(0)
+            await tab("회의 페이지").click()
             await expect(progress).to_be_visible()
             await expect(page.get_by_text("미팅 기록을 불러오는 중", exact=True)).to_be_visible()
             assert not await requests("generate_page")

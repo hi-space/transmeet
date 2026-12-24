@@ -1484,15 +1484,8 @@ export default function Home() {
           })
         } else if (msg.phase === 'status' || msg.phase === 'delta') {
           if (msg.started) {
-            const alreadyTracking =
-              pageGenByMeetingRef.current.get(targetId)?.status === 'generating'
+            // 자동 생성은 탭의 표시로만 알리고, 보고 있던 요약을 회의 페이지로 바꾸지 않는다.
             startPageGenFor(targetId)
-            if (!alreadyTracking && targetId === activeMeetingIdRef.current) {
-              setRightPanel('page')
-              setSummaryOpen(true)
-              setActiveTab('page')
-              setHasNewPage(false)
-            }
           }
           const line = (msg.text ?? '').trim()
           if (line) {
@@ -2406,6 +2399,7 @@ export default function Home() {
       setMeetings((prev) => prev.map((m) => (m.id === activeMeetingId ? { ...m, summary: '' } : m)))
       setRightPanel('summary')
       setSummaryOpen(true)
+      setActiveTab('summary')
     }
   }, [
     activeMeetingId,
@@ -2872,11 +2866,17 @@ export default function Home() {
         setRecordingNotice('현재 녹음을 마친 뒤 다른 회의로 이동해 주세요.')
         return
       }
+      // 회의를 열면 늘 요약부터 보여 준다. 녹음 중인 회의를 다시 누른 경우에는 보던 화면을 지킨다.
+      if (!isRecording || id !== activeMeetingIdRef.current) {
+        setRightPanel('summary')
+        setSummaryOpen(true)
+        setActiveTab('summary')
+      }
       setActiveMeetingId(id)
       setSidebarOpen(false)
       if (HAS_API) loadMeetingMessages(id)
     },
-    [loadMeetingMessages]
+    [isRecording, loadMeetingMessages]
   )
 
   useEffect(() => {
