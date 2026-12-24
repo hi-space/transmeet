@@ -1,19 +1,13 @@
-import { topicLabels, type ArchiveDocument } from './archive'
+import type { ArchiveDocument } from './archive'
 import { cleanTopic, type MeetingTags } from './meetingTags'
 import { GROUP_MAX_LENGTH, groupKey, splitTitle, withGroup } from './meetingTitle'
+import { changeRules, currentTag, type TagRename } from './tagRules'
 
 export type TagType = 'group' | 'topic'
 
 export interface TagUse {
   name: string
   count: number
-}
-
-export interface TagChange {
-  type: TagType
-  from: string
-  /** 비어 있으면 태그를 지운다 */
-  to: string
 }
 
 export interface MeetingUpdate {
@@ -34,23 +28,26 @@ export function cleanTagName(type: TagType, value: string) {
 /** 띄어쓰기·대소문자만 다른 이름은 같은 태그로 본다. */
 export const sameTag = (a: string, b: string) => groupKey(a) === groupKey(b)
 
-/** 태그 하나를 바꾸거나 지울 때 고쳐야 하는 회의. 이미 바뀐 회의는 빠지므로 다시 실행해도 된다. */
-export function planTagChange(docs: ArchiveDocument[], { type, from, to }: TagChange) {
+/**
+ * AI가 단 태그는 규칙(tagRules.ts) 하나로 바뀐다. 여기서는 규칙이 닿지 않는 것, 곧 제목의 그룹과
+ * 사용자가 직접 정한 태그 목록만 고친다. 이미 바뀐 회의는 빠지므로 다시 실행해도 된다.
+ */
+export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: TagRename[]) {
+  const rules = changeRules({}, changes)
   const updates: MeetingUpdate[] = []
   for (const doc of docs) {
     const update: MeetingUpdate = { meetingId: doc.meetingId }
     const { group } = splitTitle(doc.title)
-    if (type === 'group' && group && sameTag(group, from) && group !== to)
-      update.title = withGroup(doc.title, to, doc.createdAt)
-    // 그룹 이름이 다른 회의의 주제로 달려 있으면 함께 바꿔야 옛 이름이 주제로 남지 않는다
-    if (type === 'topic' || to) {
-      const topics = topicLabels([doc])
+    if (type === 'group' && group && currentTag(rules, group) !== group)
+      update.title = withGroup(doc.title, currentTag(rules, group), doc.createdAt)
+    if (doc.tags?.topics) {
       const next: string[] = []
-      for (const topic of topics) {
-        const name = sameTag(topic, from) ? to : topic
+      for (const topic of doc.tags.topics) {
+        // 그룹을 지워도 같은 이름으로 직접 단 태그는 남긴다
+        const name = currentTag(rules, topic) || (type === 'group' ? topic : '')
         if (name && !next.some((t) => sameTag(t, name))) next.push(name)
       }
-      if (next.join('\n') !== topics.join('\n')) update.tags = { ...doc.tags, topics: next }
+      if (next.join('\n') !== doc.tags.topics.join('\n')) update.tags = { topics: next }
     }
     if (update.title !== undefined || update.tags) updates.push(update)
   }

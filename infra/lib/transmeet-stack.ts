@@ -28,6 +28,10 @@ import * as path from 'path';
 const WHISPER_ENDPOINT = 'whisper-large';
 const TRANSLATION_MODEL_ID = 'global.openai.gpt-6-luna';
 const BEDROCK_MODEL_ID = 'global.anthropic.claude-haiku-5-5';
+// 회의에 태그 붙이기: Haiku 는 상관없는 태그까지 골라 Sonnet 을 쓴다 (2026-12-24 실제 회의 54건 비교)
+const TAG_MODEL_ID = 'global.anthropic.claude-sonnet-5-5';
+// 흩어진 태그 묶기. 사용자가 누를 때만 부른다
+const TIDY_MODEL_ID = 'global.anthropic.claude-opus-5-5';
 const REGION = 'us-east-1';
 const MEETINGS_TABLE = 'transmeet-meetings';
 const SUMMARY_TEMPLATES_TABLE = 'transmeet-summary-templates';
@@ -119,6 +123,13 @@ export class TransmeetStack extends cdk.Stack {
     const archiveTable = new dynamodb.Table(this, 'ArchiveTable', {
       stream: dynamodb.StreamViewType.KEYS_ONLY,
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    // 사용자별 태그 이름 규칙 (합치기·이름 바꾸기·빼기)
+    const tagRulesTable = new dynamodb.Table(this, 'ArchiveTagRules', {
+      partitionKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
@@ -301,6 +312,7 @@ export class TransmeetStack extends cdk.Stack {
       MESSAGES_TABLE: messagesTable.tableName,
       ARCHIVE_TABLE: archiveTable.tableName,
       VECTOR_TABLE: vectorTable.tableName,
+      TAG_RULES_TABLE: tagRulesTable.tableName,
     };
     const vectorWorker = new NodejsFunction(this, 'ArchivePassageIndexer', {
       entry: path.join(__dirname, '../lambda/archive/indexPassages.ts'),
@@ -308,7 +320,7 @@ export class TransmeetStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(10),
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
-      environment: { ...archiveEnv, BEDROCK_MODEL_ID },
+      environment: { ...archiveEnv, BEDROCK_MODEL_ID, TAG_MODEL_ID },
     });
     meetingsTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:Query');
     messagesTable.grant(vectorWorker, 'dynamodb:Query');
@@ -325,7 +337,7 @@ export class TransmeetStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(28),
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
-      environment: archiveEnv,
+      environment: { ...archiveEnv, TIDY_MODEL_ID },
     });
     const embeddingArn = this.formatArn({ service: 'bedrock', account: '', resource: 'foundation-model', resourceName: EMBEDDING_MODEL });
     for (const fn of [vectorWorker, archiveFn]) {
@@ -339,6 +351,17 @@ export class TransmeetStack extends cdk.Stack {
         `arn:aws:bedrock:*::foundation-model/${BEDROCK_MODEL_ID.replace('global.', '')}*`,
       ],
     }));
+    tagRulesTable.grant(vectorWorker, 'dynamodb:GetItem');
+    tagRulesTable.grant(archiveFn, 'dynamodb:GetItem', 'dynamodb:PutItem');
+    for (const [fn, model] of [[vectorWorker, TAG_MODEL_ID], [archiveFn, TIDY_MODEL_ID]] as const) {
+      fn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+        resources: [
+          `arn:aws:bedrock:*:${this.account}:inference-profile/${model}`,
+          `arn:aws:bedrock:*::foundation-model/${model.replace('global.', '')}*`,
+        ],
+      }));
+    }
     archiveFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['dynamodb:SearchVectors'], resources: [`${vectorTable.tableArn}/index/${VECTOR_INDEX}`],
     }));
@@ -403,7 +426,13 @@ export class TransmeetStack extends cdk.Stack {
     const summarizeIntegration = new apigateway.LambdaIntegration(summarizeFn);
     const ttsIntegration = new apigateway.LambdaIntegration(ttsFn);
 
-    restApi.root.addResource('archive').addMethod('GET', new apigateway.LambdaIntegration(archiveFn), authed);
+    const archiveIntegration = new apigateway.LambdaIntegration(archiveFn);
+    const archiveResource = restApi.root.addResource('archive');
+    archiveResource.addMethod('GET', archiveIntegration, authed);
+    // PUT 태그 이름 규칙 저장 · POST AI 정리안
+    const archiveTagsResource = archiveResource.addResource('tags');
+    archiveTagsResource.addMethod('PUT', archiveIntegration, authed);
+    archiveTagsResource.addMethod('POST', archiveIntegration, authed);
 
     // /meetings
     const meetingsResource = restApi.root.addResource('meetings');

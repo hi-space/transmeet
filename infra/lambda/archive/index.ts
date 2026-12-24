@@ -10,7 +10,10 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import { createHash } from 'node:crypto'
 import { archiveRevision, revisionFields } from './revision'
+import { loadTagRules, rulesStamp, saveTagRules } from './tagRules'
+import { parseTidyRequest, suggestTidyTags } from './tidyTags'
 import { topicsSource } from './topics'
+import { applyTagRules, parseTagChanges } from '../../../src/lib/tagRules'
 import { semanticSearch, type VectorSource } from './semanticSearch'
 import {
   buildTaggedDocument,
@@ -47,7 +50,7 @@ const archiveStamp = (item: Record<string, unknown>) =>
     .digest('hex')
     .slice(0, 16)
 
-async function archiveStamps(userId: string) {
+async function archiveStamps(userId: string, suffix: string) {
   const stamps: Record<string, string> = {}
   const table = process.env.MEETINGS_TABLE!
   let cursor: Record<string, unknown> | undefined
@@ -80,7 +83,7 @@ async function archiveStamps(userId: string) {
         })
       )
       for (const item of result.Responses?.[table] ?? [])
-        if (item.userId === userId) stamps[item.meetingId] = archiveStamp(item)
+        if (item.userId === userId) stamps[item.meetingId] = archiveStamp(item) + suffix
       pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
       if (pending.length && attempt >= 4) throw new Error('Could not read archive stamps')
       if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
@@ -90,7 +93,7 @@ async function archiveStamps(userId: string) {
 }
 
 // Always check the current owner on the base table, even on a cache hit or stale GSI entry.
-async function documentFor(
+async function storedDocument(
   userId: string,
   meetingId: string,
   q = '',
@@ -226,7 +229,7 @@ async function documentFor(
       retry &&
       reasons?.some((r) => ['ConditionalCheckFailed', 'TransactionConflict'].includes(r.Code ?? ''))
     ) {
-      return documentFor(userId, meetingId, q, false)
+      return storedDocument(userId, meetingId, q, false)
     }
     throw err
   }
@@ -240,9 +243,33 @@ async function documentFor(
   }
 }
 
+async function manageTags(event: APIGatewayProxyEvent, userId: string) {
+  let body: Record<string, unknown>
+  try {
+    body = JSON.parse(event.body ?? '{}') ?? {}
+  } catch {
+    return respond(400, { error: 'Invalid request body' })
+  }
+  try {
+    if (event.httpMethod === 'PUT') {
+      const changes = parseTagChanges(body.changes)
+      if (!changes) return respond(400, { error: 'Invalid tag changes' })
+      await saveTagRules(ddb, userId, changes)
+      return respond(200, { saved: changes.length })
+    }
+    const request = parseTidyRequest(body)
+    if (!request) return respond(400, { error: 'Invalid tag list' })
+    return respond(200, await suggestTidyTags(request))
+  } catch (error) {
+    console.error('Tag management failed', error instanceof Error ? error.name : 'UnknownError')
+    return respond(503, { error: '태그를 정리하지 못했습니다. 다시 시도해 주세요.' })
+  }
+}
+
 export async function handler(event: APIGatewayProxyEvent) {
   const userId = callerId(event)
   if (!userId) return respond(401, { error: 'Unauthorized' })
+  if (event.resource?.endsWith('/tags')) return manageTags(event, userId)
   const {
     q = '',
     topic = '',
@@ -259,7 +286,14 @@ export async function handler(event: APIGatewayProxyEvent) {
     return respond(400, { error: '검색 조건이 너무 깁니다.' })
   }
   try {
-    if (stamps) return respond(200, { stamps: await archiveStamps(userId) })
+    const rules = await loadTagRules(ddb, userId)
+    const suffix = rulesStamp(rules)
+    // Stored tags keep the names the model gave. Readers see the owner's current names.
+    const documentFor = async (owner: string, meetingId: string, text = '') => {
+      const doc = await storedDocument(owner, meetingId, text)
+      return doc && { ...applyTagRules(doc, rules), stamp: doc.stamp + suffix }
+    }
+    if (stamps) return respond(200, { stamps: await archiveStamps(userId, suffix) })
     if (requested.length) {
       const found = await Promise.all(requested.map((id) => documentFor(userId, id)))
       const entries: Record<string, unknown> = {}

@@ -16,6 +16,8 @@ class BatchGetCommand extends Command {}
 class SearchVectorsCommand extends Command {}
 class InvokeModelCommand extends Command {}
 class ConverseCommand extends Command {}
+class ConverseStreamCommand extends Command {}
+class PutCommand extends Command {}
 
 const timestamp = '2026-12-01T09:00:00Z'
 const question = '출시를 미룬 이유가 뭐였지?'
@@ -60,6 +62,7 @@ function archiveFixture(t) {
   })
   Object.assign(process.env, {
     ARCHIVE_TABLE: 'archive',
+    TAG_RULES_TABLE: 'rules',
     MESSAGES_TABLE: 'messages',
     MEETINGS_TABLE: 'meetings',
   })
@@ -98,7 +101,7 @@ function archiveFixture(t) {
       const { input } = command
       if (command instanceof ConverseCommand) {
         const prompt = input.messages[0].content[0].text
-        if (input.toolConfig.toolChoice.tool.name === 'save_digest') {
+        if (input.toolConfig?.toolChoice.tool.name === 'save_digest') {
           state.digestCalls++
           return {
             output: { message: { content: [{ toolUse: { input: state.digest } }] } },
@@ -107,10 +110,15 @@ function archiveFixture(t) {
         state.topicCalls.push(prompt)
         assert.ok(!prompt.includes('사적인 메모'))
         if (state.topicOutage) throw new Error('Topic model unavailable')
-        return {
-          stopReason: 'tool_use',
-          output: { message: { content: [{ toolUse: { input: { topics: state.topics } } }] } },
+        // Like the real model: a listed tag is answered by number, anything else is a new name.
+        const listed = Array.from(prompt.matchAll(/^(\d+)\. (.+)$/gm), (m) => m[2])
+        const answer = { existing: [], created: [] }
+        for (const { label, aliases } of state.topics) {
+          const number = listed.indexOf(label) + 1
+          if (number) answer.existing.push({ number, words: aliases })
+          else answer.created.push({ name: label, words: aliases })
         }
+        return { output: { message: { content: [{ text: JSON.stringify(answer) }] } } }
       }
       const body = JSON.parse(input.body)
       state.batches.push(body)
@@ -128,8 +136,14 @@ function archiveFixture(t) {
   const db = {
     async send(command) {
       const p = command.input
+      if (command instanceof PutCommand) {
+        assert.equal(p.TableName, 'rules')
+        state.rules = p.Item
+        return {}
+      }
       if (command instanceof GetCommand) {
         assert.ok(p.ConsistentRead)
+        if (p.TableName === 'rules') return { Item: state.rules }
         return { Item: p.TableName === 'archive' ? state.cache : meeting }
       }
       if (command instanceof QueryCommand) {
@@ -197,6 +211,7 @@ function archiveFixture(t) {
         }
       }
       if (command instanceof BatchGetCommand) {
+        if (p.RequestItems.meetings) return { Responses: { meetings: [meeting] } }
         if (p.RequestItems.archive) {
           const found = p.RequestItems.archive.Keys.map((k) => state.archives?.[k.meetingId])
           return { Responses: { archive: found.filter(Boolean) } }
@@ -219,6 +234,7 @@ function archiveFixture(t) {
     '@aws-sdk/lib-dynamodb': {
       DynamoDBDocumentClient: { from: () => db },
       GetCommand,
+      PutCommand,
       QueryCommand,
       UpdateCommand,
       TransactWriteCommand,
@@ -233,6 +249,7 @@ function archiveFixture(t) {
       },
       InvokeModelCommand,
       ConverseCommand,
+      ConverseStreamCommand,
     },
   }
   const { handler: search } = loadTypeScript('infra/lambda/archive/index.ts', deps)
@@ -247,6 +264,15 @@ function archiveFixture(t) {
       })
       assert.equal(r.statusCode, 200)
       return JSON.parse(r.body)
+    },
+    tags: async (httpMethod, body) => {
+      const r = await search({
+        httpMethod,
+        resource: '/archive/tags',
+        body: JSON.stringify(body),
+        requestContext: { authorizer: { claims: { sub: 'owner' } } },
+      })
+      return { status: r.statusCode, body: JSON.parse(r.body) }
     },
     index: () => index({ Records: [{ dynamodb: { Keys: { meetingId: { S: 'm1' } } } }] }),
   }
@@ -311,7 +337,7 @@ test('topics follow the summary, survive other edits, and retry apart from passa
     legacy: saved('이제', { topicsSource: undefined }),
   }
   await index()
-  assert.match(state.topicCalls.at(-1), /<existing_tags>\n배포보류\n<\/existing_tags>/)
+  assert.match(state.topicCalls.at(-1), /<tags>\n1\. 배포보류\n<\/tags>/)
   const ready = await query()
   assert.equal(ready.topicsPending, false)
   assert.deepEqual(
@@ -381,6 +407,108 @@ test('the digest and tags reach the browser, and the owner overrides the model w
     restored.topics.map((x) => x.label),
     ['고객', '한빛전자', '배포 보류']
   )
+})
+
+test('an existing tag wins over a new one, and renamed tags stay renamed for later meetings', async (t) => {
+  const { state, meeting, query, index, tags } = archiveFixture(t)
+  meeting.summary = '배포를 보류하기로 했다.'
+  const names = ['배포 일정', ...Array.from({ length: 10 }, (_, i) => `주제${i}`)]
+  state.others = [{ meetingId: 'm0', title: '[한빛전자] 점검' }]
+  state.archives = {
+    m0: {
+      userId: 'owner',
+      topicsSource: 's',
+      document: { topics: [...names, '내부', '한빛전자'].map((label) => ({ key: label, label })) },
+    },
+  }
+  state.topics = [
+    { label: '배포 일정', aliases: ['배포를 보류'] },
+    { label: '배포 보류', aliases: [] },
+  ]
+  await query()
+  await index()
+  const labels = async () =>
+    (await query('', { ids: 'm1' })).entries.m1.doc.topics.map((x) => [x.label, x.messageId])
+  assert.deepEqual(await labels(), [
+    ['고객', undefined],
+    ['배포 일정', 'a'],
+  ])
+  // Groups are offered to a meeting that names none; who it was with never is.
+  assert.match(state.topicCalls.at(-1), /\d+\. 한빛전자\n/)
+  assert.ok(!/\d+\. 내부\n/.test(state.topicCalls.at(-1)))
+
+  const before = (await query('', { stamps: '1', q: '' })).stamps
+  const calls = state.topicCalls.length
+  const change = [{ from: '배포 일정', to: '출시 일정' }]
+  assert.equal((await tags('PUT', { changes: change })).status, 200)
+  assert.equal((await tags('PUT', { changes: [] })).status, 400)
+  assert.deepEqual((await labels())[1], ['출시 일정', 'a'])
+  assert.notDeepEqual((await query('', { stamps: '1', q: '' })).stamps, before)
+  assert.equal(state.topicCalls.length, calls)
+
+  // The next reading offers the current name, and an old name still lands on it.
+  meeting.summary = '배포 일정을 다시 정했다.'
+  state.topics = [{ label: '출시 일정', aliases: [] }]
+  await query()
+  await index()
+  assert.match(state.topicCalls.at(-1), /1\. 출시 일정\n/)
+  assert.ok(!state.topicCalls.at(-1).includes('. 배포 일정\n'))
+  assert.equal((await labels())[1][0], '출시 일정')
+
+  // A list set by hand is left alone.
+  meeting.tags = { topics: ['배포 일정'] }
+  meeting.updatedAt = 'v2'
+  assert.deepEqual(
+    (await labels()).map(([label]) => label),
+    ['배포 일정']
+  )
+})
+
+test('a tidy plan uses each tag once and ignores numbers the model invented', async () => {
+  let reply = ''
+  const { parseTidyRequest, suggestTidyTags } = loadTypeScript('infra/lambda/archive/tidyTags.ts', {
+    '@aws-sdk/client-bedrock-runtime': {
+      ConverseStreamCommand,
+      BedrockRuntimeClient: class {
+        async send() {
+          return {
+            stream: (async function* () {
+              for (const text of reply.match(/.{1,9}/gs))
+                yield { contentBlockDelta: { delta: { text } } }
+            })(),
+          }
+        }
+      },
+    },
+  })
+  const tags = ['피지컬 AI', 'Physical AI', '게이트웨이', 'KT', '예산'].map((name) => ({
+    name,
+    count: 1,
+  }))
+  const request = parseTidyRequest({ meetings: 5, tags, groups: ['한빛전자'] })
+  reply =
+    '결과: ' +
+    JSON.stringify({
+      merge: [
+        { name: 'Physical AI', from: [1, 2, 99] },
+        { name: '게이트웨이', from: [3] },
+        { name: '', from: [5] },
+      ],
+      drop: [4, 1],
+    })
+  assert.deepEqual(await suggestTidyTags(request), {
+    merge: [{ to: 'Physical AI', from: ['피지컬 AI'] }],
+    drop: ['KT'],
+  })
+  reply = '정리할 수 없습니다'
+  await assert.rejects(suggestTidyTags(request))
+  for (const bad of [
+    null,
+    {},
+    { meetings: 1, tags: [], groups: [] },
+    { meetings: 1, tags: [{ name: 'a' }, { name: 'b' }], groups: [] },
+  ])
+    assert.equal(parseTidyRequest(bad), null)
 })
 
 test('archives written before topic extraction hide frequent words and are queued again', async (t) => {

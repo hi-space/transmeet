@@ -15,8 +15,16 @@ import { passages } from './passages'
 import { archiveRevision } from './revision'
 import { extractDigest } from './digest'
 import { extractTopics, topicsSource } from './topics'
+import { loadTagRules } from './tagRules'
+import { groupKey, knownGroups, splitTitle } from '../../../src/lib/meetingTitle'
+import { currentTag } from '../../../src/lib/tagRules'
 import { isKindTag } from '../../../src/lib/meetingTags'
-import { buildTaggedDocument, canonicalTopics, type ArchiveTopic, type ExtractedTags } from '../../../src/lib/archive'
+import {
+  buildTaggedDocument,
+  canonicalTopics,
+  type ArchiveTopic,
+  type ExtractedTags,
+} from '../../../src/lib/archive'
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 type Writes = NonNullable<TransactWriteCommandInput['TransactItems']>
@@ -42,9 +50,11 @@ async function storedPassages(meetingId: string) {
   return rows
 }
 
-// Topics already used in this owner's archive, most common first.
+// Tags already used in this owner's archive under their current names, most common first.
 async function topicVocabulary(userId: string, exceptMeetingId: string) {
+  const rules = await loadTagRules(db, userId)
   const ids: string[] = []
+  const titles: { title: string; startedAt: string }[] = []
   let cursor: Record<string, unknown> | undefined
   do {
     const page = await db.send(
@@ -53,12 +63,15 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
         IndexName: 'userId-index',
         KeyConditionExpression: 'userId = :owner',
         ExpressionAttributeValues: { ':owner': userId },
-        ProjectionExpression: 'meetingId',
+        ProjectionExpression: 'meetingId, title, createdAt',
         ExclusiveStartKey: cursor,
       })
     )
-    for (const { meetingId } of page.Items ?? [])
-      if (meetingId !== exceptMeetingId) ids.push(meetingId)
+    for (const { meetingId, title = '', createdAt = '' } of page.Items ?? []) {
+      if (meetingId === exceptMeetingId) continue
+      ids.push(meetingId)
+      titles.push({ title, startedAt: createdAt })
+    }
     cursor = page.LastEvaluatedKey
   } while (cursor)
   const table = process.env.ARCHIVE_TABLE!
@@ -71,7 +84,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
           RequestItems: {
             [table]: {
               Keys: pending,
-              ProjectionExpression: 'userId, topicsSource, #document.topics',
+              ProjectionExpression: 'userId, topicsSource, #document.topics, #document.tags',
               ExpressionAttributeNames: { '#document': 'document' },
             },
           },
@@ -80,10 +93,13 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
       for (const row of result.Responses?.[table] ?? []) {
         if (row.userId !== userId || !row.topicsSource) continue
         for (const topic of row.document?.topics ?? []) {
-          if (isKindTag(topic.label)) continue
-          const entry = topics.get(topic.key) ?? { topic, count: 0 }
+          // The owner's own list says exactly what it means; rules rename only the model's tags.
+          const label = row.document.tags?.topics ? topic.label : currentTag(rules, topic.label)
+          if (!label || isKindTag(topic.label) || isKindTag(label)) continue
+          const key = label === topic.label ? topic.key : label.normalize('NFKC').toLowerCase()
+          const entry = topics.get(key) ?? { topic: { key, label }, count: 0 }
           entry.count++
-          topics.set(topic.key, entry)
+          topics.set(key, entry)
         }
       }
       pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
@@ -91,10 +107,19 @@ async function topicVocabulary(userId: string, exceptMeetingId: string) {
       if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
     }
   }
-  return Array.from(topics.values())
+  // A named group already gathers its own meetings. Offer groups only where none is named.
+  const groups = knownGroups(titles)
+  const names = new Set(groups.map(groupKey))
+  const subjects = Array.from(topics.values())
     .sort((a, b) => b.count - a.count)
-    .slice(0, 200)
     .map(({ topic }) => topic)
+    .filter((topic) => !names.has(groupKey(topic.label)))
+    .slice(0, 200)
+  return {
+    rules,
+    subjects,
+    groups: groups.map((label) => ({ key: label.normalize('NFKC').toLowerCase(), label })),
+  }
 }
 
 interface Snapshot {
@@ -151,14 +176,23 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
     if (archive.topicsSource !== source) {
       // Topics and passages fail independently. Finish the passages before asking for a retry.
       try {
-        const vocabulary = await topicVocabulary(archive.userId, meetingId)
+        const { rules, subjects, groups } = await topicVocabulary(archive.userId, meetingId)
         const title = meeting.title || '제목 없는 회의'
+        const vocabulary = splitTitle(title).group ? subjects : [...subjects, ...groups]
         const [topics, digest] = await Promise.all([
-          extractTopics(meeting, messages, vocabulary),
+          extractTopics(
+            meeting,
+            messages,
+            vocabulary.map((t) => t.label)
+          ),
           extractDigest(meeting),
         ])
         const extracted: ExtractedTags = {
-          topics: canonicalTopics('', topics, vocabulary),
+          topics: canonicalTopics(
+            '',
+            topics.map((t) => ({ ...t, label: currentTag(rules, t.label) })).filter((t) => t.label),
+            vocabulary
+          ),
           ...digest,
         }
         await db.send(
@@ -166,7 +200,8 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
             TableName: process.env.ARCHIVE_TABLE,
             Key,
             ConditionExpression: guard.ConditionExpression,
-            UpdateExpression: 'SET #document = :document, extracted = :extracted, topicsSource = :source',
+            UpdateExpression:
+              'SET #document = :document, extracted = :extracted, topicsSource = :source',
             ExpressionAttributeNames: { '#document': 'document' },
             ExpressionAttributeValues: {
               ...guard.ExpressionAttributeValues,

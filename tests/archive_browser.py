@@ -19,7 +19,7 @@ ROW = {**MEETING, "overview": "", "topics": [{"key": "파일럿", "label": "파�
 async def scenario(browser, width):
     ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
     await ctx.add_init_script("localStorage.setItem('transmeet-settings', JSON.stringify({showConversation:false}))")
-    calls, tags = [], []
+    calls, tags, rules = [], [], []
     page = await ctx.new_page()
     semantic_read = 0
     question = "종료 시점은 어떻게 바뀌었지?"
@@ -56,6 +56,15 @@ async def scenario(browser, width):
                 data = {"results": [], "topics": [], "nextCursor": "older"}
             else:
                 data = {"results": [ROW], "topics": [{"key": "파일럿", "label": "파일럿", "count": 1}]}
+        elif path == "/archive/tags":
+            body = request.post_data_json
+            if request.method == "PUT":
+                rules.append(body["changes"])
+                data = {"saved": len(body["changes"])}
+            else:
+                assert {"name": "파일럿", "count": 2} in body["tags"] and body["groups"] == ["한빛전자"], body
+                assert not any(t["name"] in ("고객", "내부", "행사") for t in body["tags"]), body
+                data = {"merge": [{"to": "현장 적용", "from": ["파일럿"]}], "drop": ["예산"]}
         elif path == "/meetings/pilot/tags":
             await asyncio.sleep(0.1)
             tags.append(request.post_data_json["tags"])
@@ -121,6 +130,24 @@ async def scenario(browser, width):
         await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
         await expect(results.get_by_text("[한빛전자] 파일럿 검토")).to_be_visible()
         # Renaming a tag changes every meeting that carries it. Deleting asks first.
+        await page.get_by_role("link", name="태그 관리", exact=True).click()
+        # AI proposes, the owner decides. Nothing changes until it is applied.
+        await page.get_by_role("button", name="AI로 정리").click()
+        await expect(page.get_by_text("이렇게 묶을까요?", exact=False)).to_be_visible()
+        await page.screenshot(path=f"{ARTIFACTS}/tidy-{width}.png")
+        await page.get_by_role("checkbox", name="현장 적용", exact=False).uncheck()
+        assert rules == []
+        await page.get_by_role("button", name="적용", exact=True).click()
+        await expect(page.get_by_text("태그를 정리했습니다.")).to_be_visible()
+        assert rules == [[{"from": "예산", "to": ""}]], rules
+        assert tags[-1] == {"topics": ["파일럿", "행사"]}, tags
+        await page.get_by_role("link", name="전체 보기").click()
+        await page.get_by_role("link", name="전체 회의", exact=True).click()
+        await row.get_by_role("button", name="태그 편집").click()
+        await editor.get_by_label("태그 추가").fill("예산")
+        await editor.get_by_label("태그 추가").press("Enter")
+        await expect(row.get_by_role("link", name="예산", exact=True)).to_be_visible()
+        await page.keyboard.press("Escape")
         await page.get_by_role("link", name="태그 관리", exact=True).click()
         await page.get_by_role("button", name="예산 이름 바꾸기").click()
         await page.get_by_label("새 이름").fill("파일럿")

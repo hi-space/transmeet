@@ -100,45 +100,90 @@ test('meetings also gather by topic, apart from the names of groups', () => {
   )
 })
 
-test('renaming, merging and deleting a tag touches only the meetings that carry it', () => {
-  const doc = (meetingId, title, labels, tags) => ({
+test('a tag change edits only titles and lists set by hand; rules cover the rest', () => {
+  const doc = (meetingId, title, labels, topics) => ({
     meetingId,
     title,
     createdAt: startedAt,
     topics: labels.map((label) => ({ key: label, label })),
-    ...(tags && { tags }),
+    ...(topics && { tags: { topics } }),
   })
   const docs = [
-    doc('1', '[새봄물상건설] 현장', ['새봄물상건설', 'AI Gateway', 'AI 게이트웨이']),
-    doc('2', '[새봄물산건설]', ['내부', '새봄물산건설', '예산']),
-    doc('3', '1:1', ['새봄물상건설', 'AI Gateway']),
-    doc('4', '[새봄물상건설]', []),
+    doc('1', '[새봄물상건설] 현장', ['AI Gateway']),
+    doc(
+      '2',
+      '1:1',
+      ['새봄물상건설', 'AI Gateway', 'AI 게이트웨이'],
+      ['새봄물상건설', 'AI Gateway', 'AI 게이트웨이']
+    ),
+    doc('3', '[새봄물상건설]', []),
   ]
-  assert.deepEqual(
-    planTagChange(docs, { type: 'group', from: '새봄물상건설', to: '새봄물산건설' }),
-    [
-      { meetingId: '1', title: '[새봄물산건설] 현장' },
-      { meetingId: '3', tags: { topics: ['새봄물산건설', 'AI Gateway'] } },
-      { meetingId: '4', title: '[새봄물산건설]' },
-    ]
-  )
-  const removed = planTagChange(docs, { type: 'group', from: '새봄물상건설', to: '' })
+  assert.deepEqual(planTagChange(docs, 'group', [{ from: '새봄물상건설', to: '새봄물산건설' }]), [
+    { meetingId: '1', title: '[새봄물산건설] 현장' },
+    { meetingId: '2', tags: { topics: ['새봄물산건설', 'AI Gateway', 'AI 게이트웨이'] } },
+    { meetingId: '3', title: '[새봄물산건설]' },
+  ])
+  const removed = planTagChange(docs, 'group', [{ from: '새봄물상건설', to: '' }])
   assert.deepEqual(
     removed.map((u) => u.meetingId),
-    ['1', '4']
+    ['1', '3']
   )
   assert.equal(removed[0].title, '현장')
   assert.ok(isDefaultTitle(removed[1].title))
   assert.deepEqual(
-    planTagChange(docs, { type: 'topic', from: 'AI Gateway', to: 'AI 게이트웨이' }),
-    [
-      { meetingId: '1', tags: { topics: ['AI 게이트웨이'] } },
-      { meetingId: '3', tags: { topics: ['새봄물상건설', 'AI 게이트웨이'] } },
-    ]
+    planTagChange(docs, 'topic', [
+      { from: 'AI Gateway', to: 'AI 게이트웨이' },
+      { from: '새봄물상건설', to: '' },
+    ]),
+    [{ meetingId: '2', tags: { topics: ['AI 게이트웨이'] } }]
   )
-  assert.deepEqual(planTagChange(docs, { type: 'topic', from: '예산', to: '' }), [
-    { meetingId: '2', tags: { topics: ['내부'] } },
+})
+
+const { applyTagRules, changeRules, currentTag, parseTagChanges } =
+  loadTypeScript('src/lib/tagRules.ts')
+
+test('tag rules follow later renames, can be undone and spare lists set by hand', () => {
+  let rules = changeRules({}, [
+    { from: 'Physical AI 파이프라인', to: '로봇 데이터' },
+    { from: '잡담', to: '' },
   ])
+  rules = changeRules(rules, [{ from: '로봇 데이터', to: '로봇 데이터 파이프라인' }])
+  assert.equal(currentTag(rules, 'physical ai파이프라인'), '로봇 데이터 파이프라인')
+  assert.equal(currentTag(rules, '로봇 데이터'), '로봇 데이터 파이프라인')
+  assert.equal(currentTag(rules, '처음 보는 태그'), '처음 보는 태그')
+  const back = changeRules(rules, [{ from: '로봇 데이터 파이프라인', to: '로봇 데이터' }])
+  assert.equal(currentTag(back, '로봇 데이터'), '로봇 데이터')
+  assert.equal(currentTag(changeRules(rules, [{ from: '메모', to: '잡담' }]), '잡담'), '잡담')
+
+  const topics = [
+    { key: '한빛', label: '한빛' },
+    { key: 'physical ai 파이프라인', label: 'Physical AI 파이프라인' },
+    { key: '로봇 데이터', label: '로봇 데이터', messageId: 'm' },
+    { key: '잡담', label: '잡담' },
+  ]
+  const doc = { title: '[한빛] 회의', topics }
+  const byName = changeRules(rules, [{ from: '한빛', to: '' }])
+  assert.deepEqual(applyTagRules(doc, byName).topics, [
+    { key: '한빛', label: '한빛' },
+    { key: '로봇 데이터 파이프라인', label: '로봇 데이터 파이프라인', messageId: 'm' },
+  ])
+  const own = { ...doc, tags: { topics: ['잡담'] } }
+  assert.equal(applyTagRules(own, byName), own)
+})
+
+test('tag changes from a request are bounded', () => {
+  assert.deepEqual(parseTagChanges([{ from: ' a ', to: '' }]), [{ from: 'a', to: '' }])
+  for (const bad of [
+    null,
+    [],
+    {},
+    [{ from: '', to: 'x' }],
+    [{ from: 'a' }],
+    [null],
+    [{ from: 'a', to: 'x'.repeat(41) }],
+    Array(401).fill({ from: 'a', to: 'b' }),
+  ])
+    assert.equal(parseTagChanges(bad), null)
 })
 
 const { relatedCounts, searchArchive } = loadTypeScript('src/lib/archive.ts')

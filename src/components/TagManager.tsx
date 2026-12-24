@@ -1,13 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import Icon from '@/components/ui/Icon'
 import { api, apiErrorMessage } from '@/lib/api'
 import type { ArchiveDocument } from '@/lib/archive'
+import { isKindTag } from '@/lib/meetingTags'
+import type { TagRename } from '@/lib/tagRules'
 import {
   cleanTagName,
   planTagChange,
   sameTag,
-  type TagChange,
   type TagType,
   type TagUse,
 } from '@/lib/tagManagement'
@@ -37,12 +39,18 @@ export default function TagManager({
   const [done, setDone] = useState('')
   const uses = { group: groups, topic: topics }
 
-  async function run(change: TagChange) {
-    const updates = planTagChange(docs, change)
+  const [plan, setPlan] = useState<{ to: string; from: string[]; on: boolean }[]>()
+
+  async function run(type: TagType, changes: TagRename[], message: string) {
+    const updates = planTagChange(docs, type, changes)
     setError('')
     setDone('')
+    setProgress('태그를 바꾸는 중…')
     let saved = 0
     try {
+      // 지운 그룹 이름을 AI가 태그로 다는 것까지 막지는 않는다
+      const rules = type === 'group' ? changes.filter((c) => c.to) : changes
+      if (rules.length) await api.archiveTags.change(rules)
       for (const { meetingId, title, tags } of updates) {
         setProgress(`회의 ${updates.length}건 중 ${saved + 1}건째 바꾸는 중…`)
         if (title !== undefined) await api.meetings.updateTitle(meetingId, title)
@@ -50,15 +58,11 @@ export default function TagManager({
         saved++
       }
       setOpen(undefined)
-      setDone(
-        change.to
-          ? `‘${change.from}’을(를) ‘${change.to}’(으)로 바꿨습니다.`
-          : `‘${change.from}’ 태그를 지웠습니다.`
-      )
+      setPlan(undefined)
+      setDone(message)
     } catch (e) {
       setError(
-        `${updates.length}건 중 ${saved}건만 바꿨습니다. 다시 누르면 나머지를 이어서 바꿉니다. ` +
-          apiErrorMessage(e, '')
+        `끝까지 바꾸지 못했습니다. 다시 누르면 나머지를 이어서 바꿉니다. ${apiErrorMessage(e, '')}`
       )
     } finally {
       await resync()
@@ -66,16 +70,118 @@ export default function TagManager({
     }
   }
 
+  async function suggest() {
+    setError('')
+    setDone('')
+    setOpen(undefined)
+    setProgress('비슷한 태그를 찾는 중… 20초쯤 걸릴 수 있습니다.')
+    try {
+      const tags = topics.filter((t) => !isKindTag(t.name)).slice(0, 400)
+      const { merge, drop } = await api.archiveTags.suggest({
+        meetings: docs.length,
+        tags,
+        groups: groups.map((g) => g.name),
+      })
+      const next = [...merge, ...(drop.length ? [{ to: '', from: drop }] : [])]
+      if (next.length) setPlan(next.map((item) => ({ ...item, on: true })))
+      else setDone('더 묶을 태그가 없습니다.')
+    } catch (e) {
+      setError(apiErrorMessage(e, '정리안을 만들지 못했습니다. 다시 시도해 주세요.'))
+    } finally {
+      setProgress('')
+    }
+  }
+
+  const chosen = plan?.filter((item) => item.on) ?? []
+  if (plan)
+    return (
+      <div className="pt-4">
+        <p className="text-sm text-ink">
+          이렇게 묶을까요? 원하지 않는 줄은 체크를 끄세요. 바꾼 이름은 앞으로 AI가 다는 태그에도
+          적용됩니다.
+        </p>
+        <ul className="mt-3">
+          {plan.map((item, index) => (
+            <li key={item.to} className="border-b border-subtle py-3">
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={item.on}
+                  disabled={!!progress}
+                  onChange={() =>
+                    setPlan(plan.map((p, i) => (i === index ? { ...p, on: !p.on } : p)))
+                  }
+                  className="mt-1 h-4 w-4 shrink-0 accent-accent-600"
+                />
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-semibold text-ink">
+                    {item.to || '태그에서 빼기'}
+                  </span>
+                  <span className="mt-0.5 block break-words text-xs leading-relaxed text-muted">
+                    {item.from.join(', ')}
+                  </span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {error && (
+          <p role="alert" className="pt-3 text-sm text-ink">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2 pt-4">
+          <p role="status" className="min-w-0 flex-1 text-xs text-muted">
+            {progress}
+          </p>
+          <button
+            type="button"
+            disabled={!!progress}
+            onClick={() => setPlan(undefined)}
+            className="ui-button ui-button-secondary text-xs"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={!!progress || !chosen.length}
+            onClick={() =>
+              void run(
+                'topic',
+                chosen.flatMap(({ from, to }) => from.map((name) => ({ from: name, to }))),
+                '태그를 정리했습니다.'
+              )
+            }
+            className="ui-button ui-button-primary text-xs"
+          >
+            적용
+          </button>
+        </div>
+      </div>
+    )
+
   return (
     <div className="pt-4">
-      <input
-        type="search"
-        aria-label="태그 찾기"
-        placeholder="태그 찾기"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-        className="ui-input w-full py-1.5 text-sm"
-      />
+      <div className="flex gap-2">
+        <input
+          type="search"
+          aria-label="태그 찾기"
+          placeholder="태그 찾기"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          className="ui-input min-w-0 flex-1 py-1.5 text-sm"
+        />
+        <button
+          type="button"
+          disabled={!!progress || topics.length < 2}
+          onClick={() => void suggest()}
+          title="비슷한 태그를 찾아 묶는 안을 보여 줍니다"
+          className="ui-button ui-button-secondary shrink-0 text-xs"
+        >
+          <Icon name="sparkles" className="h-3.5 w-3.5" />
+          AI로 정리
+        </button>
+      </div>
       <p role="status" className="min-h-5 pt-2 text-xs text-muted">
         {progress || done}
       </p>
@@ -146,7 +252,12 @@ export default function TagManager({
                         className="space-y-2 pb-2 pt-1"
                         onSubmit={(e) => {
                           e.preventDefault()
-                          if (target && target !== name) void run({ type, from: name, to: target })
+                          if (target && target !== name)
+                            void run(
+                              type,
+                              [{ from: name, to: target }],
+                              `‘${name}’을(를) ‘${target}’(으)로 바꿨습니다.`
+                            )
                         }}
                       >
                         <div className="flex gap-1.5">
@@ -187,7 +298,9 @@ export default function TagManager({
                         <button
                           type="button"
                           disabled={!!progress}
-                          onClick={() => void run({ type, from: name, to: '' })}
+                          onClick={() =>
+                            void run(type, [{ from: name, to: '' }], `‘${name}’ 태그를 지웠습니다.`)
+                          }
                           className="ui-button ui-button-danger shrink-0 text-xs"
                         >
                           태그 삭제

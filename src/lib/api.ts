@@ -266,6 +266,25 @@ export const api = {
         { cache: 'no-store' }
       ),
   },
+  archiveTags: {
+    /** 태그 이름 규칙: 지금 있는 회의와 앞으로 AI가 달 태그에 모두 적용된다. to 가 비면 뺀다 */
+    change: (changes: { from: string; to: string }[]) =>
+      apiFetch<{ saved: number }>('/archive/tags', {
+        method: 'PUT',
+        body: JSON.stringify({ changes }),
+        signal: AbortSignal.timeout(15_000),
+      }),
+    suggest: (request: {
+      meetings: number
+      tags: { name: string; count: number }[]
+      groups: string[]
+    }) =>
+      apiFetch<{ merge: { to: string; from: string[] }[]; drop: string[] }>('/archive/tags', {
+        method: 'POST',
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(29_000),
+      }),
+  },
   meetings: {
     list: () => apiFetch<ApiMeeting[]>('/meetings'),
     get: (id: string) => apiFetch<ApiMeeting>(`/meetings/${id}`),
