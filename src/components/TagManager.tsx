@@ -175,7 +175,7 @@ export default function TagManager({
     )
 
   return (
-    <div className="pt-4">
+    <div className="pt-3">
       <div className="flex gap-2">
         <input
           type="search"
@@ -209,12 +209,12 @@ export default function TagManager({
           t.name.toLowerCase().includes(filter.trim().toLowerCase())
         )
         return (
-          <section key={type} aria-label={label} className="pt-4">
+          <section key={type} aria-label={label} className="pt-3">
             <h3 className="text-xs font-semibold text-muted">
               {label} {shown.length}
             </h3>
             {!shown.length && <p className="py-3 text-sm text-muted">태그가 없습니다.</p>}
-            <ul>
+            <ul className="lg:grid lg:grid-cols-2 lg:gap-x-8">
               {shown.map(({ name, count }) => {
                 const active = open?.type === type && open.name === name ? open.action : undefined
                 const cleaned = cleanTagName(type, value)
@@ -223,7 +223,7 @@ export default function TagManager({
                 )
                 const target = other?.name ?? cleaned
                 return (
-                  <li key={name} className="border-b border-subtle py-2">
+                  <li key={name} className="border-b border-subtle py-0.5">
                     <div className="flex min-h-9 items-center gap-2">
                       <span className="min-w-0 flex-1 break-words text-sm text-ink">
                         {name}

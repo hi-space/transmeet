@@ -99,7 +99,11 @@ async function searchAll(
   }
 }
 
-const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+const day = new Intl.DateTimeFormat('ko-KR', {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+})
 const month = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' })
 const time = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 function formatDate(value: string, formatter: Intl.DateTimeFormat) {
@@ -155,25 +159,17 @@ function MeetingRow({
     ...matched.flatMap((t) => [t.label, ...(t.aliases ?? [])]),
   ]
   return (
-    <li className="border-b border-subtle py-5">
-      <div className="flex items-center justify-between gap-4 text-xs text-muted">
-        <time dateTime={item.createdAt}>{formatDate(item.createdAt, day) || '날짜 없음'}</time>
-        {related !== 0 && (
-          <Link
-            prefetch={false}
-            href={archiveUrl({ relatedTo: item.meetingId })}
-            className="-my-2 inline-flex items-center gap-1 py-2 hover:underline"
-          >
-            관련 회의{related ? ` ${related}` : ''}
-            <Icon name="arrowRight" className="h-3.5 w-3.5" />
-          </Link>
-        )}
+    <li className="border-b border-subtle py-3">
+      <div className="flex items-baseline justify-between gap-4">
+        <h3 className="min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink">
+          <a href={archiveMeetingUrl(item.meetingId)} className="hover:underline">
+            {item.title}
+          </a>
+        </h3>
+        <time dateTime={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted">
+          {formatDate(item.createdAt, day) || '날짜 없음'}
+        </time>
       </div>
-      <h3 className="mt-1.5 break-words text-base font-semibold leading-snug text-ink">
-        <a href={archiveMeetingUrl(item.meetingId)} className="hover:underline">
-          {item.title}
-        </a>
-      </h3>
       {query.relatedTo && matched.length > 0 && (
         <p className="mt-1.5 text-xs font-medium text-accent-700 dark:text-accent-300">
           함께 다룬 주제 · {matched.map((t) => t.label).join(', ')}
@@ -185,12 +181,12 @@ function MeetingRow({
         </p>
       )}
       {item.overview && (
-        <p className="mt-1.5 line-clamp-2 break-words text-sm leading-relaxed text-muted">
+        <p className="mt-1 line-clamp-2 break-words text-sm leading-normal text-muted">
           {item.overview}
         </p>
       )}
-      {(group || topics.length > 0 || editor) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {(group || topics.length > 0 || editor || related !== 0) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {group && (
             <Link
               prefetch={false}
@@ -212,15 +208,25 @@ function MeetingRow({
             </Link>
           ))}
           {editor}
+          {related !== 0 && (
+            <Link
+              prefetch={false}
+              href={archiveUrl({ relatedTo: item.meetingId })}
+              className="ml-auto inline-flex shrink-0 items-center gap-1 py-1.5 text-xs text-muted hover:underline"
+            >
+              관련 회의{related ? ` ${related}` : ''}
+              <Icon name="arrowRight" className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </div>
       )}
       {item.evidence.length > 0 && (
-        <ul className="mt-3 space-y-2 border-l-2 border-accent-300 pl-3">
+        <ul className="mt-2 space-y-1.5 border-l-2 border-accent-300 pl-3">
           {item.evidence.map((e) => (
             <li key={e.messageId}>
               <a
                 href={archiveMeetingUrl(item.meetingId, e.messageId)}
-                className="group block rounded-sm text-sm leading-relaxed text-ink"
+                className="group block rounded-sm text-sm leading-normal text-ink"
                 aria-label={`근거 발언 열기 · ${e.quote}`}
               >
                 <span className="mr-2 text-xs tabular-nums text-muted">
@@ -436,35 +442,37 @@ function ArchiveBrowser({
 
   const topicLabel = topics.find((t) => t.key === topic)?.label || topic
   return (
-    <main className="mx-auto max-w-5xl px-5 pb-20 pt-6 sm:px-10 sm:pt-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">회의 보관함</h1>
-      <form
-        role="search"
-        className="mt-4 flex items-center gap-3 rounded-lg border border-subtle bg-panel px-3 py-2 focus-within:ring-2 focus-within:ring-accent-500"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (input.trim() === q) refresh()
-          else router.push(archiveUrl({ ...query, q: input.trim() }))
-        }}
-      >
-        <Icon name="search" className="ml-1 h-5 w-5 text-muted" />
-        <input
-          aria-label="보관함 검색"
-          type="search"
-          maxLength={320}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="그룹, 태그, 질문 검색"
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
-        />
-        <button className="ui-button ui-button-primary min-h-9 px-4 text-xs">검색</button>
-      </form>
-      <div className="mt-6 grid min-w-0 gap-6 sm:mt-8 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-8">
-        <div className="min-w-0 space-y-5 sm:border-r sm:border-subtle sm:pr-5">
+    <main className="mx-auto max-w-[90rem] px-5 pb-10 pt-4 sm:px-10 sm:pt-5">
+      <div className="grid items-center gap-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6">
+        <h1 className="text-xl font-semibold tracking-tight text-ink">회의 보관함</h1>
+        <form
+          role="search"
+          className="flex min-w-0 items-center gap-2 rounded-lg border border-subtle bg-panel py-1 pl-3 pr-1 focus-within:ring-2 focus-within:ring-accent-500"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (input.trim() === q) refresh()
+            else router.push(archiveUrl({ ...query, q: input.trim() }))
+          }}
+        >
+          <Icon name="search" className="h-4 w-4 text-muted" />
+          <input
+            aria-label="보관함 검색"
+            type="search"
+            maxLength={320}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="그룹, 태그, 질문 검색"
+            className="min-w-0 flex-1 bg-transparent py-1 text-sm text-ink outline-none"
+          />
+          <button className="ui-button ui-button-primary min-h-8 px-4 py-1 text-xs">검색</button>
+        </form>
+      </div>
+      <div className="mt-4 grid min-w-0 gap-4 sm:mt-5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6">
+        <div className="min-w-0 space-y-3 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-2rem)] sm:space-y-4 sm:self-start sm:overflow-y-auto">
           {allGroups.length > 0 && (
             <nav aria-label="그룹별 회의">
-              <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">그룹</h2>
-              <div className="flex gap-1 overflow-x-auto pb-1 sm:max-h-72 sm:flex-col sm:overflow-y-auto">
+              <h2 className="mb-1 text-xs font-semibold text-muted">그룹</h2>
+              <div className="flex gap-1 overflow-x-auto pb-1 sm:max-h-72 sm:flex-col sm:gap-0 sm:overflow-y-auto">
                 {allGroups.map((g) => {
                   const active = groupKey(group) === g.key
                   return (
@@ -473,7 +481,7 @@ function ArchiveBrowser({
                       href={archiveUrl({ group: active ? '' : g.name })}
                       prefetch={false}
                       aria-current={active ? 'true' : undefined}
-                      className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
+                      className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1 text-sm ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
                     >
                       <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{g.name}</span>
                       <span className="shrink-0 text-xs tabular-nums">{g.docs.length}</span>
@@ -484,7 +492,7 @@ function ArchiveBrowser({
             </nav>
           )}
           <nav aria-label="태그별 회의">
-            <h2 className="mb-2 text-xs font-semibold text-muted sm:mb-3">태그</h2>
+            <h2 className="mb-1 text-xs font-semibold text-muted">태그</h2>
             {allTopics && (
               <input
                 type="search"
@@ -496,7 +504,7 @@ function ArchiveBrowser({
               />
             )}
             <div
-              className={`flex items-start gap-1 sm:flex-col sm:items-stretch ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
+              className={`flex items-start gap-1 sm:flex-col sm:items-stretch sm:gap-0 ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
             >
               {[{ key: '', label: '전체 태그', count: 0 }, ...shownTopics].map((t) => (
                 <Link
@@ -504,39 +512,44 @@ function ArchiveBrowser({
                   href={archiveUrl({ ...query, topic: t.key })}
                   prefetch={false}
                   aria-current={topic === t.key ? 'true' : undefined}
-                  className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
+                  className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
                 >
                   <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{t.label}</span>
                   {!!t.count && <span className="shrink-0 text-xs tabular-nums">{t.count}</span>}
                 </Link>
               ))}
             </div>
-            {hiddenTopics > 0 && (
-              <button
-                type="button"
-                className="mt-1 px-2.5 py-1.5 text-xs text-muted hover:underline"
-                aria-expanded={allTopics}
-                onClick={() => {
-                  setAllTopics(!allTopics)
-                  setTopicFilter('')
-                }}
-              >
-                {allTopics ? '태그 접기' : `태그 ${hiddenTopics}개 더 보기`}
-              </button>
-            )}
-            {!DEMO && (
-              <Link
-                href={archiveUrl({ view: 'tags' })}
-                prefetch={false}
-                aria-current={managing ? 'page' : undefined}
-                className="mt-3 block px-2.5 py-1.5 text-xs text-muted underline hover:text-ink"
-              >
-                태그 관리
-              </Link>
-            )}
+            <div className="flex items-center justify-between gap-3 px-2.5">
+              {hiddenTopics > 0 && (
+                <button
+                  type="button"
+                  className="py-1.5 text-xs text-muted hover:underline"
+                  aria-expanded={allTopics}
+                  onClick={() => {
+                    setAllTopics(!allTopics)
+                    setTopicFilter('')
+                  }}
+                >
+                  {allTopics ? '태그 접기' : `태그 ${hiddenTopics}개 더 보기`}
+                </button>
+              )}
+              {!DEMO && (
+                <Link
+                  href={archiveUrl({ view: 'tags' })}
+                  prefetch={false}
+                  aria-current={managing ? 'page' : undefined}
+                  className="py-1.5 text-xs text-muted underline hover:text-ink"
+                >
+                  태그 관리
+                </Link>
+              )}
+            </div>
           </nav>
         </div>
-        <section aria-label="검색 결과" className="min-w-0">
+        <section
+          aria-label="검색 결과"
+          className="min-w-0 sm:min-h-[calc(100dvh-11.25rem)] sm:border-l sm:border-subtle sm:pl-6"
+        >
           {relatedTo && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
               <span>기준 회의 · {source || '조회 중'}</span>
@@ -548,7 +561,7 @@ function ArchiveBrowser({
               </Link>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-subtle pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-subtle pb-2">
             <h2 className="min-w-0 break-words text-base font-semibold text-ink">
               {[group, topicLabel].filter(Boolean).join(' · ') ||
                 (relatedTo
@@ -587,7 +600,7 @@ function ArchiveBrowser({
               {!managing && !q && !topic && !relatedTo && !group && docs.length > 0 && (
                 <nav
                   aria-label="보관함 보기"
-                  className="inline-flex shrink-0 gap-1 whitespace-nowrap rounded-lg border border-subtle bg-subtle p-1"
+                  className="inline-flex shrink-0 gap-0.5 whitespace-nowrap rounded-lg border border-subtle bg-subtle p-0.5"
                 >
                   {[
                     ...(allGroups.length ? [{ value: '', label: '그룹별' }] : []),
@@ -600,7 +613,7 @@ function ArchiveBrowser({
                       scroll={false}
                       prefetch={false}
                       aria-current={v.value === landing ? 'page' : undefined}
-                      className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${v.value === landing ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium ${v.value === landing ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
                     >
                       {v.label}
                     </Link>
@@ -671,23 +684,26 @@ function ArchiveBrowser({
                 const line = digest?.decisions[0] ?? digest?.topics[0]?.point ?? latest.overview
                 return (
                   <li key={g.key} className="border-b border-subtle">
-                    <Link prefetch={false} href={archiveUrl(g.href)} className="group block py-4">
-                      <span className="flex items-baseline justify-between gap-4">
-                        <span className="min-w-0 break-words text-base font-semibold text-ink group-hover:underline">
-                          {g.name}
-                        </span>
-                        <span className="shrink-0 text-xs tabular-nums text-muted">
-                          회의 {g.docs.length}건 · {formatDate(latest.createdAt, day)}
+                    <Link
+                      prefetch={false}
+                      href={archiveUrl(g.href)}
+                      className="group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-0.5 py-2.5 lg:grid-cols-[12rem_minmax(0,1fr)_auto]"
+                    >
+                      <span className="min-w-0 break-words text-[0.9375rem] font-semibold text-ink group-hover:underline">
+                        {g.name}
+                        <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal tabular-nums text-muted">
+                          회의 {g.docs.length}건
                         </span>
                       </span>
-                      <span className="mt-1 block break-words text-sm text-ink">
-                        {splitTitle(latest.title).rest || latest.title}
+                      <span className="text-xs tabular-nums text-muted lg:order-last">
+                        {formatDate(latest.createdAt, day)}
                       </span>
-                      {line && (
-                        <span className="mt-0.5 line-clamp-2 break-words text-sm text-muted">
-                          {line}
+                      <span className="col-span-2 min-w-0 break-words text-sm lg:col-span-1">
+                        <span className="block text-ink">
+                          {splitTitle(latest.title).rest || latest.title}
                         </span>
-                      )}
+                        {line && <span className="line-clamp-2 text-muted">{line}</span>}
+                      </span>
                     </Link>
                   </li>
                 )
@@ -709,7 +725,7 @@ function ArchiveBrowser({
           ) : (
             sections.map(({ label, rows }) => (
               <section key={label} aria-label={label || undefined}>
-                {label && <h3 className="pt-5 text-xs font-semibold text-muted">{label}</h3>}
+                {label && <h3 className="pt-3 text-xs font-semibold text-muted">{label}</h3>}
                 <ul>
                   {rows.map((item) => (
                     <MeetingRow
@@ -765,12 +781,14 @@ function ArchiveRoute() {
   }
   return (
     <div className="h-dvh overflow-y-auto bg-panel">
-      <header className="flex h-16 items-center justify-between gap-4 border-b border-subtle px-5 sm:px-10">
-        <BrandLogo />
-        <a href="/?from=archive" className="ui-button ui-button-secondary text-xs">
-          <Icon name="mic" />
-          녹음 화면
-        </a>
+      <header className="border-b border-subtle">
+        <div className="mx-auto flex h-14 max-w-[90rem] items-center justify-between gap-4 px-5 sm:px-10">
+          <BrandLogo />
+          <a href="/?from=archive" className="ui-button ui-button-secondary text-xs">
+            <Icon name="mic" />
+            녹음 화면
+          </a>
+        </div>
       </header>
       <ArchiveScreen key={user?.getUsername() ?? ''} owner={user?.getUsername() ?? 'local'} />
     </div>
