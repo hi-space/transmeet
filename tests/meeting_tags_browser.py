@@ -90,11 +90,11 @@ async def scenario(browser, width, dark):
     await expect(trigger).to_be_visible(timeout=60000)
     dialog = page.get_by_role("dialog", name="태그 편집")
     options = dialog.get_by_role("option")
-    box = page.get_by_role("combobox", name="고객 이름")
+    box = page.get_by_role("combobox", name="그룹 이름")
     past = page.get_by_role("dialog", name="지난 회의")
     assert archive == [], "Opening the recorder must not download the archive"
 
-    # Existing customers, newest first. The keyboard alone is enough.
+    # Existing groups, newest first. The keyboard alone is enough.
     await trigger.click()
     await expect(box).to_be_focused()
     await expect(options).to_have_text(["한빛전자", "새봄물산건설"])
@@ -113,7 +113,10 @@ async def scenario(browser, width, dark):
         await dialog.get_by_label("주제 추가").press("Enter")
     await dialog.get_by_role("button", name="예산 주제 빼기").click()
     await expect(dialog.get_by_role("button", name="내부", exact=True)).to_have_attribute("aria-pressed", "true")
-    await until(lambda: tags[-1] if tags else None, {"kind": "internal", "topics": ["챗봇"]})
+    await dialog.get_by_role("button", name="챗봇 주제 고치기").click()
+    await dialog.get_by_label("주제 이름").fill("상담 챗봇")
+    await dialog.get_by_label("주제 이름").press("Enter")
+    await until(lambda: tags[-1] if tags else None, {"kind": "internal", "topics": ["상담 챗봇"]})
     await page.screenshot(path=str(ARTIFACTS / f"tags-{width}.png"))
 
     # A one-letter typo offers the existing name first. Choosing it opens the last meetings.
@@ -141,7 +144,7 @@ async def scenario(browser, width, dark):
     await options.last.click()
     await expect(page.get_by_role("button", name="지난 회의", exact=False)).to_have_count(0)
     await trigger.click()
-    await dialog.get_by_role("button", name="고객 지우기").click()
+    await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)
     assert saved[1:] == ["[푸른로봇]", "2026. 12. 24. 오전 9:05:06"], saved
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")

@@ -1,10 +1,10 @@
-// 회의 제목은 `[고객] 안건` 모양이다. 고객은 사용자가 정하고 안건은 비어 있으면 서버가 채운다.
+// 회의 제목은 `[그룹] 안건` 모양이다. 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름으로, 사용자가 정하고 안건은 비어 있으면 서버가 채운다.
 
 // 기본 날짜·시간 형식. backend/app/title_prompt.py 의 판별식과 맞춘다.
 const TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/
 const LABEL = /^\s*\[([^[\]]+)\]\s*/
 
-export const CUSTOMER_MAX_LENGTH = 40
+export const GROUP_MAX_LENGTH = 40
 
 export const isDefaultTitle = (title: string) =>
   title.startsWith('Meeting ') || TIMESTAMP.test(title)
@@ -12,29 +12,27 @@ export const isDefaultTitle = (title: string) =>
 export function splitTitle(title: string) {
   const match = LABEL.exec(title)
   return match
-    ? { customer: match[1].trim(), rest: title.slice(match[0].length).trim() }
-    : { customer: '', rest: title.trim() }
+    ? { group: match[1].trim(), rest: title.slice(match[0].length).trim() }
+    : { group: '', rest: title.trim() }
 }
 
-/** 고객만 바꾼 제목. 고객도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
-export function withCustomer(title: string, customer: string, startedAt: string) {
+/** 그룹만 바꾼 제목. 그룹도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
+export function withGroup(title: string, group: string, startedAt: string) {
   const { rest } = splitTitle(title)
-  if (!customer)
-    return rest || new Date(startedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
-  return isDefaultTitle(rest) || !rest ? `[${customer}]` : `[${customer}] ${rest}`
+  if (!group) return rest || new Date(startedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
+  return isDefaultTitle(rest) || !rest ? `[${group}]` : `[${group}] ${rest}`
 }
 
-/** 띄어쓰기·대소문자만 다른 이름은 같은 고객이다. */
-export const customerKey = (name: string) =>
-  name.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+/** 띄어쓰기·대소문자만 다른 이름은 같은 그룹이다. */
+export const groupKey = (name: string) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 
-/** 지금까지 쓴 고객 이름. 최근 회의부터, 띄어쓰기·대소문자만 다른 이름은 최근 표기 하나로 모은다. */
-export function knownCustomers(meetings: { title: string; startedAt: string }[]) {
+/** 지금까지 쓴 그룹 이름. 최근 회의부터, 띄어쓰기·대소문자만 다른 이름은 최근 표기 하나로 모은다. */
+export function knownGroups(meetings: { title: string; startedAt: string }[]) {
   const names = new Map<string, string>()
   const recent = [...meetings].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   for (const { title } of recent) {
-    const { customer } = splitTitle(title)
-    if (customer && !names.has(customerKey(customer))) names.set(customerKey(customer), customer)
+    const { group } = splitTitle(title)
+    if (group && !names.has(groupKey(group))) names.set(groupKey(group), group)
   }
   return Array.from(names.values())
 }
@@ -49,18 +47,18 @@ function oneTypoApart(a: string, b: string) {
   return Math.max(a.length, b.length) - start - end <= 1
 }
 
-export interface CustomerChoice {
+export interface GroupChoice {
   name: string
   isNew?: boolean
 }
 
-/** 입력에 맞는 기존 고객. 같은 이름이 없으면 마지막에 새로 추가하는 항목을 붙인다. */
-export function customerChoices(known: string[], input: string): CustomerChoice[] {
+/** 입력에 맞는 기존 그룹. 같은 이름이 없으면 마지막에 새로 추가하는 항목을 붙인다. */
+export function groupChoices(known: string[], input: string): GroupChoice[] {
   const name = input.replace(/[[\]\s]+/g, ' ').trim()
-  const query = customerKey(name)
+  const query = groupKey(name)
   if (!query) return known.map((name) => ({ name }))
   const rank = (candidate: string) => {
-    const key = customerKey(candidate)
+    const key = groupKey(candidate)
     if (key === query) return 0
     if (key.startsWith(query)) return 1
     if (key.includes(query)) return 2
@@ -71,7 +69,7 @@ export function customerChoices(known: string[], input: string): CustomerChoice[
     .map((name) => ({ name, rank: rank(name) }))
     .filter((c) => c.rank < 4)
     .sort((a, b) => a.rank - b.rank)
-  const choices: CustomerChoice[] = matches.map(({ name }) => ({ name }))
+  const choices: GroupChoice[] = matches.map(({ name }) => ({ name }))
   if (matches[0]?.rank !== 0) choices.push({ name, isNew: true })
   return choices
 }

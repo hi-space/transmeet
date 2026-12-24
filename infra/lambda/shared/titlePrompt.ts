@@ -4,15 +4,15 @@ import { isDefaultTitle, splitTitle } from '../../../src/lib/meetingTitle'
 
 // 회의 제목 자동 생성. backend/app/title_prompt.py 와 같은 JSON 정의·규칙을 쓴다.
 
-/** 날짜형 기본 제목이거나 `[고객]` 만 적힌 제목. 그 밖에는 사용자가 정한 제목이라 두고 본다. */
+/** 날짜형 기본 제목이거나 `[그룹]` 만 적힌 제목. 그 밖에는 사용자가 정한 제목이라 두고 본다. */
 export const needsTitle = (title: string) => {
-  const { customer, rest } = splitTitle(title)
-  return isDefaultTitle(title) || (!!customer && !rest)
+  const { group, rest } = splitTitle(title)
+  return isDefaultTitle(title) || (!!group && !rest)
 }
 
 const labelOf = (title: string) => {
-  const { customer } = splitTitle(title)
-  return customer && `[${customer}]`
+  const { group } = splitTitle(title)
+  return group && `[${group}]`
 }
 
 // 첫머리는 인사와 마이크 점검이 대부분이라, 긴 회의는 처음부터 끝까지 고르게 뽑는다.

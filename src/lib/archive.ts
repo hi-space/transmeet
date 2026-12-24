@@ -1,4 +1,4 @@
-import { customerKey, splitTitle } from './meetingTitle'
+import { groupKey, splitTitle } from './meetingTitle'
 import {
   kindFromTitle,
   type MeetingDigest,
@@ -475,7 +475,7 @@ export function matchedParts(text: string, terms: string[], length = 140) {
     (start ? '…' : '') +
     text.slice(start, start + length).trim() +
     (start + length < text.length ? '…' : '')
-  // Splitting on one capture group puts every match at an odd index.
+  // Splitting on one capture entry puts every match at an odd index.
   return (pattern ? clip.split(pattern) : [clip]).map((part, i) => ({
     text: part,
     match: i % 2 === 1,
@@ -546,38 +546,58 @@ export function archiveView(
   }
 }
 
-/** 고객 이름을 뺀 주제. 고객은 따로 보여 준다. 많이 나온 것부터. */
-export function topicLabels(docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) {
+/** 그룹 이름을 뺀 주제. 그룹은 따로 보여 준다. 많이 나온 것부터. */
+export const topicLabels = (docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) =>
+  topicUses(docs).map(({ name }) => name)
+
+export function topicUses(docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) {
   const counts = new Map<string, number>()
-  const customers = new Set(docs.map((doc) => customerKey(splitTitle(doc.title).customer)))
+  const groups = new Set(docs.map((doc) => groupKey(splitTitle(doc.title).group)))
   for (const { label } of docs.flatMap((doc) => doc.topics))
-    if (!customers.has(customerKey(label))) counts.set(label, (counts.get(label) ?? 0) + 1)
+    if (!groups.has(groupKey(label))) counts.set(label, (counts.get(label) ?? 0) + 1)
   return Array.from(counts)
     .sort((a, b) => b[1] - a[1])
-    .map(([label]) => label)
+    .map(([name, count]) => ({ name, count }))
 }
 
-export interface CustomerGroup {
+export interface MeetingGroup {
   key: string
   name: string
   docs: ArchiveDocument[] // newest first
 }
 
-/** 고객별로 묶는다. 최근에 만난 고객부터, 이름은 최근 표기를 쓴다. */
-export function groupByCustomer(docs: ArchiveDocument[]): CustomerGroup[] {
-  const groups = new Map<string, CustomerGroup>()
+/** 그룹별로 묶는다. 최근에 만난 그룹부터, 이름은 최근 표기를 쓴다. */
+export function groupByName(docs: ArchiveDocument[]): MeetingGroup[] {
+  const groups = new Map<string, MeetingGroup>()
   const recent = [...docs].sort(
     (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
   )
   for (const doc of recent) {
-    const name = splitTitle(doc.title).customer
+    const name = splitTitle(doc.title).group
     if (!name) continue
-    const key = customerKey(name)
-    const group = groups.get(key) ?? { key, name, docs: [] }
-    group.docs.push(doc)
-    groups.set(key, group)
+    const key = groupKey(name)
+    const entry = groups.get(key) ?? { key, name, docs: [] }
+    entry.docs.push(doc)
+    groups.set(key, entry)
   }
   return Array.from(groups.values())
+}
+
+/** 주제별로 묶는다. 많이 나온 주제부터. 그룹 이름과 같은 주제는 그룹에서 보므로 뺀다. */
+export function groupByTopic(docs: ArchiveDocument[]): MeetingGroup[] {
+  const names = new Set(docs.map((doc) => groupKey(splitTitle(doc.title).group)))
+  const groups = new Map<string, MeetingGroup>()
+  const recent = [...docs].sort(
+    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  )
+  for (const doc of recent)
+    for (const { key, label } of doc.topics) {
+      if (names.has(groupKey(label))) continue
+      const entry = groups.get(key) ?? { key, name: label, docs: [] }
+      entry.docs.push(doc)
+      groups.set(key, entry)
+    }
+  return Array.from(groups.values()).sort((a, b) => b.docs.length - a.docs.length)
 }
 
 export function compareArchiveResults(a: ArchiveResult, b: ArchiveResult) {

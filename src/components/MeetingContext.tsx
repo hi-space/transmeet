@@ -7,7 +7,7 @@ import Icon from '@/components/ui/Icon'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { topicLabels } from '@/lib/archive'
 import type { MeetingTags } from '@/lib/meetingTags'
-import { customerKey, knownCustomers, splitTitle, withCustomer } from '@/lib/meetingTitle'
+import { groupKey, knownGroups, splitTitle, withGroup } from '@/lib/meetingTitle'
 import type { Meeting } from '@/types/meeting'
 
 interface Props {
@@ -18,7 +18,7 @@ interface Props {
   onTags: (tags: MeetingTags) => Promise<void>
 }
 
-/** 녹음 화면의 제목 옆: 태그를 달고, 같은 고객과 지난번에 나눈 이야기를 훑어본다. */
+/** 녹음 화면의 제목 옆: 태그를 달고, 같은 그룹에서 지난번에 나눈 이야기를 훑어본다. */
 export default function MeetingContext({ owner, meeting, meetings, onTitle, onTags }: Props) {
   // 보관함은 처음 열 때만 받는다. 회의 시작을 늦추지 않는다.
   const [wanted, setWanted] = useState(false)
@@ -27,19 +27,19 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
-  const { customer } = splitTitle(meeting.title)
-  const customers = useMemo(() => knownCustomers(meetings), [meetings])
+  const { group } = splitTitle(meeting.title)
+  const groups = useMemo(() => knownGroups(meetings), [meetings])
   const past = useMemo(() => {
-    if (!customer) return []
+    if (!group) return []
     return meetings
       .filter(
         (m) =>
           m.id !== meeting.id &&
           m.startedAt < meeting.startedAt &&
-          customerKey(splitTitle(m.title).customer) === customerKey(customer)
+          groupKey(splitTitle(m.title).group) === groupKey(group)
       )
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-  }, [meetings, meeting.id, meeting.startedAt, customer])
+  }, [meetings, meeting.id, meeting.startedAt, group])
   const docs = past.flatMap((m) => library.entries[m.id]?.doc ?? [])
   const saved = library.entries[meeting.id]?.doc
   const tags = meeting.tags ?? saved?.tags
@@ -65,21 +65,22 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
   return (
     <div className="flex shrink-0 items-center">
       <TagEditor
-        customer={customer}
-        knownCustomers={customers}
+        group={group}
+        knownGroups={groups}
         kind={tags?.kind ?? saved?.kind}
         topics={tags?.topics ?? (saved ? topicLabels([saved]) : [])}
         tags={tags}
         knownTopics={knownTopics}
+        manageInNewTab
         onOpen={() => setWanted(true)}
-        onCustomer={(name) => {
-          void onTitle(withCustomer(meeting.title, name, meeting.startedAt))
+        onGroup={(name) => {
+          void onTitle(withGroup(meeting.title, name, meeting.startedAt))
           if (name) show()
         }}
         onTags={(next) => void onTags(next).then(library.resync)}
       >
-        {!customer && <Icon name="plus" className="h-3.5 w-3.5" />}
-        <span>{customer ? '태그' : '고객·태그'}</span>
+        {!group && <Icon name="plus" className="h-3.5 w-3.5" />}
+        <span>{group ? '태그' : '그룹·태그'}</span>
       </TagEditor>
       {past.length > 0 && (
         <div ref={rootRef} className="relative">
@@ -88,8 +89,8 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
             type="button"
             aria-haspopup="dialog"
             aria-expanded={open}
-            aria-label={`${customer}와 지난 회의 ${past.length}건`}
-            title={`${customer}와 지난 회의 ${past.length}건`}
+            aria-label={`${group} 지난 회의 ${past.length}건`}
+            title={`${group} 지난 회의 ${past.length}건`}
             onClick={() => (open ? setOpen(false) : show())}
             className="ui-button min-h-8 gap-1 px-2 py-1 text-xs text-muted"
           >
@@ -110,7 +111,7 @@ export default function MeetingContext({ owner, meeting, meetings, onTitle, onTa
             >
               <div className="flex items-center justify-between gap-3">
                 <h2 className="min-w-0 truncate text-sm font-semibold text-ink">
-                  {customer} · 지난 회의 {past.length}건
+                  {group} · 지난 회의 {past.length}건
                 </h2>
                 <button
                   type="button"

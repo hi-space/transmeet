@@ -10,12 +10,15 @@ export default function MeetingDigestCard({
   defaultOpen = false,
   actions,
   newTab = false,
+  showGroup = false,
 }: {
   doc: ArchiveDocument
   defaultOpen?: boolean
   actions?: React.ReactNode
   /** 녹음 중인 화면을 떠나지 않게 한다 */
   newTab?: boolean
+  /** 여러 그룹이 섞인 목록에서 그룹 이름도 보인다 */
+  showGroup?: boolean
 }) {
   const { rest } = splitTitle(doc.title)
   const ms = Date.parse(doc.createdAt)
@@ -24,7 +27,7 @@ export default function MeetingDigestCard({
   return (
     <details open={defaultOpen} className="group border-b border-subtle py-3 last:border-b-0">
       <summary className="cursor-pointer rounded-sm text-sm leading-snug text-ink">
-        <span className="font-semibold">{rest || doc.title}</span>
+        <span className="font-semibold">{showGroup ? doc.title : rest || doc.title}</span>
         <span className="ml-2 whitespace-nowrap text-xs text-muted">
           {Number.isFinite(ms) ? day.format(ms) : '날짜 없음'}
           {doc.kind && ` · ${MEETING_KINDS[doc.kind]}`}

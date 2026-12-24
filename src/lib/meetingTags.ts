@@ -1,4 +1,4 @@
-// 회의 태그: 고객은 제목 앞 `[고객]`(meetingTitle.ts), 구분과 주제는 여기서 다룬다.
+// 회의 태그: 그룹(고객·팀·프로젝트 등)은 제목 앞 `[그룹]`(meetingTitle.ts), 구분과 주제는 여기서 다룬다.
 // 구분과 주제는 AI가 먼저 달고, 사용자가 고친 값이 항상 우선한다.
 
 export const MEETING_KINDS = { customer: '고객', internal: '내부', event: '행사' } as const
