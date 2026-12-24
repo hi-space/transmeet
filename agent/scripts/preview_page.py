@@ -2,7 +2,7 @@
 """Generate a meeting page with the real model but save it locally instead of publishing.
 
 Usage (from agent/, using the venv):
-  .venv/bin/python scripts/preview_page.py <meetingId> [--out /tmp/preview]
+  .venv/bin/python scripts/preview_page.py <meetingId> [--style business] [--out /tmp/preview]
 
 Reads the meeting from DynamoDB (read-only), runs the full graph in this process with real
 Bedrock and Web Search, and writes `<out>/<meetingId>.html` (brief) and `<meetingId>-full.html`. Nothing is written to S3 or
@@ -23,14 +23,16 @@ sys.path.insert(0, str(AGENT / "scripts"))
 
 from invoke_local import apply_defaults, load_outputs, payload_from_meeting, print_event  # noqa: E402
 from runtime.app import build_deps, run_page_graph  # noqa: E402
+from runtime.graph import DEFAULT_STYLE, STYLES  # noqa: E402
 from runtime.publish import BRIEF_URL, FULL_URL, PublishedPage  # noqa: E402
 from runtime.settings import Settings  # noqa: E402
 from runtime.web_search import WebSearchClient  # noqa: E402
 
 
-async def main_async(meeting_id: str, out: Path) -> int:
+async def main_async(meeting_id: str, out: Path, style: str) -> int:
     apply_defaults(load_outputs())
     payload = payload_from_meeting(meeting_id)
+    payload["meeting"]["style"] = style
     settings = Settings.from_env()
     web_search = WebSearchClient(settings.gateway_url, settings.region) if settings.gateway_url else None
     deps = build_deps(settings, web_search)
@@ -62,8 +64,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("meeting_id")
     ap.add_argument("--out", type=Path, default=Path("/tmp/transmeet-preview"))
+    ap.add_argument("--style", choices=STYLES, default=DEFAULT_STYLE)
     args = ap.parse_args()
-    return asyncio.run(main_async(args.meeting_id, args.out))
+    return asyncio.run(main_async(args.meeting_id, args.out, args.style))
 
 
 if __name__ == "__main__":

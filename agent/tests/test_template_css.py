@@ -5,7 +5,7 @@ ASSETS = Path(__file__).resolve().parents[1] / "skills/meeting-minutes-page/asse
 
 
 def test_page_css_has_no_forbidden_constructs():
-    for name in ("visual.css", "brief.css"):
+    for name in ("visual.css", "brief.css", "business.css"):
         css = (ASSETS / name).read_text(encoding="utf-8")
         assert "\\" not in css and "url(" not in css, name
 

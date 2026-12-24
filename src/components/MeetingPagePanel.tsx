@@ -5,6 +5,13 @@ import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
 import { copyText, type ClipboardContent } from '@/lib/clipboard'
 import { createPageClipboardContent } from '@/lib/clipboardContent'
+import {
+  DEFAULT_PAGE_STYLE,
+  normalizePageStyle,
+  PAGE_STYLES,
+  pageStyleLabel,
+  type PageStyle,
+} from '@/lib/pageStyles'
 import type { MeetingPage } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
 import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
@@ -24,6 +31,10 @@ export const PAGE_GEN_IDLE: PageGenState = { status: 'idle', log: [] }
 interface Props {
   page?: MeetingPage
   gen: PageGenState
+  pageStyle?: PageStyle
+  onStyleChange?: (style: PageStyle) => void
+  isSavingStyle?: boolean
+  styleError?: string
   hasMessages: boolean
   wsConnected: boolean
   unpublishing?: boolean
@@ -53,6 +64,10 @@ const btnPrimary = 'ui-button ui-button-primary'
 export default function MeetingPagePanel({
   page,
   gen,
+  pageStyle = DEFAULT_PAGE_STYLE,
+  onStyleChange,
+  isSavingStyle = false,
+  styleError,
   hasMessages,
   wsConnected,
   unpublishing = false,
@@ -130,7 +145,36 @@ export default function MeetingPagePanel({
   const currentMarkdown = markdown?.url === pageUrl ? markdown : null
   const mdLoading = !currentMarkdown?.text && !currentMarkdown?.error
 
-  const canGenerate = hasMessages && wsConnected && !generating
+  const canGenerate = hasMessages && wsConnected && !generating && !isSavingStyle
+
+  const stylePicker = onStyleChange && (
+    <div className="w-full text-left">
+      <label className="flex items-center justify-between gap-3 text-xs font-medium text-ink">
+        <span className="shrink-0">페이지 스타일</span>
+        <select
+          className="ui-input h-11 min-w-0 flex-1 py-2 text-xs lg:h-auto"
+          value={pageStyle}
+          disabled={isSavingStyle || generating}
+          onChange={(event) => onStyleChange(normalizePageStyle(event.target.value))}
+        >
+          {PAGE_STYLES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.value === DEFAULT_PAGE_STYLE ? ' (기본)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">
+        {PAGE_STYLES.find((option) => option.value === pageStyle)?.description}
+      </p>
+      {styleError && (
+        <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+          {styleError}
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-panel">
@@ -246,6 +290,7 @@ export default function MeetingPagePanel({
                   ? '서버 연결을 기다리고 있습니다'
                   : '대화와 결정 사항을 한 페이지로 정리합니다'}
             </p>
+            {stylePicker && <div className="mt-3 w-full max-w-xs">{stylePicker}</div>}
             <button
               type="button"
               onClick={() => onGenerate()}
@@ -278,6 +323,7 @@ export default function MeetingPagePanel({
               )}
               {confirmRegen || confirmUnpublish ? (
                 <div className="space-y-2">
+                  {confirmRegen && stylePicker}
                   <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                     {confirmRegen
                       ? '다시 만들면 기존 공유 링크는 만료됩니다.'
@@ -325,6 +371,7 @@ export default function MeetingPagePanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[0.6875rem] text-muted">
                     {new Date(page.generatedAt).toLocaleDateString('ko-KR')} 생성
+                    {page.style && ` · ${pageStyleLabel(page.style)}`}
                   </span>
                   <div className="ml-auto flex gap-1">
                     <button

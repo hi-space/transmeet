@@ -33,8 +33,8 @@ MERGE_WINDOW_SECONDS = 10
 PAGE_AGENT_MODEL_ID = "global.anthropic.claude-opus-5-5"
 PAGE_AGENT_FALLBACK_MODEL_ID = "global.anthropic.claude-opus-5"
 
-# 페이지 스타일 — agent/runtime/graph.py 의 STYLES 키와 같다 (visual: 시각 회의록)
-PAGE_STYLES = ("visual",)
+# 페이지 스타일 — agent/runtime/graph.py 의 STYLES 키와 같다 (visual: 기술 미팅, business: 비즈니스 미팅)
+PAGE_STYLES = ("visual", "business")
 RETIRED_PAGE_STYLES = ("detailed",)  # 새로고침하지 않은 탭이 아직 보낼 수 있다 — 기본 스타일로 만든다
 DEFAULT_PAGE_STYLE = "visual"
 
@@ -420,7 +420,7 @@ async def run_page_generation(
     deps: Optional[PageAgentDeps] = None,
     reuse_existing: bool = False,
     prefer_stored_messages: bool = False,
-    style: str = DEFAULT_PAGE_STYLE,
+    style: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     deps = deps or PageAgentDeps.from_config()
     emit = _emitter(send, meeting_id)
@@ -444,6 +444,9 @@ async def run_page_generation(
         # 화면 말풍선은 여러 발언을 합칠 수 있어 두 기록을 단순 연결하면 중복된다.
         if prefer_stored_messages and item.get("messages"):
             inline_messages = None
+        if style is None:  # 요청에 없으면 회의에 저장해 둔 선택
+            saved = item.get("pageStyle")
+            style = saved if saved in PAGE_STYLES else DEFAULT_PAGE_STYLE
         payload = build_meeting_payload(item, inline_messages=inline_messages, model_id=deps.model_id, style=style)
         if not payload["messages"]:
             await emit("error", error="기록이 없습니다")
@@ -517,7 +520,7 @@ def start_page_generation(
     """자동 생성은 진행 중·발행된 페이지를 재사용하고, 수동 생성의 중복 요청은 거절한다."""
     check_meeting_id(meeting_id)
     check_inline_messages(inline_messages)
-    style = check_page_style(style)
+    style = None if style is None else check_page_style(style)
     running = _ACTIVE_PAGE_TASKS.get(meeting_id)
     if running is not None and not running.done():
         if reuse_existing:

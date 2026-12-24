@@ -61,6 +61,7 @@ function setup({ deleted = false, thinkingOnly = false } = {}) {
   }
   const dependencies = {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
+    '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     crypto: { randomUUID },
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },

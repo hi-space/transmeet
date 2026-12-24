@@ -11,6 +11,7 @@ as the page Put. Fails closed: if the DynamoDB write fails the uploaded object i
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 # 간결판·시각판이 서로를 가리키는 링크의 자리표시 주소. 페이지 ID 는 발행할 때 정해지므로 그때 실제 주소로 바꾼다.
 BRIEF_URL = "https://transmeet.invalid/brief"
 FULL_URL = "https://transmeet.invalid/full"
+_STYLE_RE = re.compile(r'<meta name="transmeet:style" content="([a-z-]+)"')
 
 _serializer = TypeSerializer()
 _deserializer = TypeDeserializer()
@@ -46,6 +48,7 @@ class PublishedPage:
     title: str
     share_summary: str
     full_url: Optional[str] = None  # 간결판과 함께 발행한 시각판. 앱의 복사·내보내기가 읽는다
+    style: Optional[str] = None  # 만든 방식(visual·business). 앱이 다시 만들 때 고른 값으로 보여준다
 
     def to_item(self) -> Dict[str, Any]:
         """The wire shape (`done.page`, frontend `MeetingPage`) — without the table key."""
@@ -56,7 +59,13 @@ class PublishedPage:
             "title": self.title,
             "shareSummary": self.share_summary,
             **({"fullUrl": self.full_url} if self.full_url else {}),
+            **({"style": self.style} if self.style else {}),
         }
+
+
+def page_style(html: str) -> Optional[str]:
+    m = _STYLE_RE.search(html)
+    return m[1].removesuffix("-brief") if m else None
 
 
 def page_key(meeting_id: str, page_id: str) -> str:
@@ -158,6 +167,7 @@ def publish_html(
         title=title,
         share_summary=(share_summary or "").strip(),
         full_url=full_url if full_html is not None else None,
+        style=page_style(html),
     )
     try:
         # 미팅 항목은 읽기(존재 확인)만 한다 — 400 KB 에 닿은 항목도 ConditionCheck 는 통과한다.

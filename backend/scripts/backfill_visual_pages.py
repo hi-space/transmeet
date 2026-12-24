@@ -75,7 +75,7 @@ class _StyleParser(HTMLParser):
 def is_visual(html: bytes) -> bool:
     parser = _StyleParser()
     parser.feed(html.decode("utf-8"))
-    return parser.style in ("visual", "visual-brief")  # 간결판이 먼저 열리는 페이지도 시각 회의록이다
+    return parser.style in ("visual", "visual-brief", "business", "business-brief")  # 간결판이 먼저 열리는 페이지와 비즈니스 페이지도 새 형식이다
 
 
 async def read_html(s3, bucket: str, meeting_id: str, page: dict | None) -> bytes:

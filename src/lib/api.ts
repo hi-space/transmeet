@@ -10,6 +10,7 @@ import {
   type SummaryTemplate,
   type SummaryTemplateKind,
 } from '@/lib/summaryStyles'
+import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
 
 // ─── Server-side types ──────────────────────────────────────────────────────
 
@@ -43,6 +44,7 @@ export interface ApiMeeting extends Partial<MeetingBrief> {
   summaryGeneratedLabel?: string
   summaryCustom?: unknown
   summarizedAt?: string
+  pageStyle?: PageStyle
   page?: MeetingPage
 }
 
@@ -159,6 +161,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
     briefUpdatedAt: m.briefUpdatedAt,
     briefMessageCount,
     briefLastMessageId: m.briefLastMessageId,
+    pageStyle: normalizePageStyle(m.pageStyle ?? m.page?.style),
     page: m.page,
   }
 }
@@ -296,6 +299,12 @@ export const api = {
           signal: AbortSignal.timeout(15_000),
         }
       ),
+    updatePageStyle: (id: string, pageStyle: PageStyle) =>
+      apiFetch<{ meetingId: string; pageStyle: PageStyle }>(`/meetings/${id}/page-style`, {
+        method: 'PUT',
+        body: JSON.stringify({ pageStyle }),
+        signal: AbortSignal.timeout(15_000),
+      }),
     brief: (id: string, messages: Pick<Message, 'id' | 'original'>[]) =>
       apiFetch<MeetingBrief & { meetingId: string }>(`/meetings/${id}/summarize`, {
         method: 'POST',

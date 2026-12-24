@@ -20,6 +20,7 @@ import {
   isSummaryStyle,
   type SummaryCustom,
 } from '../../../src/lib/summaryStyles'
+import { isPageStyle } from '../../../src/lib/pageStyles'
 import { deleteMessages, findNoteKey, loadMessages, spokenMessages } from '../shared/messages'
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.env.REGION }))
@@ -78,6 +79,7 @@ interface PageRecord {
   title?: string
   shareSummary?: string
   fullUrl?: string
+  style?: string
   generatedAt?: string
   updatedAt?: string
 }
@@ -530,6 +532,29 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
           if (summaryCustom) return respond(200, { meetingId, summaryStyle, summaryCustom })
           return respond(200, { meetingId, summaryStyle })
+        }
+        if (resource.endsWith('/page-style')) {
+          if (!meetingId) return respond(400, { error: 'Missing meeting id' })
+          let pageStyle: unknown
+          try {
+            pageStyle = JSON.parse(event.body ?? '{}')?.pageStyle
+          } catch {
+            return respond(400, { error: 'Invalid request body' })
+          }
+          if (!isPageStyle(pageStyle)) return respond(400, { error: 'Invalid page style' })
+          try {
+            await ddb.send(new UpdateCommand({
+              TableName: process.env.MEETINGS_TABLE,
+              Key: { meetingId },
+              UpdateExpression: 'SET pageStyle = :style',
+              ConditionExpression: `${MEETING_EXISTS} AND userId = :uid`,
+              ExpressionAttributeValues: { ':style': pageStyle, ':uid': userId },
+            }))
+          } catch (err) {
+            if (isConditionFailed(err)) return respond(404, { error: 'Meeting not found' })
+            throw err
+          }
+          return respond(200, { meetingId, pageStyle })
         }
         if (resource.endsWith('/title')) {
           if (!meetingId) {

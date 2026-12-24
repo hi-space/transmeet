@@ -78,6 +78,7 @@ function setup({
   }
   const dependencies = {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
+    '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
     '@aws-sdk/lib-dynamodb': {
@@ -262,6 +263,7 @@ function loadApi() {
     if (name === '@/lib/speakers') return { normalizeSpeaker: (speaker) => speaker }
     if (name === '@/lib/notes') return loadTypeScript('src/lib/notes.ts')
     if (name === '@/lib/summaryStyles') return loadTypeScript('src/lib/summaryStyles.ts')
+    if (name === '@/lib/pageStyles') return loadTypeScript('src/lib/pageStyles.ts')
     throw new Error(`Unexpected import: ${name}`)
   }, exports)
   return exports

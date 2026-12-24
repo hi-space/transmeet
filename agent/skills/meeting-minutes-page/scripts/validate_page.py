@@ -27,6 +27,9 @@ REQUIRED_SECTIONS_BY_STYLE = {
     "visual": ["header", "tldr", "summary", "decisions", "action-items", "open-questions", "discussion", "references"],
     # 간결판(runtime/brief.py): 내용이 없는 섹션은 아예 빼므로 늘 있는 것만 요구한다
     "visual-brief": ["header", "tldr", "discussion"],
+    # 비즈니스 미팅(runtime/business_page.py): 간결히·자세히가 같은 뼈대를 쓴다
+    "business": ["header", "tldr", "action-items", "discussion"],
+    "business-brief": ["header", "tldr", "action-items", "discussion"],
 }
 REQUIRED_META = ["transmeet:meeting-id", "transmeet:generated-at", "transmeet:model"]
 

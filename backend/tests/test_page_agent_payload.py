@@ -107,7 +107,7 @@ def test_check_page_style_rejects_unknown_values():
     from app.page_agent import PageRequestError, check_page_style
 
     assert check_page_style(None) == "visual" and check_page_style("") == "visual"
-    assert check_page_style("visual") == "visual"
+    assert check_page_style("visual") == "visual" and check_page_style("business") == "business"
     assert check_page_style("detailed") == "visual"  # 없앤 스타일: 옛 탭의 요청은 기본으로
     for bad in ("poster", "brief", 3, ["visual"]):
         with pytest.raises(PageRequestError):

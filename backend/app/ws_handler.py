@@ -2026,6 +2026,7 @@ async def _end_meeting(
     email_on_end: bool,
     inline_messages: Optional[list] = None,
     summary_style: Optional[str] = None,
+    page_style: Optional[str] = None,
 ) -> None:
     """마지막 발언·제목 준비 → 페이지 자동 생성 시작 → 오디오·요약·메일 마무리.
 
@@ -2078,7 +2079,7 @@ async def _end_meeting(
         try:
             start_page_generation(
                 send, meeting_id, inline_messages=inline_messages, reuse_existing=True,
-                prefer_stored_messages=True,
+                prefer_stored_messages=True, style=page_style,
             )
         except Exception as e:
             logger.exception("[ws] auto page start failed meeting_id=%s", meeting_id)
@@ -2861,7 +2862,7 @@ async def ws_endpoint(
                         _meeting_broadcaster(mid), state, mid,
                         email_on_end=bool(data.get("emailOnEnd")),
                         inline_messages=data.get("messages"),
-                        summary_style=data.get("summaryStyle"),
+                        summary_style=data.get("summaryStyle"), page_style=data.get("pageStyle"),
                     ))
 
             elif action == "prepare_audio":

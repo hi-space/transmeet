@@ -7,6 +7,8 @@ prepare → analyze → sources → assemble → validate → (brief → publish
   collected facts by 22% and dropped the research findings from the body.
 - assemble: writes the text while drawing every figure, reviews it, and code renders a fixed
   layout (`runtime/visual.py`).
+- business: meetings with `style=business` take their own path after prepare —
+  business_study → business_research → business_compose → validate → publish (`runtime/business.py`).
 - brief: shortens the reviewed text with one more call and renders it with the same figures
   (`runtime/brief.py`). It never blocks publishing: on failure or timeout only the full page
   goes out.
@@ -33,6 +35,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from . import brief as brief_page
+from . import business, business_page
 from . import events, visual
 from .meta import derive_meta, render_transcript
 from .model import ALLOWED_MODEL_IDS, astream_with_retry
@@ -48,7 +51,7 @@ logger = logging.getLogger(__name__)
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 ASSETS_REL = "skills/meeting-minutes-page/assets"
 STAGE_ITERATIONS = {"research": 20, "insights": 6}
-STYLES = ("visual",)
+STYLES = ("visual", business.STYLE)  # 기술 미팅, 비즈니스 미팅
 DEFAULT_STYLE = "visual"
 RETIRED_STYLES = ("detailed",)
 BRIEF_TIMEOUT_S = 240.0  # 간결판 호출이 멈춰도 시각판 발행을 붙잡지 않는다
@@ -111,6 +114,7 @@ class PageState(TypedDict, total=False):
     research_html: str
     insights_html: str
     visual_plan: Optional[Dict[str, Any]]
+    references: List[Dict[str, Any]]
     page_path: str
     validation_errors: List[str]
     assemble_attempts: int
@@ -338,11 +342,10 @@ def build_graph(deps: GraphDeps):
 
     async def validate(state: PageState) -> PageState:
         ws = _ws(state, deps)
-        if not ws.exists("page.html"):
-            errors = ["page.html was not written"]
-        else:
-            html = ws.read_text("page.html")
-            errors = validate_html(html, deps.max_bytes)
+        names = ("page.brief.html", "page.full.html") if state.get("style") == business.STYLE else ("page.html",)
+        errors = []
+        for name in names:
+            errors += validate_html(ws.read_text(name), deps.max_bytes) if ws.exists(name) else [f"{name} was not written"]
         if errors:
             events.emit(events.status("검증 실패, 다시 조립합니다"))
         else:
@@ -350,11 +353,49 @@ def build_graph(deps: GraphDeps):
         return {"validation_errors": errors}
 
     def after_validate(state: PageState) -> str:
+        is_business = state.get("style") == business.STYLE
         if not state.get("validation_errors"):
-            return "brief"
+            return "publish" if is_business else "brief"
         if state.get("assemble_attempts", 0) >= deps.max_assemble_attempts:
             return "fail"
-        return "assemble"
+        return "business_compose" if is_business else "assemble"
+
+    async def business_study(state: PageState) -> PageState:
+        ws = _ws(state, deps)
+        usage: Dict[str, int] = {}
+        events.emit(events.status("회의를 비즈니스 관점으로 분석합니다 — 요청·조건·결정"))
+        study = await business.study_meeting(llm(state, "study"), _visual_inputs(ws, state), usage)
+        ws.write_json("analysis.json", study)
+        counts = [len(study.get(k) or []) for k in ("topics", "pending", "actions")]
+        events.emit(events.status(f"주제 {counts[0]}개, 정할 것 {counts[1]}건, 할 일 {counts[2]}건을 찾았습니다"))
+        return {"analysis": study, "usage": usage}
+
+    async def business_research(state: PageState) -> PageState:
+        ws = _ws(state, deps)
+        usage: Dict[str, int] = {}
+        tool = make_web_search_tool(deps.web_search) if deps.web_search is not None else None
+        refs = await business.research(llm(state, "research"), _visual_inputs(ws, state), state["analysis"], tool, usage)
+        ws.write_json("business/references.json", refs)
+        return {"references": refs, "usage": usage}
+
+    async def business_compose(state: PageState) -> PageState:
+        """첫 시도는 모델로 쓰고, 검증에 떨어지면 모델 없이 그림을 빼고 다시 렌더한다."""
+        ws = _ws(state, deps)
+        attempts = state.get("assemble_attempts", 0)
+        inp = _visual_inputs(ws, state)
+        usage: Dict[str, int] = {}
+        if attempts == 0:
+            content = await business.compose(lambda stage: llm(state, stage), inp, state["analysis"], state.get("references") or [],
+                                             usage, save=ws.write_json)
+            ws.write_json("business/final.json", content)
+        else:
+            events.emit(events.status(f"검증 오류로 그림을 빼고 다시 조립합니다 ({attempts}/{deps.max_assemble_attempts - 1})"))
+            content = {**ws.read_json("business/final.json"), "figure": {}}
+        css = "\n".join(_css(ws, name) for name in ("visual.css", "brief.css", "business.css"))
+        ws.write_text("page.brief.html", business_page.render(inp, content, css, full=False))
+        ws.write_text("page.full.html", business_page.render(inp, content, css, full=True))
+        ws.write_json("page.meta.json", {"title": state["meta"]["TITLE"], "share_summary": business_page.share_summary(content)})
+        return {"assemble_attempts": attempts + 1, "brief_ready": True, "usage": usage}
 
     async def brief(state: PageState) -> PageState:
         """시각판이 검증을 통과한 뒤 간결판을 만든다. 실패하면 시각판만 발행한다."""
@@ -398,7 +439,7 @@ def build_graph(deps: GraphDeps):
         except PublishError:
             raise
         except Exception as e:
-            if not ready:
+            if not ready or not ws.exists("page.html"):  # 비즈니스 페이지는 두 화면이 한 벌이다
                 raise
             logger.warning("[publish] retrying with the full page only: %s", e)
             page = await deps.publisher(meeting_id, ws.read_text("page.html"), title, summary)
@@ -430,14 +471,20 @@ def build_graph(deps: GraphDeps):
 
     g = StateGraph(PageState)
     for name, fn in [("prepare", prepare), ("analyze", analyze), ("sources", sources),
-                     ("assemble", assemble), ("validate", validate), ("brief", brief), ("publish", publish), ("fail", fail)]:
+                     ("assemble", assemble), ("validate", validate), ("brief", brief), ("publish", publish), ("fail", fail),
+                     ("business_study", business_study), ("business_research", business_research), ("business_compose", business_compose)]:
         g.add_node(name, fn)
     g.add_edge(START, "prepare")
-    g.add_edge("prepare", "analyze")
+    g.add_conditional_edges("prepare", lambda s: "business_study" if s.get("style") == business.STYLE else "analyze",
+                            {"business_study": "business_study", "analyze": "analyze"})
+    g.add_edge("business_study", "business_research")
+    g.add_edge("business_research", "business_compose")
+    g.add_edge("business_compose", "validate")
     g.add_edge("analyze", "sources")
     g.add_edge("sources", "assemble")
     g.add_edge("assemble", "validate")
-    g.add_conditional_edges("validate", after_validate, {"brief": "brief", "assemble": "assemble", "fail": "fail"})
+    g.add_conditional_edges("validate", after_validate, {
+        "brief": "brief", "assemble": "assemble", "business_compose": "business_compose", "publish": "publish", "fail": "fail"})
     g.add_edge("brief", "publish")
     g.add_edge("publish", END)
     g.add_edge("fail", END)

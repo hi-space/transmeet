@@ -1,0 +1,47 @@
+/* 비즈니스 미팅 페이지 — visual.css, brief.css 뒤에 붙는다 */
+.shell>.biz{margin:0;max-width:none;padding:36px 0 80px}
+.biz h3{margin:0 0 10px;font-size:18px}
+.biz h4{font-size:16.5px}
+.biz .note{margin:3px 0 0;font-size:15px;color:var(--muted);font-weight:400}
+.biz .note b{color:var(--ink);font-weight:600;margin-right:4px}
+.biz .who{color:var(--new);font-weight:700}
+.biz .hint{color:var(--muted);margin:0}
+.biz>section>h3{margin-top:30px}
+.biz table.actions th:nth-child(2),.biz table.actions th:nth-child(3){width:12em}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 44px}
+.pair ul,.view ul{list-style:none;margin:0;padding:0}
+.pair li,.view li{padding:10px 0;border-top:1px solid var(--line)}
+.pair li{font-weight:600}
+.done h3{color:var(--ok)}
+.todo h3{color:var(--risk)}
+.top{list-style:none;counter-reset:top;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px 36px}
+.top>li{counter-increment:top;min-width:0}
+.top>li::before{content:counter(top);display:block;color:var(--new);font-weight:700;font-size:20px;line-height:1.3}
+.top b{display:block;margin-bottom:3px;font-size:17.5px;line-height:1.45}
+.choice{padding:16px 0;border-top:1px solid var(--line)}
+.choice h4{margin-bottom:8px}
+.options{margin-bottom:8px;font-size:15.5px;table-layout:fixed}
+.options th:first-child{width:26%}
+.options .pick{background:var(--ok-bg)}
+.options td:first-child{font-weight:600}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px 40px;margin-top:30px}
+.view{min-width:0}
+.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px 36px}
+.nums{list-style:none;margin:0;padding:0;columns:2 380px;column-gap:44px}
+.nums>li{break-inside:avoid;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+.nums>li>span{color:var(--muted)}
+.biz .asks>li{grid-template-columns:repeat(2,minmax(0,1fr))}
+.asks .badge{margin-left:0;margin-right:4px}
+.talk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:8px 36px;padding:18px 0;border-top:1px solid var(--line)}
+.talk:first-of-type{border-top:0;padding-top:0}
+@media (max-width:760px){
+  .shell>.biz{padding:16px 0 48px}
+  .pair,.talk{grid-template-columns:minmax(0,1fr)}
+  .biz .asks>li{grid-template-columns:minmax(0,1fr)}
+  .options thead{display:none}
+  .options,.options tbody,.options tr,.options td{display:block;width:auto}
+  .options tr{padding:10px 8px;border-bottom:1px solid var(--line)}
+  .options td{border:0;padding:2px 0}
+  .options td:nth-child(2)::before{content:"얻는 것: ";color:var(--muted)}
+  .options td:nth-child(3)::before{content:"감수할 것: ";color:var(--muted)}
+}

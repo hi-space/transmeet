@@ -5,6 +5,7 @@ import ts from 'typescript'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
 const { normalizeSummaryStyle } = loadTypeScript('src/lib/summaryStyles.ts')
+const { normalizePageStyle } = loadTypeScript('src/lib/pageStyles.ts')
 
 const source = ts.createSourceFile(
   'page.tsx',
@@ -28,7 +29,7 @@ const { outputText } = ts.transpileModule(`const handler = ${handler.getText(sou
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 })
 
-function setup({ connected = true, recording = true, summaryStyle } = {}) {
+function setup({ connected = true, recording = true, summaryStyle, pageStyle } = {}) {
   const sent = []
   const endStates = []
   let pendingAudio = recording ? 'final-buffered-wav' : null
@@ -41,8 +42,9 @@ function setup({ connected = true, recording = true, summaryStyle } = {}) {
     isRecording: recording,
     webRecording: recording,
     nativeApp: false,
-    meetingsRef: { current: [{ id: 'meeting-1', messages: [], summaryStyle }] },
+    meetingsRef: { current: [{ id: 'meeting-1', messages: [], summaryStyle, pageStyle }] },
     normalizeSummaryStyle,
+    normalizePageStyle,
     summaryRequestRef: { current: null },
     summaryStreamsRef: { current: new Set() },
     settings: { emailOnEnd: true },
@@ -51,9 +53,9 @@ function setup({ connected = true, recording = true, summaryStyle } = {}) {
       if (pendingAudio && connected) sent.push({ action: 'sendAudio', audioData: pendingAudio })
       pendingAudio = null
     },
-    sendEndMeeting: (meetingId, emailOnEnd, messages, summaryStyle) => {
+    sendEndMeeting: (meetingId, emailOnEnd, messages, summaryStyle, pageStyle) => {
       if (!connected) return false
-      sent.push({ action: 'endMeeting', meetingId, emailOnEnd, messages, summaryStyle })
+      sent.push({ action: 'endMeeting', meetingId, emailOnEnd, messages, summaryStyle, pageStyle })
       return true
     },
     resetLocalRecording: () => {
@@ -87,7 +89,7 @@ test('ending a recording sends its final audio before the server closes audio in
 
   assert.deepEqual(session.sent, [
     { action: 'sendAudio', audioData: 'final-buffered-wav' },
-    { action: 'endMeeting', meetingId: 'meeting-1', emailOnEnd: true, messages: [], summaryStyle: 'detailed' },
+    { action: 'endMeeting', meetingId: 'meeting-1', emailOnEnd: true, messages: [], summaryStyle: 'detailed', pageStyle: 'visual' },
   ])
   assert.equal(session.isCapturing(), false)
   assert.deepEqual(session.endStates, [{ meetingId: 'meeting-1', phase: 'audio' }])
@@ -110,12 +112,13 @@ test('an already stopped recording can end without another audio flush', async (
 
   assert.equal(session.flushes(), 0)
   assert.deepEqual(session.sent, [
-    { action: 'endMeeting', meetingId: 'meeting-1', emailOnEnd: true, messages: [], summaryStyle: 'detailed' },
+    { action: 'endMeeting', meetingId: 'meeting-1', emailOnEnd: true, messages: [], summaryStyle: 'detailed', pageStyle: 'visual' },
   ])
 })
 
 test('meeting end uses the meeting selection for its summary and email', async () => {
-  const session = setup({ recording: false, summaryStyle: 'report' })
+  const session = setup({ recording: false, summaryStyle: 'report', pageStyle: 'business' })
   await session.endMeeting()
   assert.equal(session.sent[0].summaryStyle, 'report')
+  assert.equal(session.sent[0].pageStyle, 'business')
 })

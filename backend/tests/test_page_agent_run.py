@@ -145,6 +145,14 @@ async def test_happy_path_relays_events_and_emits_done():
     assert body["messages"][0]["original"] == "Hello" and body["messages"][0]["translation"] == "안녕"
 
 
+async def test_page_uses_the_style_saved_on_the_meeting_unless_the_request_names_one():
+    for saved, asked, want in ((None, None, "visual"), ("business", None, "business"), ("poster", None, "visual"), ("business", "visual", "visual")):
+        ac = FakeAgentCore([ok_stream()])
+        item = {**ITEM, **({"pageStyle": {"S": saved}} if saved else {})}
+        await run_page_generation(Collector(), "m1", deps=deps_for(ac, FakeS3(), FakeDDB(item)), style=asked)
+        assert sent_payload(ac.calls[0])["meeting"]["style"] == want
+
+
 async def test_agent_error_is_relayed_and_not_retried_when_not_transient():
     ac = FakeAgentCore([sse({"phase": "status", "text": "x"}, {"phase": "error", "error": "페이지 발행에 실패했습니다: script", "transient": False})])
     send = Collector()

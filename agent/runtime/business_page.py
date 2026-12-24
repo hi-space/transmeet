@@ -1,0 +1,180 @@
+"""Layout of the business page. One content dict → the brief page (opens first) and the full page.
+
+Order follows what the reader decides next: result → to-dos → decided/pending → strategy → terms →
+requests → figure → topics → sources. Sections without content are left out.
+"""
+from __future__ import annotations
+
+import html as html_lib
+from typing import Any, Dict, List, Tuple
+
+from . import visual as v
+from .brief import switch_nav
+
+NUMBER_STATUS = {"agreed": ("ok", "확정"), "talking": ("diff", "협의 중"), "wish": ("na", "제안·희망"), "fact": ("na", "현황")}
+ASK_STATUS = {"yes": ("ok", "수락"), "part": ("diff", "조건부"), "no": ("diff", "거절"), "open": ("na", "답변 전")}
+VERDICT = {"ok": ("ok", "일치"), "diff": ("diff", "다름"), "info": ("na", "참고")}
+INFER = '<span class="badge na">추정</span>'
+
+
+def _has(x: Dict[str, Any], key: str) -> bool:
+    return bool(str(x.get(key) or "").strip())
+
+
+def _items(value: Any, key: str) -> List[Dict[str, Any]]:
+    """`key` 가 빈 항목은 검토가 뺀 것이다."""
+    return [x for x in v._dicts(value) if _has(x, key)]
+
+
+def _badge(table: Dict[str, Tuple[str, str]], status: Any) -> str:
+    cls, label = table.get(str(status), ("", ""))
+    return f'<span class="badge {cls}">{label}</span>' if label else ""
+
+
+def _note(label: str, value: Any) -> str:
+    head = f"<b>{label}</b> " if label else ""
+    return f'<p class="note">{head}{v.t(value)}</p>' if str(value or "").strip() else ""
+
+
+def _actions(w: Dict[str, Any]) -> str:
+    rows = "".join(f'<tr><td>{v.t(a["what"])}</td><td>{v.t(a.get("who")) or "담당 미정"}</td><td>{v.t(a.get("due")) or "기한 미정"}</td></tr>'
+                   for a in _items(w.get("actions"), "what"))
+    return ('<table class="actions"><thead><tr><th>할 일</th><th>담당</th><th>기한</th></tr></thead>'
+            f"<tbody>{rows}</tbody></table>") if rows else '<p class="hint">회의에서 정한 할 일이 없습니다.</p>'
+
+
+def _status(w: Dict[str, Any], full: bool) -> str:
+    detail = lambda x: _note("", x.get("detail")) if full else ""  # noqa: E731
+    done = "".join(f'<li>{v.t(x["title"])}{detail(x)}</li>' for x in _items(w.get("decided"), "title"))
+    todo = "".join(f'<li>{v.t(x["title"])}{_note("필요한 것", x.get("needed"))}{detail(x)}</li>' for x in _items(w.get("pending"), "title"))
+    if not done and not todo:
+        return ""
+    col = lambda cls, sec, name, lis: (  # noqa: E731
+        f'<div class="{cls}" data-section="{sec}"><h3>{name}</h3>' + (f"<ul>{lis}</ul>" if lis else '<p class="hint">없음</p>') + "</div>")
+    return f'<div class="pair">{col("done", "decisions", "정해진 것", done)}{col("todo", "open-questions", "아직 정할 것", todo)}</div>'
+
+
+def _choice(c: Dict[str, Any]) -> str:
+    pick = str(c.get("pick") or "").strip()
+    rows = ""
+    for o in _items(c.get("options"), "name"):
+        picked = bool(pick) and str(o["name"]).strip() == pick
+        tag = ('<span class="badge ok">추천</span>' if picked else "") + ('<span class="badge na">추가 대안</span>' if o.get("added") is True else "")
+        row_cls = ' class="pick"' if picked else ""
+        rows += f'<tr{row_cls}><td>{v.t(o["name"])}{tag}</td><td>{v.t(o.get("gain"))}</td><td>{v.t(o.get("cost"))}</td></tr>'
+    table = ('<table class="options"><thead><tr><th>선택지</th><th>얻는 것</th><th>감수할 것</th></tr></thead>'
+             f"<tbody>{rows}</tbody></table>") if rows else ""
+    return (f'<article class="choice"><h4>{v.t(c["question"])}{INFER if c.get("infer") is True else ""}</h4>{table}'
+            + _note("추천 이유" if pick else "아직 추천하지 않는 이유", c.get("why"))
+            + _note("더 확인할 것", c.get("missing")) + _note("근거", c.get("basis")) + "</article>")
+
+
+def _views(title: str, items: Any) -> str:
+    lis = ""
+    for x in _items(items, "lead"):
+        who = f'<span class="who">{v.t(x["who"])}</span> ' if _has(x, "who") else ""
+        lis += (f'<li><b>{who}{v.t(x["lead"])}</b>{INFER if x.get("infer") is True else ""}<div>{v.t(x.get("text"))}</div>'
+                + _note("대응", x.get("act")) + _note("근거", x.get("basis")) + "</li>")
+    return f'<div class="view"><h3>{title}</h3><ul>{lis}</ul></div>' if lis else ""
+
+
+def _strategy(s: Any, full: bool) -> str:
+    s = s if isinstance(s, dict) else {}
+    top = "".join(f'<li><b>{v.t(x["lead"])}</b><div>{v.t(x.get("text"))}</div></li>' for x in _items(s.get("top"), "lead"))
+    out = f'<ol class="top">{top}</ol>' if top else ""
+    if not full:
+        return out
+    choices = "".join(_choice(c) for c in _items(s.get("choices"), "question"))
+    out += f"<h3>결정이 필요한 것</h3>{choices}" if choices else ""
+    views = _views("상대의 우선순위", s.get("priorities")) + _views("위험", s.get("risks")) + _views("기회", s.get("chances"))
+    out += f'<div class="views">{views}</div>' if views else ""
+    plan = s.get("next") if isinstance(s.get("next"), dict) else {}
+    cols = "".join(f"<div><h4>{name}</h4>{body}</div>" for key, name in
+                   (("ask", "먼저 확인할 질문"), ("prepare", "준비할 자료"), ("order", "제안할 순서")) if (body := v.ul(plan.get(key))))
+    return out + (f'<h3>다음 미팅 전략</h3><div class="next">{cols}</div>' if cols else "")
+
+
+def _numbers(w: Dict[str, Any], full: bool) -> str:
+    rows = "".join(f'<li><span>{v.t(x["item"])}</span><div><b>{v.t(x.get("value"))}</b>{_badge(NUMBER_STATUS, x.get("status"))}'
+                   + (_note("", x.get("note")) if full else "") + "</div></li>" for x in _items(w.get("numbers"), "item") if _has(x, "value"))
+    return f'<ul class="nums">{rows}</ul>' if rows else ""
+
+
+def _asks(w: Dict[str, Any]) -> str:
+    rows = ""
+    for x in _items(w.get("asks"), "ask"):
+        who = f'<span class="who">{v.t(x["party"])}</span> ' if _has(x, "party") else ""
+        rows += (f'<li><div>{who}{v.t(x["ask"])}</div><div>{_badge(ASK_STATUS, x.get("status"))} {v.t(x.get("answer"))}</div></li>')
+    return f'<ul class="rows asks">{rows}</ul>' if rows else ""
+
+
+def _figure(w: Dict[str, Any]) -> str:
+    fig = w.get("figure") if isinstance(w.get("figure"), dict) else {}
+    svg = v.overview_svg({}, fig.get("svgs") or {})
+    return f'<figure class="overview">{svg}{v.LEGEND}<figcaption>{v.t(fig.get("caption"))}</figcaption></figure>' if svg else ""
+
+
+def _topics(w: Dict[str, Any], full: bool) -> str:
+    out = ""
+    for i, tp in enumerate(_items(w.get("topics"), "title"), start=1):
+        paras = "".join(f'<div class="para"><h4>{v.t(p.get("lead"))}</h4><p>{v.t(p.get("text"))}</p></div>' for p in v._dicts(tp.get("paras"))) if full else ""
+        out += f'<article class="talk" id="topic-{i}"><h3>{v.t(tp["title"])}</h3><div>{paras or v.ul(tp.get("lines"))}</div></article>'
+    return out or v.EMPTY
+
+
+def _references(w: Dict[str, Any]) -> str:
+    rows = "".join(f'<li><div><a href="{html_lib.escape(r["url"])}">{html_lib.escape(str(r.get("title") or r["url"]))}</a>{_badge(VERDICT, r.get("verdict"))}</div>'
+                   f'<div>{v.t(r.get("note"))}</div></li>' for r in v._dicts(w.get("references")))
+    return f'<details class="fold"><summary><h2>외부 자료 확인 <span class="count">{len(w["references"])}건</span></h2></summary><ul class="rows">{rows}</ul></details>' if rows else ""
+
+
+def share_summary(w: Dict[str, Any]) -> str:
+    return v.share_summary({"headline": w.get("headline"), "about": " ".join(str(x) for x in v._list(w.get("takeaways"))[:1])})
+
+
+def render(inp: v.VisualInputs, w: Dict[str, Any], css: str, *, full: bool) -> str:
+    m, e = inp.meta, html_lib.escape
+    fig = w.get("figure") if isinstance(w.get("figure"), dict) else {}
+    background = v.narrative(w.get("background")) if full else ""
+    sections = [  # (id, data-section, 제목, 내용)
+        ("background", "background", "배경", background),
+        ("actions", "action-items", "다음 할 일", _actions(w)),
+        ("status", "status", "정해진 것과 정할 것", _status(w, full)),
+        ("strategy", "strategy", "전략 판단", _strategy(w.get("strategy"), full)),
+        ("numbers", "numbers", "조건과 숫자", _numbers(w, full)),
+        ("asks", "asks", "요청과 답변", _asks(w)),
+        ("figure", "figure", v.t(fig.get("title")) or "한눈에 보기", _figure(w)),
+        ("topics", "discussion", "주제별 설명" if full else "주제별 핵심", _topics(w, full)),
+    ]
+    sections = [s for s in sections if s[3]]
+    body = "".join(f'<section class="block" id="{i}" data-section="{sec}"><h2>{title}</h2>{content}</section>\n' for i, sec, title, content in sections)
+    refs = _references(w)
+    body += f'<section class="block" id="refs" data-section="references">{refs}</section>\n' if refs else ""
+    main = f"""{switch_nav("full" if full else "brief")}<header data-section="header"><h1>{e(m['TITLE'])}</h1><p class="meta">{e(m['DATE'])} {e(m['START'])}–{e(m['END'])} ({e(m['DURATION'])})</p></header>
+<section class="block key" id="key" data-section="tldr"><p class="lead">{v.t(w.get('headline'))}</p>{v.ul(w.get('takeaways'), 'take')}</section>
+{body}"""
+    if full:
+        links = [("key", "결론"), *((i, title) for i, _, title, _ in sections), *([("refs", "외부 자료 확인")] if refs else [])]
+        toc = "".join(f'<li><a href="#{i}">{name}</a></li>' for i, name in links)
+        main = f'<div class="shell"><nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ol>{toc}</ol></nav>\n<main class="page brief biz">\n{main}</main></div>'
+    else:
+        main = f'<main class="brief biz">\n{main}</main>'
+    return f"""<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(m['TITLE'])} · 미팅록</title>
+<meta name="transmeet:meeting-id" content="{e(m['MEETING_ID'])}">
+<meta name="transmeet:generated-at" content="{e(m['GENERATED_AT'])}">
+<meta name="transmeet:model" content="{e(m['MODEL_ID'])}">
+<meta name="transmeet:style" content="{'business' if full else 'business-brief'}">
+<style>
+{css}
+</style>
+</head>
+<body>
+{main}
+</body>
+</html>
+"""

@@ -58,6 +58,7 @@ import {
 } from '@/lib/websocket'
 import { api, toMeeting, parseSummary } from '@/lib/api'
 import { getVisibleUtilityTab } from '@/lib/workspace'
+import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
 import { normalizeSummaryStyle, type SummaryCustom, type SummaryStyle } from '@/lib/summaryStyles'
 import {
   effectiveSourceLanguage,
@@ -281,6 +282,8 @@ export default function Home() {
     {}
   )
   const summaryStyleSavingRef = useRef(new Map<string, Promise<SummaryStyle>>())
+  const [pageStyleSaving, setPageStyleSaving] = useState<Record<string, boolean>>({})
+  const [pageStyleErrors, setPageStyleErrors] = useState<Record<string, string | undefined>>({})
   const summaryRequestRef = useRef<{ meetingId: string; style: SummaryStyle } | null>(null)
   const summaryStreamsRef = useRef(new Set<string>())
   const [isTtsPending, setIsTtsPending] = useState(false)
@@ -2365,7 +2368,8 @@ export default function Home() {
         activeMeetingId,
         settings.emailOnEnd,
         nativeApp ? undefined : wsMessages,
-        summaryStyle
+        summaryStyle,
+        normalizePageStyle(currentMeeting?.pageStyle)
       )
     ) {
       setMeetingEnd({
@@ -2461,7 +2465,7 @@ export default function Home() {
             detectedLanguage: m.detectedLanguage,
           }))
       : undefined
-    const sent = sendGeneratePage(meetingId, inline)
+    const sent = sendGeneratePage(meetingId, inline, normalizePageStyle(meeting?.pageStyle))
     if (!sent) {
       setPageGenFor(meetingId, {
         status: 'error',
@@ -2475,6 +2479,30 @@ export default function Home() {
     setSummaryOpen(true)
     setActiveTab('page')
   }, [activeMeetingId, isRecording, sendGeneratePage, setPageGenFor, startPageGenFor])
+
+  // 회의 종료 시 자동으로 만드는 페이지에도 쓰이도록 선택을 회의에 저장한다
+  const handlePageStyleChange = useCallback(
+    async (style: PageStyle) => {
+      const meetingId = activeMeetingId
+      if (!meetingId || pageStyleSaving[meetingId]) return
+      setPageStyleSaving((prev) => ({ ...prev, [meetingId]: true }))
+      setPageStyleErrors((prev) => ({ ...prev, [meetingId]: undefined }))
+      try {
+        if (HAS_API) await api.meetings.updatePageStyle(meetingId, style)
+        setMeetings((prev) =>
+          prev.map((m) => (m.id === meetingId ? { ...m, pageStyle: style } : m))
+        )
+      } catch {
+        setPageStyleErrors((prev) => ({
+          ...prev,
+          [meetingId]: '페이지 스타일을 저장하지 못했습니다. 다시 선택해 주세요.',
+        }))
+      } finally {
+        setPageStyleSaving((prev) => ({ ...prev, [meetingId]: false }))
+      }
+    },
+    [activeMeetingId, pageStyleSaving]
+  )
 
   const handleUnpublishPage = useCallback(() => {
     const meetingId = activeMeetingId
@@ -3370,6 +3398,10 @@ export default function Home() {
                         footerRef={pageFooterRef}
                         page={activeMeeting?.page}
                         gen={pageGen}
+                        pageStyle={activeMeeting?.pageStyle}
+                        onStyleChange={handlePageStyleChange}
+                        isSavingStyle={pageStyleSaving[activeMeetingId]}
+                        styleError={pageStyleErrors[activeMeetingId]}
                         hasMessages={voiceCount > 0}
                         wsConnected={wsStatus === 'connected'}
                         unpublishing={

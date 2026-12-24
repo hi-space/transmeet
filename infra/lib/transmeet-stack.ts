@@ -351,6 +351,8 @@ export class TransmeetStack extends cdk.Stack {
 
     // /meetings/{id}/summary-style — selection is saved without invoking a model
     meetingResource.addResource('summary-style').addMethod('PUT', meetingsIntegration, authed);
+    // /meetings/{id}/page-style — 다음 페이지(종료 시 자동 생성 포함)의 스타일
+    meetingResource.addResource('page-style').addMethod('PUT', meetingsIntegration, authed);
 
     // /tts
     restApi.root.addResource('tts').addMethod('POST', ttsIntegration, authed);

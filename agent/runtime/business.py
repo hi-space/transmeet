@@ -1,0 +1,152 @@
+"""The business-meeting agent: its own reading of the meeting, from analysis to layout.
+
+study → research → (strategy ∥ write ∥ figure) → review → render (`business_page.py`)
+
+It shares only content-neutral machinery with the technical page (`visual.py`): model calls, SVG
+drawing, validation and publishing. The writer gives every item a short and a detailed value, so
+the brief and the full page come from one text and cannot disagree.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any, Callable, Dict, List, Optional
+
+from langchain_core.messages import ToolMessage
+
+from . import events
+from . import visual as v
+from .stage import run_stage
+
+logger = logging.getLogger(__name__)
+
+STYLE = "business"
+RESEARCH_ITERATIONS = 14
+VERDICTS = ("ok", "diff", "info")
+FIGURE_KEYS = ("overview-wide", "overview-tall")
+
+
+def system(*names: str) -> str:
+    return "\n\n".join(v._prompt(n) for n in ("business/base", *names))
+
+
+def _study_block(study: Dict[str, Any]) -> str:
+    facts = {k: x for k, x in study.items() if k not in ("terms", "research")}
+    return f"### 회의 분석 (study.json)\n```json\n{v._dump(facts)}\n```"
+
+
+def _refs_block(refs: List[Dict[str, Any]]) -> str:
+    return "### 조사 결과\n" + (f"```json\n{v._dump(refs)}\n```" if refs else "(없음)")
+
+
+async def study_meeting(llm, inp: v.VisualInputs, usage: Dict[str, int]) -> Dict[str, Any]:
+    head = f"미팅: {inp.meta['TITLE']} · {inp.meta['DATE']} {inp.meta['START']}–{inp.meta['END']} ({inp.meta['DURATION']})"
+    data = await v._call_json(llm, system("business/study"), f"{head}\n\n{v._transcript(inp)}", usage)
+    data = v.normalize_plan(data)  # 주제 id 가 없거나 겹치면 본문과 이어지지 않는다
+    data["terms"] = v._dicts(data.get("terms"))
+    return data
+
+
+async def research(llm, inp: v.VisualInputs, study: Dict[str, Any], tool, usage: Dict[str, int]) -> List[Dict[str, Any]]:
+    """공개 정보 조사. 검색 결과에 실제로 나온 `https` 주소만 남긴다."""
+    targets = v._dicts(study.get("research"))[:6]
+    if not targets or tool is None:
+        return []
+    events.emit(events.status(f"판단에 필요한 외부 사실 {len(targets)}개를 찾습니다"))
+    res = await run_stage(
+        name="business-research", llm=llm, system_prompt=system("business/research"),
+        user_prompt=f"조사일: {inp.meta.get('RESEARCH_DATE', '')}\n\n### 조사 대상\n```json\n{v._dump(targets)}\n```",
+        tools=[tool], max_iterations=RESEARCH_ITERATIONS, stream_text=False)
+    for k, n in res.usage.items():
+        usage[k] = usage.get(k, 0) + n
+    try:
+        found = v._dicts(v.parse_json(res.final_text).get("references"))
+    except (ValueError, AttributeError) as e:  # 조사 없이도 페이지는 나간다
+        logger.warning("[business] unusable research output: %s", e)
+        return []
+    seen = "\n".join(str(m.content) for m in res.messages if isinstance(m, ToolMessage))
+    return [r for r in found if str(r.get("url", "")).startswith("https://") and r["url"] in seen and r.get("verdict") in VERDICTS]
+
+
+async def judge(llm, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]], usage: Dict[str, int]) -> Dict[str, Any]:
+    user = f"{v._head(inp)}\n\n{_study_block(study)}\n\n{_refs_block(refs)}\n\n{v._transcript(inp)}"
+    return await v._call_json(llm, system("page_tone", "business/strategy"), user, usage)
+
+
+def write_errors(study: Dict[str, Any], written: Dict[str, Any]) -> List[str]:
+    errors = [] if str(written.get("headline") or "").strip() else ["headline 이 비었습니다"]
+    want, got = ([str(t.get("id")) for t in v._dicts(d.get("topics"))] for d in (study, written))
+    if want != got:
+        errors.append(f"topics 의 id 가 분석과 다릅니다: 분석 {want}, 본문 {got}")
+    for key, name in (("actions", "할 일"), ("decided", "정해진 것"), ("pending", "정할 것")):
+        if v._dicts(study.get(key)) and not v._dicts(written.get(key)):
+            errors.append(f"분석에 있는 {name}({key})이 본문에 없습니다")
+    return errors
+
+
+async def write(llm, inp: v.VisualInputs, study: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Any]:
+    sys_prompt = system("page_tone", "business/write")
+    user = f"{v._head(inp)}\n\n{_study_block(study)}\n\n{v._transcript(inp)}"
+    data = await v._call_json(llm, sys_prompt, user, usage)
+    errors = write_errors(study, data)
+    if not errors:
+        return data
+    logger.warning("[business] asking the writer again: %s", errors)
+    retry = f"{user}\n\n### 직전 출력\n```json\n{v._dump(data)}\n```\n\n아래 문제를 고쳐 JSON 전체를 다시 출력하세요.\n" + "\n".join(f"- {e}" for e in errors)
+    data = await v._call_json(llm, sys_prompt, retry, usage)
+    errors = write_errors(study, data)
+    if errors:
+        raise ValueError("비즈니스 본문을 만들지 못했습니다: " + "; ".join(errors[:3]))
+    return data
+
+
+async def draw_figure(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Any]:
+    """그림 한 장을 설계해 넓은 판·세로 판으로 그린다. 실패해도 페이지는 그림 없이 나간다."""
+    try:
+        plan = await v._call_json(llm_for("figure"), system("page_tone", "business/figure"), f"{v._head(inp)}\n\n{_study_block(study)}", usage)
+        brief = f"{plan.get('title', '')} ({plan.get('kind', '')})\n설계: {plan.get('design', '')}\n번호 지점은 없습니다. 번호 원을 그리지 않습니다."
+        jobs = [{"key": k, "kind": k, "figure_kind": plan.get("kind", ""), "reference_kinds": plan.get("reference_kinds", []), "brief": brief}
+                for k in FIGURE_KEYS]
+        drawn = await asyncio.gather(*(v.draw_one(llm_for("draw"), inp, j, usage) for j in jobs), return_exceptions=True)
+    except Exception as e:
+        logger.warning("[business] figure failed: %s", e)
+        return {}
+    svgs = {}
+    for key, svg in zip(FIGURE_KEYS, drawn):
+        if isinstance(svg, BaseException):
+            logger.warning("[business] figure %s failed: %s", key, svg)
+        elif svg:
+            svgs[key] = svg
+    events.emit(events.status("그림을 그렸습니다" if svgs else "그림을 그리지 못해 글로만 만듭니다"))
+    return {"title": str(plan.get("title") or "한눈에 보기"), "caption": str(plan.get("caption") or ""), "svgs": svgs}
+
+
+async def review(llm, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]], final: Dict[str, Any],
+                 usage: Dict[str, int]) -> List[Dict[str, Any]]:
+    flags = "\n".join(v.tone_flags(final)) or "(없음)"
+    user = (f"{v._head(inp)}\n\n### 자동 검사\n{flags}\n\n### 본문과 전략 판단\n```json\n{v._dump(final)}\n```\n\n"
+            f"{_study_block(study)}\n\n{_refs_block(refs)}\n\n{v._transcript(inp)}")
+    data = await v._call_json(llm, system("page_tone", "business/review"), user, usage)
+    return v._dicts(data.get("fixes"))
+
+
+async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]],
+                  usage: Dict[str, int], save: Optional[Callable[[str, Any], None]] = None) -> Dict[str, Any]:
+    """검토까지 끝난 페이지 내용. `figure.svgs` 를 빼면 전부 글이다."""
+    events.emit(events.status("전략 판단과 본문을 쓰고 그림을 그립니다"))
+    strategy, written, figure = await asyncio.gather(
+        judge(llm_for("strategy"), inp, study, refs, usage), write(llm_for("write"), inp, study, usage),
+        draw_figure(llm_for, inp, study, usage))
+    final = {**written, "strategy": strategy}
+    if save:
+        save("business/draft.json", final)
+    events.emit(events.status("판단의 근거와 숫자를 회의 기록과 대조합니다"))
+    try:
+        fixes = await review(llm_for("review"), inp, study, refs, final, usage)
+    except Exception as e:  # 검토가 실패해도 쓴 본문으로 발행한다
+        logger.warning("[business] review failed, publishing unreviewed text: %s", e)
+        fixes = []
+    final = json.loads(json.dumps(final))
+    events.emit(events.status(f"검토에서 {v.apply_fixes(final, fixes)}곳을 고쳤습니다"))
+    return {**final, "references": refs, "figure": figure}

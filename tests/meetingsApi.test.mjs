@@ -71,6 +71,7 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
     },
     crypto: { randomUUID: () => 'new-meeting' },
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
+    '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
   }
   dependencies['../shared/owner'] = loadTypeScript('infra/lambda/shared/owner.ts', {
     '@aws-sdk/lib-dynamodb': { GetCommand },
@@ -272,6 +273,19 @@ test('PUT /meetings/{id}/summary-style maps a failed condition to 404', async ()
   const res = await call('PUT', '/meetings/{id}/summary-style', { body: JSON.stringify({ summaryStyle: 'report' }) })
   assert.equal(res.statusCode, 404)
   const update = sent.find((c) => c instanceof UpdateCommand)
+  assert.equal(update.input.ConditionExpression, 'attribute_exists(meetingId) AND userId = :uid')
+})
+
+test('PUT /meetings/{id}/page-style saves only known styles', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const put = (pageStyle) => call('PUT', '/meetings/{id}/page-style', { body: JSON.stringify({ pageStyle }) })
+  assert.equal((await put('poster')).statusCode, 400)
+  assert.ok(!sent.some((c) => c instanceof UpdateCommand))
+  const res = await put('business')
+  assert.equal(res.statusCode, 200)
+  assert.equal(JSON.parse(res.body).pageStyle, 'business')
+  const update = sent.find((c) => c instanceof UpdateCommand)
+  assert.equal(update.input.UpdateExpression, 'SET pageStyle = :style')
   assert.equal(update.input.ConditionExpression, 'attribute_exists(meetingId) AND userId = :uid')
 })
 
