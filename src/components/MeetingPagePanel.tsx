@@ -31,7 +31,8 @@ export const PAGE_GEN_IDLE: PageGenState = { status: 'idle', log: [] }
 interface Props {
   page?: MeetingPage
   gen: PageGenState
-  pageStyle?: PageStyle
+  pageStyle?: PageStyle // 회의에서 고른 값. 없으면 기본 스타일
+  defaultStyle?: PageStyle
   onStyleChange?: (style: PageStyle) => void
   isSavingStyle?: boolean
   styleError?: string
@@ -64,7 +65,8 @@ const btnPrimary = 'ui-button ui-button-primary'
 export default function MeetingPagePanel({
   page,
   gen,
-  pageStyle = DEFAULT_PAGE_STYLE,
+  defaultStyle = DEFAULT_PAGE_STYLE,
+  pageStyle = defaultStyle,
   onStyleChange,
   isSavingStyle = false,
   styleError,
@@ -152,7 +154,7 @@ export default function MeetingPagePanel({
       <label className="flex items-center justify-between gap-3 text-xs font-medium text-ink">
         <span className="shrink-0">페이지 스타일</span>
         <select
-          className="ui-input h-11 min-w-0 flex-1 py-2 text-xs lg:h-auto"
+          className="ui-input h-11 min-w-0 flex-1 py-1.5 text-xs lg:h-auto"
           value={pageStyle}
           disabled={isSavingStyle || generating}
           onChange={(event) => onStyleChange(normalizePageStyle(event.target.value))}
@@ -160,12 +162,12 @@ export default function MeetingPagePanel({
           {PAGE_STYLES.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
-              {option.value === DEFAULT_PAGE_STYLE ? ' (기본)' : ''}
+              {option.value === defaultStyle ? ' (기본)' : ''}
             </option>
           ))}
         </select>
       </label>
-      <p className="mt-1.5 text-xs leading-relaxed text-muted">
+      <p className="mt-1 truncate text-right text-[0.6875rem] text-muted">
         {PAGE_STYLES.find((option) => option.value === pageStyle)?.description}
       </p>
       {styleError && (
@@ -290,7 +292,7 @@ export default function MeetingPagePanel({
                   ? '서버 연결을 기다리고 있습니다'
                   : '대화와 결정 사항을 한 페이지로 정리합니다'}
             </p>
-            {stylePicker && <div className="mt-3 w-full max-w-xs">{stylePicker}</div>}
+            {stylePicker && <div className="mt-2 w-full max-w-[17rem]">{stylePicker}</div>}
             <button
               type="button"
               onClick={() => onGenerate()}

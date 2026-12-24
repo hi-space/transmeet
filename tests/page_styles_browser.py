@@ -86,7 +86,7 @@ async def main():
         await page.get_by_role("tab", name="회의 페이지", exact=True).click()
         await expect(picker).to_have_value("visual")
         await picker.select_option("business")
-        await expect(page.get_by_text("전략 판단을 더합니다")).to_be_visible()
+        await expect(page.get_by_text("사업 현황과 전략 판단 중심")).to_be_visible()
         assert saves == [("meeting-1", {"pageStyle": "business"})], saves
         await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
         await page.get_by_role("tab", name="회의 페이지", exact=True).click()
@@ -116,6 +116,32 @@ async def main():
         await page.screenshot(path="/tmp/transmeet-page-style-again.png")
         await page.get_by_role("button", name="다시 만들기", exact=True).click()
         assert [x["pageStyle"] for x in await sent()] == ["visual"]
+
+        # 설정의 기본 스타일: 고르지 않은 회의만 따라가고, 이미 고른 회의는 그대로다
+        records["meeting-1"].pop("pageStyle")
+        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
+        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await expect(picker).to_have_value("visual")
+        await page.get_by_role("button", name="설정", exact=True).first.click()
+        group = page.get_by_role("group", name="기본 페이지 스타일")
+        await group.get_by_role("button", name="비즈니스 미팅").click()
+        await group.scroll_into_view_if_needed()
+        await page.screenshot(path="/tmp/transmeet-page-style-setting.png")
+        await page.get_by_role("button", name="설정 닫기").click()
+        await expect(picker).to_have_value("business")
+        await expect(picker.locator("option:checked")).to_have_text("비즈니스 미팅 (기본)")
+        await page.reload(wait_until="domcontentloaded")
+        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
+        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await expect(picker).to_have_value("business")
+        await page.get_by_role("button", name="페이지 만들기", exact=True).click()
+        assert [x["pageStyle"] for x in await sent()] == ["business"]
+        assert len(saves) == 3, saves  # 기본값을 따르는 것은 회의에 저장하지 않는다
+        records["meeting-2"]["pageStyle"] = "visual"
+        await page.goto(BASE + "/?meeting=meeting-2", wait_until="domcontentloaded")
+        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await page.get_by_role("button", name="다시 만들기", exact=True).click()
+        await expect(picker).to_have_value("visual")
         assert not errors, errors
         await browser.close()
     print("page styles: passed")

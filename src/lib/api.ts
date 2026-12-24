@@ -10,7 +10,7 @@ import {
   type SummaryTemplate,
   type SummaryTemplateKind,
 } from '@/lib/summaryStyles'
-import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
+import { isPageStyle, type PageStyle } from '@/lib/pageStyles'
 
 // ─── Server-side types ──────────────────────────────────────────────────────
 
@@ -162,7 +162,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
     briefUpdatedAt: m.briefUpdatedAt,
     briefMessageCount,
     briefLastMessageId: m.briefLastMessageId,
-    pageStyle: normalizePageStyle(m.pageStyle ?? m.page?.style),
+    pageStyle: [m.pageStyle, m.page?.style].find(isPageStyle), // 없으면 설정의 기본 스타일을 따른다
     page: m.page,
   }
 }

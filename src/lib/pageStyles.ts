@@ -3,12 +3,12 @@ export const PAGE_STYLES = [
   {
     value: 'visual',
     label: '기술 미팅',
-    description: '전체 구조 그림과 주제별 기술 설명을 중심으로 정리합니다.',
+    description: '구조 그림과 기술 설명 중심',
   },
   {
     value: 'business',
     label: '비즈니스 미팅',
-    description: '할 일, 결정, 조건을 먼저 보여주고 전략 판단을 더합니다.',
+    description: '사업 현황과 전략 판단 중심',
   },
 ] as const
 
@@ -19,8 +19,12 @@ export function isPageStyle(value: unknown): value is PageStyle {
   return PAGE_STYLES.some((style) => style.value === value)
 }
 
-export function normalizePageStyle(value: unknown): PageStyle {
-  return isPageStyle(value) ? value : DEFAULT_PAGE_STYLE
+/** 회의에서 고른 값이 없으면 설정의 기본 스타일을 쓴다 */
+export function normalizePageStyle(
+  value: unknown,
+  fallback: PageStyle = DEFAULT_PAGE_STYLE
+): PageStyle {
+  return isPageStyle(value) ? value : fallback
 }
 
 export function pageStyleLabel(value: unknown): string {

@@ -10,6 +10,7 @@ import SummaryTemplateSettings from '@/components/SummaryTemplateSettings'
 import AccountSettings from '@/components/AccountSettings'
 import type { SummaryTemplateInput } from '@/lib/api'
 import type { SummaryTemplate } from '@/lib/summaryStyles'
+import { PAGE_STYLES } from '@/lib/pageStyles'
 import { TRANSLATION_MODELS } from '@/lib/translationModels'
 import DeviceModelSetting from '@/components/DeviceModelSetting'
 import {
@@ -332,6 +333,15 @@ export default function SettingsPanel({
                   handleUpdate({ autoSummarizeMessageCount })
                 }
               />
+              <div className="mt-5">
+                <Choices
+                  label="기본 페이지 스타일"
+                  value={settings.defaultPageStyle}
+                  options={PAGE_STYLES}
+                  onChange={(defaultPageStyle) => handleUpdate({ defaultPageStyle })}
+                  hint="회의마다 회의 페이지에서 바꿀 수 있습니다."
+                />
+              </div>
               <div className="mt-3">
                 <EmailNotifySetting settings={settings} onUpdate={handleUpdate} />
               </div>

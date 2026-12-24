@@ -2372,7 +2372,7 @@ export default function Home() {
         settings.emailOnEnd,
         nativeApp ? undefined : wsMessages,
         summaryStyle,
-        normalizePageStyle(currentMeeting?.pageStyle)
+        normalizePageStyle(currentMeeting?.pageStyle, settings.defaultPageStyle)
       )
     ) {
       setMeetingEnd({
@@ -2422,6 +2422,7 @@ export default function Home() {
     flushAudio,
     sendEndMeeting,
     settings.emailOnEnd,
+    settings.defaultPageStyle,
     resetLocalRecording,
   ])
 
@@ -2468,7 +2469,11 @@ export default function Home() {
             detectedLanguage: m.detectedLanguage,
           }))
       : undefined
-    const sent = sendGeneratePage(meetingId, inline, normalizePageStyle(meeting?.pageStyle))
+    const sent = sendGeneratePage(
+      meetingId,
+      inline,
+      normalizePageStyle(meeting?.pageStyle, settings.defaultPageStyle)
+    )
     if (!sent) {
       setPageGenFor(meetingId, {
         status: 'error',
@@ -2481,7 +2486,14 @@ export default function Home() {
     setRightPanel('page')
     setSummaryOpen(true)
     setActiveTab('page')
-  }, [activeMeetingId, isRecording, sendGeneratePage, setPageGenFor, startPageGenFor])
+  }, [
+    activeMeetingId,
+    isRecording,
+    sendGeneratePage,
+    setPageGenFor,
+    startPageGenFor,
+    settings.defaultPageStyle,
+  ])
 
   // 회의 종료 시 자동으로 만드는 페이지에도 쓰이도록 선택을 회의에 저장한다
   const handlePageStyleChange = useCallback(
@@ -3404,6 +3416,7 @@ export default function Home() {
                         page={activeMeeting?.page}
                         gen={pageGen}
                         pageStyle={activeMeeting?.pageStyle}
+                        defaultStyle={settings.defaultPageStyle}
                         onStyleChange={handlePageStyleChange}
                         isSavingStyle={pageStyleSaving[activeMeetingId]}
                         styleError={pageStyleErrors[activeMeetingId]}

@@ -18,6 +18,7 @@ import {
   savedReplyModel,
   type DeviceModel,
 } from '@/lib/localTranslationModels'
+import { DEFAULT_PAGE_STYLE, normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
 import { normalizeSpeechLanguages, type SpeechLanguages } from '@/lib/speechLanguages'
 
 export interface Settings extends SpeechLanguages {
@@ -48,6 +49,8 @@ export interface Settings extends SpeechLanguages {
   showConversation: boolean
   /** 대화 아래 영어 답변 입력칸과 AI 제안. 필요한 사람만 켠다 */
   showReplyComposer: boolean
+  /** 회의에서 페이지 스타일을 고르지 않았을 때 쓰는 값. 종료 시 자동 생성에도 쓴다 */
+  defaultPageStyle: PageStyle
 }
 
 // engine → voice 지원 여부 검증용 (SettingsPanel과 동일 데이터)
@@ -85,6 +88,7 @@ const DEFAULT: Settings = {
   translateNotes: false,
   showConversation: true,
   showReplyComposer: false,
+  defaultPageStyle: DEFAULT_PAGE_STYLE,
 }
 
 const STORAGE_KEY = 'transmeet-settings'
@@ -121,6 +125,7 @@ export function useSettings() {
         loaded.showConversation =
           typeof loaded.showConversation === 'boolean' ? loaded.showConversation : true
         loaded.showReplyComposer = loaded.showReplyComposer === true
+        loaded.defaultPageStyle = normalizePageStyle(loaded.defaultPageStyle)
         // engine이 sourceLang을 지원하지 않으면 기본값으로 자동 수정
         const ttsLang = loaded.sourceLang === 'auto' ? 'en' : loaded.sourceLang
         const supportedEngines = LANG_VOICE_ENGINES[ttsLang]

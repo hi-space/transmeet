@@ -14,6 +14,8 @@ test('unknown and retired page styles fall back to the technical page', () => {
   for (const value of [undefined, null, 'detailed', 3])
     assert.equal(normalizePageStyle(value), 'visual')
   assert.equal(normalizePageStyle('business'), 'business')
+  assert.equal(normalizePageStyle(undefined, 'business'), 'business')
+  assert.equal(normalizePageStyle('visual', 'business'), 'visual')
   assert.equal(isPageStyle('visual-brief'), false)
   assert.equal(pageStyleLabel('business'), '비즈니스 미팅')
 })
