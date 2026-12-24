@@ -367,7 +367,7 @@ def build_graph(deps: GraphDeps):
             # 두 번째 조립부터는 그림을 뺐다 — 거절된 그림을 간결판에 다시 넣지 않는다.
             svgs = ws.read_json("visual/svgs.json") if state.get("assemble_attempts", 0) <= 1 else {}
             async with asyncio.timeout(deps.brief_timeout_s):
-                short = await brief_page.write_brief(llm(state, "brief"), inp, final, usage)
+                short = await brief_page.write_brief(llm(state, "brief"), inp, final, usage, svgs)
             ws.write_json("visual/brief.json", short)
             css = _css(ws, "visual.css")
             pages = {"page.brief.html": brief_page.render_brief(inp, short, svgs, css + "\n" + _css(ws, "brief.css")),

@@ -2,11 +2,13 @@
 
 원문·리서치를 다시 읽지 않으므로 사실과 그림이 시각판과 같다. 모델이 항목을 빠뜨리거나 출처를 바꾸면
 한 번 되묻고, 그래도 틀리면 예외를 던진다 — 부르는 쪽(graph)은 시각판만 발행한다.
+개요 그림은 늘 넣고, 주제 그림은 모델이 `figures` 로 고른 것만 넣는다.
 """
 from __future__ import annotations
 
 import html as html_lib
 import logging
+import re
 from typing import Any, Dict, List
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -18,7 +20,8 @@ from .stage import message_text
 
 logger = logging.getLogger(__name__)
 
-LIST_FIELDS = ("takeaways", "background", "points", "wrapup", "implications", "references", "topics")
+LIST_FIELDS = ("takeaways", "background", "points", "wrapup", "implications", "references", "topics", "figures")
+FIGURE_TEXT_MAX = 700
 
 
 def switch_nav(current: str) -> str:
@@ -57,9 +60,29 @@ def brief_errors(final: Dict[str, Any], brief: Dict[str, Any]) -> List[str]:
     return errors
 
 
-async def write_brief(llm, inp: v.VisualInputs, final: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Any]:
+def _figure_text(svg: str) -> str:
+    """그림 속 글자. 모델은 그림을 볼 수 없으므로 본문과 겹치는지 이것으로 판단한다."""
+    words = re.findall(r"<(?:title|desc|text)\b[^>]*>(.*?)</(?:title|desc|text)>", svg, re.S)
+    text = " / ".join(filter(None, (" ".join(re.sub(r"<[^>]+>", " ", w).split()) for w in words)))
+    return html_lib.unescape(text)[:FIGURE_TEXT_MAX]
+
+
+def figure_list(final: Dict[str, Any], svgs: Dict[str, str]) -> str:
+    """고를 수 있는 주제 그림. 개요 그림은 늘 들어가므로 겹치는지 견줄 수 있게 함께 보여준다."""
+    items = [("overview", svgs.get("overview-wide") or svgs.get("overview-tall"), f"(늘 들어감) {final.get('overview_caption') or ''}")]
+    items += [(str(x.get("id")), svgs.get(str(x.get("id"))), x.get("caption")) for x in v._dicts(final.get("topics"))]
+    return "\n".join(f"- `{key}`: {caption or ''}\n  그림 속 글자: {_figure_text(svg)}" for key, svg, caption in items if svg) or "(없음)"
+
+
+def _shows(w: Dict[str, Any], key: str) -> bool:
+    """`figures` 가 없으면 고르지 않은 것이므로 모두 보여준다."""
+    return w.get("figures") is None or key in w["figures"]
+
+
+async def write_brief(llm, inp: v.VisualInputs, final: Dict[str, Any], usage: Dict[str, int],
+                      svgs: Dict[str, str]) -> Dict[str, Any]:
     msgs: List[Any] = [SystemMessage(content=v.system("page_tone", "page_brief")),
-                       HumanMessage(content=f"{v._head(inp)}\n\n### 시각 회의록 본문 (final.json)\n```json\n{v._dump(final)}\n```")]
+                       HumanMessage(content=f"{v._head(inp)}\n\n### 시각 회의록 본문 (final.json)\n```json\n{v._dump(final)}\n```\n\n### 그림 목록\n{figure_list(final, svgs)}")]
     for attempt in range(2):
         ai = await astream_with_retry(llm, msgs)
         v._add_usage(usage, ai)
@@ -71,6 +94,7 @@ async def write_brief(llm, inp: v.VisualInputs, final: Dict[str, Any], usage: Di
             errors = [f"JSON 파싱 오류: {e}"]
         if not errors:
             v.attach_topics(data.get("points"), final.get("points"))
+            logger.info("[brief] figures kept: %s of %s", data.get("figures"), [k for k, svg in svgs.items() if svg])
             return data
         logger.warning("[brief] rejected (attempt %d): %s", attempt + 1, errors[:3])
         msgs = msgs + [AIMessage(content=text or "(빈 응답)"), HumanMessage(
@@ -120,7 +144,8 @@ def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], c
                 + (f'<ol class="pts">{points}</ol>' if points else "") + "</section>\n") if ov_svg or points else ""
     cards = ""
     for i, topic in enumerate(v._dicts(w.get("topics")), start=1):
-        svg = svgs.get(str(topic.get("id", "")), "")
+        key = str(topic.get("id", ""))
+        svg = svgs.get(key, "") if _shows(w, key) else ""
         cards += (f'<article class="card" id="topic-{i}"><h3>{v.t(topic.get("title"))}</h3>{v.ul(topic.get("lines"))}'
                   + (f"<figure>{svg}</figure>" if svg else "") + "</article>")
     return f"""<!doctype html>

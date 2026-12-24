@@ -54,6 +54,7 @@ def test_brief_errors_accepts_a_faithful_brief():
     (changed(implications="문자열"), "implications"),
     (changed(background="한 단락"), "background"),
     (changed(takeaways="한 줄"), "takeaways"),
+    (changed(figures="t1"), "figures"),
     (changed(wrapup=[{"lead": "방향", "text": "예전 형식"}]), "wrapup 1번째"),
     (changed(topics=[{"id": "t1", "title": "x", "lines": "문자열"}]), "topics 1번째"),
     (changed(points=[{"n": 1, "title": "x", "lines": [" "]}]), "points 1번째"),
@@ -64,7 +65,7 @@ def test_brief_errors_reports_dropped_or_altered_items(bad, word):
 
 async def test_write_brief_asks_again_with_the_errors():
     llm = FakeChatModel(responses=[ai(json.dumps(changed(topics=[]))), ai("```json\n" + json.dumps(BRIEF, ensure_ascii=False) + "\n```")])
-    assert await B.write_brief(llm, INP, FINAL, {}) == BRIEF
+    assert await B.write_brief(llm, INP, FINAL, {}, {}) == BRIEF
     assert "topics" in message_text(llm.calls[1][-1])
     system, user = llm.calls[0]
     assert "확정 정도" in message_text(system) and "금요일 완료" in message_text(user)
@@ -72,9 +73,9 @@ async def test_write_brief_asks_again_with_the_errors():
 
 async def test_write_brief_recovers_from_broken_json_and_gives_up_after_two_tries():
     llm = FakeChatModel(responses=[ai("{broken"), ai(json.dumps(BRIEF))])
-    assert await B.write_brief(llm, INP, FINAL, {}) == BRIEF
+    assert await B.write_brief(llm, INP, FINAL, {}, {}) == BRIEF
     with pytest.raises(ValueError, match="topics"):
-        await B.write_brief(FakeChatModel(responses=[ai(json.dumps(changed(topics=[])))] * 2), INP, FINAL, {})
+        await B.write_brief(FakeChatModel(responses=[ai(json.dumps(changed(topics=[])))] * 2), INP, FINAL, {}, {})
 
 
 def test_one_line_is_text_and_several_lines_are_bullets():
@@ -108,6 +109,27 @@ def test_render_leaves_out_empty_sections():
 async def test_brief_figure_number_opens_the_topic_card():
     badge = '<circle cx="20" cy="20" r="12"/><text x="20" y="25" font-size="15" text-anchor="middle">1</text></svg>'
     final = {**FINAL, "points": [{**FINAL["points"][0], "topic": "t1"}]}
-    short = await B.write_brief(FakeChatModel(responses=[ai(json.dumps(BRIEF))]), INP, final, {})
+    short = await B.write_brief(FakeChatModel(responses=[ai(json.dumps(BRIEF))]), INP, final, {}, {})
     html = B.render_brief(INP, short, {"overview-wide": SVG.replace("</svg>", badge)}, "")
     assert 'href="#topic-1"' in html and '<article class="card" id="topic-1">' in html and 'href="#point-' not in html
+
+
+FIGURES = {"overview-wide": SVG, "t1": SVG.replace("흐름", "배포 순서").replace(' class="ov-wide"', "")}
+
+
+@pytest.mark.parametrize("figures, count", [(["t1"], 2), ([], 1), (["없는 그림"], 1), (None, 2)])
+def test_overview_is_always_shown_and_topic_figures_only_when_chosen(figures, count):
+    html = B.render_brief(INP, changed(figures=figures), FIGURES, CSS)
+    assert validate_html(html) == []
+    assert html.count("<svg") == count
+    assert "<h2>전체 구조" in html and 'id="point-1"' in html and "알림은 분리" in html
+
+
+async def test_write_brief_shows_the_model_what_each_figure_says():
+    llm = FakeChatModel(responses=[ai(json.dumps(changed(figures=[])))])
+    final = {**FINAL, "overview_caption": "왼쪽부터 읽습니다"}
+    short = await B.write_brief(llm, INP, final, {}, {**FIGURES, "overview-tall": ""})
+    user = message_text(llm.calls[0][-1])
+    assert short["figures"] == []
+    assert "- `overview`: (늘 들어감) 왼쪽부터 읽습니다" in user and "- `t1`" in user and "배포 순서" in user
+    assert B.figure_list(final, {"t1": ""}) == "(없음)"
