@@ -28,6 +28,10 @@ const withPWA = withPWAInit({
   workboxOptions: {
     runtimeCaching: [
       {
+        urlPattern: ({ url }) => url.pathname.endsWith('/archive'),
+        handler: 'NetworkOnly',
+      },
+      {
         urlPattern: ({ url }) =>
           url.hostname === 'huggingface.co' && url.pathname.endsWith('.gguf'),
         handler: 'NetworkOnly',

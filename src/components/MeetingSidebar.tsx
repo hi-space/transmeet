@@ -249,6 +249,16 @@ export default function MeetingSidebar({
             className={`h-[18px] w-[18px] ${isCreating ? 'animate-spin' : ''}`}
           />
         </button>
+        <a
+          href="/archive/"
+          target="_blank"
+          rel="noopener"
+          className="ui-icon-button"
+          aria-label="회의 보관함 (새 탭)"
+          title="회의 보관함 (새 탭)"
+        >
+          <Icon name="archive" />
+        </a>
         <span className="mt-1 text-[0.6875rem] tabular-nums text-muted">{meetings.length}</span>
       </div>
     )
@@ -316,6 +326,17 @@ export default function MeetingSidebar({
           />
           {isCreating ? '회의 만드는 중…' : '새 회의'}
         </button>
+        <a
+          href="/archive/"
+          target="_blank"
+          rel="noopener"
+          className="flex items-center gap-2.5 rounded-md px-3 py-1.5 text-xs font-medium text-ink hover:bg-panel"
+          aria-label="회의 보관함 (새 탭)"
+        >
+          <Icon name="archive" />
+          회의 보관함
+          <Icon name="arrowRight" className="ml-auto h-3.5 w-3.5 text-muted" />
+        </a>
         <div className="relative">
           <Icon
             name="search"

@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import crypto from 'node:crypto'
+import { loadTypeScript } from './helpers/loadTypeScript.mjs'
+
+class Command {
+  constructor(input) {
+    this.input = input
+  }
+}
+class GetCommand extends Command {}
+class QueryCommand extends Command {}
+class UpdateCommand extends Command {}
+class TransactWriteCommand extends Command {}
+class BatchGetCommand extends Command {}
+class SearchVectorsCommand extends Command {}
+class InvokeModelCommand extends Command {}
+
+const timestamp = '2026-12-01T09:00:00Z'
+const question = '출시를 미룬 이유가 뭐였지?'
+const utterance = (id, originalText, speaker = 'speaker1') => ({
+  id,
+  timestamp,
+  originalText,
+  speaker,
+})
+const { passages, passageId } = loadTypeScript('infra/lambda/archive/passages.ts', {
+  'node:crypto': crypto,
+})
+
+test('chunk boundaries preserve offsets across long multilingual speech, pauses, and notes', () => {
+  const long = '가'.repeat(479) + '🙂' + '나'.repeat(481)
+  const msgs = [
+    utterance('long', long),
+    utterance('note', 'private', 'me'),
+    { ...utterance('private', 'secret'), noteOnly: true },
+    { ...utterance('later', '후속 회의'), timestamp: '2026-12-01T10:00:00Z' },
+  ]
+  const chunks = passages(msgs)
+  assert.ok(chunks.every((c) => c.refs.length <= 3 && !/private|secret|\uFFFD/.test(c.text)))
+  assert.equal(
+    chunks
+      .filter((c) => c.refs[0].id === 'long')
+      .map((c) => c.text)
+      .join(''),
+    long
+  )
+  assert.equal(chunks.at(-1).text, '후속 회의')
+  for (const c of chunks) {
+    const reordered = c.refs.map(({ id, timestamp, start, end }) => ({ end, start, timestamp, id }))
+    assert.equal(passageId(reordered, c.text), c.chunkId)
+  }
+})
+
+function archiveFixture(t) {
+  process.env.VECTOR_TABLE = 'vectors'
+  t.after(() => {
+    delete process.env.VECTOR_TABLE
+  })
+  Object.assign(process.env, {
+    ARCHIVE_TABLE: 'archive',
+    MESSAGES_TABLE: 'messages',
+    MEETINGS_TABLE: 'meetings',
+  })
+  const meeting = {
+    meetingId: 'm1',
+    userId: 'owner',
+    title: '제품 점검',
+    createdAt: '2026-12-01',
+    updatedAt: 'v1',
+    messageCount: 3,
+  }
+  const messages = [
+    utterance('a', '검증을 마칠 때까지 배포를 보류하자.'),
+    utterance('b', '결제 실패 시나리오가 남았다.'),
+    utterance('x', '사적인 메모', 'me'),
+  ]
+  const state = {
+    cache: null,
+    vectors: new Map(),
+    messages,
+    batches: [],
+    queries: [],
+    outage: false,
+    beforeIndexWrite: null,
+  }
+  const bedrock = {
+    async send({ input }) {
+      const body = JSON.parse(input.body)
+      state.batches.push(body)
+      if (state.embeddingOutage) throw new Error('Bedrock unavailable')
+      assert.equal(input.modelId, 'cohere.embed-v4:0')
+      assert.equal(body.output_dimension, 512)
+      assert.ok(body.texts.every((s) => !s.includes('사적인 메모')))
+      return {
+        body: Buffer.from(
+          JSON.stringify({ embeddings: { float: body.texts.map(() => Array(512).fill(0.025)) } })
+        ),
+      }
+    },
+  }
+  const db = {
+    async send(command) {
+      const p = command.input
+      if (command instanceof GetCommand) {
+        assert.ok(p.ConsistentRead)
+        return { Item: p.TableName === 'archive' ? state.cache : meeting }
+      }
+      if (command instanceof QueryCommand) {
+        if (p.IndexName) return { Items: [{ meetingId: 'm1' }] }
+        if (p.TableName === 'messages') return { Items: state.messages }
+        return { Items: Array.from(state.vectors.values()) }
+      }
+      if (command instanceof TransactWriteCommand) {
+        const [check, ...actions] = p.TransactItems
+        if (check.ConditionCheck.TableName === 'meetings') {
+          state.cache = actions[0].Put.Item
+          return {}
+        }
+        state.beforeIndexWrite?.()
+        const values = check.ConditionCheck.ExpressionAttributeValues
+        if (
+          values
+            ? state.cache?.revision !== values[':rev'] || state.cache?.userId !== values[':owner']
+            : state.cache
+        ) {
+          throw Object.assign(new Error(), {
+            CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
+          })
+        }
+        for (const op of actions) {
+          if (op.Put) state.vectors.set(op.Put.Item.chunkId, op.Put.Item)
+          if (op.Delete) state.vectors.delete(op.Delete.Key.chunkId)
+          if (op.Update)
+            state.vectors.get(op.Update.Key.chunkId).revision =
+              op.Update.ExpressionAttributeValues[':rev']
+        }
+        return {}
+      }
+      if (command instanceof UpdateCommand) {
+        assert.equal(p.ExpressionAttributeValues[':rev'], state.cache.revision)
+        if (p.UpdateExpression.startsWith('SET vectorFailedAt'))
+          state.cache.vectorFailedAt = Date.now()
+        else {
+          state.cache.vectorRevision = state.cache.revision
+          delete state.cache.vectorFailedAt
+        }
+        return {}
+      }
+      if (command instanceof SearchVectorsCommand) {
+        state.queries.push(p)
+        if (state.outage) throw new Error('Vector service offline')
+        assert.equal(p.IndexName, 'passages-cohere-v4-512')
+        assert.deepEqual(p.ExpressionAttributeValues, { ':owner': 'owner', ':m0': 'm1' })
+        assert.match(p.SearchConditionExpression, /^#owner = :owner AND meetingId IN \(:m0\)$/)
+        assert.equal(p.SearchVector.length, 512)
+        const row = Array.from(state.vectors.values())[0]
+        return {
+          SearchResults: [
+            { Item: { ...row, userId: 'stranger' }, Score: 0 },
+            { Item: { ...row, revision: 'superseded' }, Score: 0.01 },
+            { Item: { ...row, meetingId: 'other-page' }, Score: 0.02 },
+            { Item: row, Score: state.distance ?? 0.52 },
+          ],
+        }
+      }
+      if (command instanceof BatchGetCommand) {
+        const req = p.RequestItems.messages
+        assert.ok(req.ConsistentRead)
+        const data = req.Keys.flatMap(({ meetingId, sk }) => {
+          assert.equal(meetingId, 'm1')
+          const m = messages.find((m) => m.timestamp + '#' + m.id === sk)
+          return m ? [{ meetingId, sk, ...m }] : []
+        })
+        return { Responses: { messages: data } }
+      }
+      throw new Error('Unexpected SDK command ' + command.constructor.name)
+    },
+  }
+  const deps = {
+    '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
+    'node:crypto': crypto,
+    '@aws-sdk/lib-dynamodb': {
+      DynamoDBDocumentClient: { from: () => db },
+      GetCommand,
+      QueryCommand,
+      UpdateCommand,
+      TransactWriteCommand,
+      BatchGetCommand,
+      SearchVectorsCommand,
+    },
+    '@aws-sdk/client-bedrock-runtime': {
+      BedrockRuntimeClient: class {
+        send(command) {
+          return bedrock.send(command)
+        }
+      },
+      InvokeModelCommand,
+    },
+  }
+  const { handler: search } = loadTypeScript('infra/lambda/archive/index.ts', deps)
+  const { handler: index } = loadTypeScript('infra/lambda/archive/indexPassages.ts', deps)
+  return {
+    state,
+    meeting,
+    query: async (q = '', other = {}) => {
+      const r = await search({
+        queryStringParameters: { q, ...other },
+        requestContext: { authorizer: { claims: { sub: 'owner' } } },
+      })
+      assert.equal(r.statusCode, 200)
+      return JSON.parse(r.body)
+    },
+    index: () => index({ Records: [{ dynamodb: { Keys: { meetingId: { S: 'm1' } } } }] }),
+  }
+}
+
+test('cold archive, stream indexing, semantic-only evidence, model reuse and keyword fallback', async (t) => {
+  const { state, meeting, query, index } = archiveFixture(t)
+  const cold = await query(question)
+  assert.deepEqual(cold.results, [])
+  assert.equal(cold.semanticStatus, 'indexing')
+  await index()
+  await index()
+  const found = await query(question)
+  assert.equal(found.semanticStatus, 'ready')
+  assert.equal(found.results[0].semanticSimilarity, 0.48)
+  assert.deepEqual(
+    found.results[0].evidence.map((e) => e.messageId),
+    ['a', 'b']
+  )
+  assert.equal(state.vectors.size, 1)
+  assert.equal(JSON.stringify(Array.from(state.vectors.values())).includes('결제'), false)
+  assert.deepEqual((await query(question, { topic: '없는주제' })).results, [])
+  assert.deepEqual(
+    state.batches.map((b) => b.input_type),
+    ['search_document', 'search_query']
+  )
+  meeting.title = '변경된 제목'
+  assert.equal((await query(question)).semanticStatus, 'indexing')
+  await index()
+  assert.equal(state.batches.filter((b) => b.input_type === 'search_document').length, 1)
+  state.distance = 0.95
+  assert.equal((await query(question)).results.length, 0)
+  state.outage = true
+  const lexical = await query('결제')
+  assert.equal(lexical.semanticStatus, 'unavailable')
+  assert.equal(lexical.results[0].evidence[0].messageId, 'b')
+})
+
+test('reject stale citations, purge deleted revisions, and prevent resurrection by old workers', async (t) => {
+  const { state, index, query } = archiveFixture(t)
+  await query()
+  await index()
+  state.messages[1].originalText = '수정된 발언'
+  assert.deepEqual((await query(question)).results, [])
+  state.cache = null
+  await index()
+  assert.equal(state.vectors.size, 0)
+  await query()
+  state.beforeIndexWrite = () => {
+    state.cache = null
+  }
+  await index()
+  assert.equal(state.vectors.size, 0)
+})
+
+test('embedding failures serve keyword results and a successful worker retry clears the error', async (t) => {
+  const { state, index, query } = archiveFixture(t)
+  await query()
+  state.embeddingOutage = true
+  await assert.rejects(index(), /Bedrock unavailable/)
+  const degraded = await query('결제')
+  assert.equal(degraded.semanticStatus, 'unavailable')
+  assert.equal(degraded.results[0].meetingId, 'm1')
+  state.embeddingOutage = false
+  await index()
+  assert.equal((await query(question)).semanticStatus, 'ready')
+})

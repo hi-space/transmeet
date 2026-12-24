@@ -1,0 +1,363 @@
+'use client'
+
+import { Suspense, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import AuthScreen from '@/components/AuthScreen'
+import BrandLogo from '@/components/BrandLogo'
+import Icon from '@/components/ui/Icon'
+import { useAuth } from '@/context/AuthContext'
+import { api, apiErrorMessage } from '@/lib/api'
+import {
+  archiveMeetingUrl,
+  buildArchiveDocument,
+  compareArchiveResults,
+  searchArchive,
+  type ArchivePage,
+  type ArchiveQuery,
+  type ArchiveResult,
+} from '@/lib/archive'
+import { MOCK_MEETINGS } from '@/lib/demoMeetings'
+
+function archiveUrl(query: ArchiveQuery) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  return params.size ? '/archive/?' + params : '/archive/'
+}
+
+function demoPage(query: ArchiveQuery) {
+  const docs = MOCK_MEETINGS.map((m) =>
+    buildArchiveDocument(
+      {
+        meetingId: m.id,
+        title: m.title,
+        createdAt: m.startedAt,
+        summary: m.summary,
+        brief: m.brief,
+      },
+      m.messages.map((s) => ({ ...s, originalText: s.original, translatedText: s.translation }))
+    )
+  )
+  const source = docs.find((d) => d.meetingId === query.relatedTo)
+  if (query.relatedTo && !source)
+    throw new Error('API 404: {"error":"기준 회의를 찾을 수 없습니다."}')
+  return searchArchive(docs, query, source)
+}
+
+const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+const time = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+function formatDate(value: string, formatter: Intl.DateTimeFormat) {
+  const ms = Date.parse(value)
+  return Number.isFinite(ms) ? formatter.format(ms) : ''
+}
+
+function MeetingRow({ item, query }: { item: ArchiveResult; query: ArchiveQuery }) {
+  const labels = item.topics.filter((t) => item.matchedTopics.includes(t.key)).map((t) => t.label)
+  return (
+    <li className="border-b border-subtle py-6 first:pt-4">
+      <div className="flex items-center justify-between gap-4 text-xs text-muted">
+        <time dateTime={item.createdAt}>{formatDate(item.createdAt, day) || '날짜 없음'}</time>
+        <Link
+          prefetch={false}
+          href={archiveUrl({ relatedTo: item.meetingId })}
+          className="inline-flex items-center gap-1 hover:underline"
+        >
+          관련 회의
+          <Icon name="arrowRight" className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <h3 className="mt-2 break-words text-lg font-semibold leading-snug text-ink">
+        <a href={archiveMeetingUrl(item.meetingId)} className="hover:underline">
+          {item.title}
+        </a>
+      </h3>
+      {query.relatedTo && labels.length > 0 && (
+        <p className="mt-2 text-xs font-medium text-ink">함께 다룬 주제 · {labels.join(', ')}</p>
+      )}
+      {item.semanticSimilarity !== undefined && (
+        <p className="mt-2 text-xs font-medium text-accent-700 dark:text-accent-300">
+          질문과 의미가 가까운 발언
+        </p>
+      )}
+      {item.overview && (
+        <p className="mt-2 line-clamp-2 break-words text-sm leading-relaxed text-muted">
+          {item.overview}
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+        {item.topics.slice(0, 4).map((t) => (
+          <Link
+            key={t.key}
+            prefetch={false}
+            className="text-xs text-accent-700 hover:underline dark:text-accent-300"
+            href={archiveUrl({ ...query, topic: t.key })}
+          >
+            #{t.label}
+          </Link>
+        ))}
+      </div>
+      {item.evidence.length > 0 && (
+        <ul className="mt-3 space-y-2 border-l-2 border-accent-300 pl-3">
+          {item.evidence.map((e) => (
+            <li key={e.messageId}>
+              <a
+                href={archiveMeetingUrl(item.meetingId, e.messageId)}
+                className="group block rounded-sm text-sm text-ink"
+                aria-label={`근거 발언 열기 · ${e.quote}`}
+              >
+                <span className="mr-2 text-xs tabular-nums text-muted">
+                  {formatDate(e.timestamp, time)}
+                </span>
+                <span className="break-words group-hover:underline">{e.quote}</span>
+                {e.translation && (
+                  <span className="mt-0.5 block break-words text-xs text-muted">
+                    {e.translation}
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
+  const router = useRouter()
+  const query = { q, topic, relatedTo }
+  const [input, setInput] = useState(q)
+  const [items, setItems] = useState<ArchiveResult[]>([])
+  const [topics, setTopics] = useState<ArchivePage['topics']>([])
+  const [source, setSource] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  const [semanticStatus, setSemanticStatus] = useState<ArchivePage['semanticStatus']>()
+  const [attempt, setAttempt] = useState(0)
+  const [allTopics, setAllTopics] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      setBusy(true)
+      setError('')
+      setItems([])
+      setTopics([])
+      setSemanticStatus(undefined)
+      let semantic: ArchivePage['semanticStatus']
+      const results = new Map<string, ArchiveResult>()
+      const facets = new Map<string, ArchivePage['topics'][number]>()
+      const params = new URLSearchParams({ q, topic, relatedTo })
+      do {
+        const page = process.env.NEXT_PUBLIC_API_ENDPOINT
+          ? await api.archive(params, controller.signal)
+          : demoPage({ q, topic, relatedTo })
+        if (controller.signal.aborted) return
+        if (
+          page.semanticStatus === 'unavailable' ||
+          (page.semanticStatus === 'indexing' && semantic !== 'unavailable')
+        ) {
+          semantic = page.semanticStatus
+        }
+        setSemanticStatus(semantic)
+        for (const row of page.results) results.set(row.meetingId, row)
+        for (const t of page.topics) {
+          facets.set(t.key, { ...t, count: (facets.get(t.key)?.count ?? 0) + t.count })
+        }
+        setItems(Array.from(results.values()).sort(compareArchiveResults))
+        setTopics(
+          Array.from(facets.values()).sort(
+            (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
+          )
+        )
+        setSource(page.sourceTitle || '')
+        if (!page.nextCursor) break
+        params.set('cursor', page.nextCursor)
+      } while (!controller.signal.aborted)
+    }
+    load()
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(apiErrorMessage(e, '회의를 불러오지 못했습니다.'))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false)
+      })
+    return () => controller.abort()
+  }, [q, topic, relatedTo, attempt])
+
+  useEffect(() => {
+    if (busy || error || semanticStatus !== 'indexing' || attempt >= 3) return
+    const timer = setTimeout(() => setAttempt((n) => n + 1), 4000 * (attempt + 1))
+    return () => clearTimeout(timer)
+  }, [busy, error, semanticStatus, attempt])
+
+  const topicLabel = topics.find((t) => t.key === topic)?.label || topic
+  return (
+    <main className="mx-auto max-w-5xl px-5 pb-20 pt-8 sm:px-10 sm:pt-14">
+      <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">회의 보관함</h1>
+      <form
+        role="search"
+        className="mt-6 flex items-center gap-3 rounded-lg border border-subtle bg-panel px-3 py-2 focus-within:ring-2 focus-within:ring-accent-500"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (input.trim() === q) setAttempt((n) => n + 1)
+          else router.push(archiveUrl({ ...query, q: input.trim() }))
+        }}
+      >
+        <Icon name="search" className="ml-1 h-5 w-5 text-muted" />
+        <input
+          aria-label="보관함 검색"
+          type="search"
+          maxLength={320}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="프로젝트, 주제 또는 질문으로 검색"
+          className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
+        />
+        <button className="ui-button ui-button-primary min-h-9 px-4 text-xs">검색</button>
+      </form>
+      <div className="mt-8 grid min-w-0 gap-6 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-10">
+        <nav aria-label="주제별 회의" className="min-w-0 sm:border-r sm:border-subtle sm:pr-5">
+          <h2 className="mb-3 text-xs font-semibold text-muted">주제별 보기</h2>
+          <div className="flex flex-wrap items-start gap-1.5 sm:flex-col">
+            {[
+              { key: '', label: '전체 주제', count: 0 },
+              ...(allTopics ? topics : topics.slice(0, 8)),
+            ].map((t) => (
+              <Link
+                key={t.key}
+                href={archiveUrl({ ...query, topic: t.key })}
+                prefetch={false}
+                aria-current={topic === t.key ? 'true' : undefined}
+                className={`inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:text-ink'}`}
+              >
+                <span className="truncate">{t.label}</span>
+                {!!t.count && <span className="text-xs tabular-nums">{t.count}</span>}
+              </Link>
+            ))}
+          </div>
+          {topics.length > 8 && (
+            <button
+              type="button"
+              className="mt-2 px-2.5 py-1 text-xs text-muted hover:underline"
+              aria-expanded={allTopics}
+              onClick={() => setAllTopics(!allTopics)}
+            >
+              {allTopics ? '주제 접기' : `주제 ${topics.length - 8}개 더 보기`}
+            </button>
+          )}
+        </nav>
+        <section aria-label="검색 결과" className="min-w-0">
+          {relatedTo && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
+              <span>기준 회의 · {source || '조회 중'}</span>
+              <Link href={archiveUrl({ q, topic })} aria-label="관련 회의 조건 해제">
+                <Icon name="close" />
+              </Link>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between gap-2 border-b border-subtle pb-3">
+            <h2 className="min-w-0 break-words text-base font-semibold text-ink">
+              {topicLabel || (relatedTo ? '관련 회의' : q ? '검색 결과' : '전체 회의')}
+              <span className="ml-2 text-sm font-normal tabular-nums text-muted">
+                {items.length}
+              </span>
+            </h2>
+            {(q || topic || relatedTo) && (
+              <Link href="/archive/" className="shrink-0 text-xs text-muted hover:underline">
+                전체 보기
+              </Link>
+            )}
+          </div>
+          {busy && (
+            <p role="status" className="mt-4 text-sm text-muted">
+              회의 기록을 확인하고 있습니다…
+            </p>
+          )}
+          {error && (
+            <div role="alert" className="mt-5 text-sm text-ink">
+              {error}
+              <button
+                className="ui-button ui-button-secondary ml-2"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                다시 시도
+              </button>
+            </div>
+          )}
+          {!busy && !error && semanticStatus && (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted"
+            >
+              {semanticStatus === 'indexing'
+                ? '일부 회의의 의미 검색을 준비하고 있습니다.'
+                : '일부 회의에서 의미 검색을 사용할 수 없습니다. 키워드 검색 결과를 표시합니다.'}
+              <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>
+                결과 새로고침
+              </button>
+            </div>
+          )}
+          {!busy && !error && !items.length && semanticStatus !== 'indexing' && (
+            <p className="py-12 text-sm text-muted">
+              {relatedTo
+                ? '함께 다룬 주제가 있는 회의를 찾지 못했습니다.'
+                : q || topic
+                  ? '검색 조건에 맞는 회의가 없습니다.'
+                  : '저장된 회의가 없습니다.'}
+            </p>
+          )}
+          <ul>
+            {items.map((item) => (
+              <MeetingRow key={item.meetingId} item={item} query={query} />
+            ))}
+          </ul>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function ArchiveRoute() {
+  const params = useSearchParams()
+  const { user, isLoading, setUser } = useAuth()
+  if (process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID) {
+    if (isLoading)
+      return (
+        <p role="status" className="p-8 text-muted">
+          로그인 상태 확인 중…
+        </p>
+      )
+    if (!user) return <AuthScreen onAuth={setUser} />
+  }
+  return (
+    <div className="h-dvh overflow-y-auto bg-panel">
+      <header className="flex h-16 items-center justify-between gap-4 border-b border-subtle px-5 sm:px-10">
+        <BrandLogo />
+        <a href="/?from=archive" className="ui-button ui-button-secondary text-xs">
+          <Icon name="mic" />
+          녹음 화면
+        </a>
+      </header>
+      <ArchiveBrowser
+        key={user?.getUsername() + params.toString()}
+        q={params.get('q') || ''}
+        topic={params.get('topic') || ''}
+        relatedTo={params.get('relatedTo') || ''}
+      />
+    </div>
+  )
+}
+
+export default function Archive() {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="p-8 text-muted">
+          보관함을 여는 중…
+        </p>
+      }
+    >
+      <ArchiveRoute />
+    </Suspense>
+  )
+}

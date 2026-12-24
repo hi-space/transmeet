@@ -625,12 +625,16 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
         }
         // 대화를 먼저 지운다. 실패하면 던져서 500 으로 끝내고 미팅 항목은 남긴다(재시도 가능).
         await deleteMessages(ddb, meetingId)
-        await ddb.send(
-          new DeleteCommand({
-            TableName: process.env.MEETINGS_TABLE,
-            Key: { meetingId },
-          })
-        )
+        const meetingKey = { TableName: process.env.MEETINGS_TABLE, Key: { meetingId } }
+        if (process.env.ARCHIVE_TABLE) {
+          // Atomic with the indexer's ownership check, including concurrent archive reads.
+          await ddb.send(new TransactWriteCommand({ TransactItems: [
+            { Delete: meetingKey },
+            { Delete: { TableName: process.env.ARCHIVE_TABLE, Key: { meetingId } } },
+          ] }))
+        } else {
+          await ddb.send(new DeleteCommand(meetingKey))
+        }
         return respond(204, '')
       }
 

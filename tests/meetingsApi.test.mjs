@@ -211,6 +211,24 @@ test('POST /meetings stores no messages attribute', async () => {
   assert.equal(body.messageCount, 0)
 })
 
+test('deleting a meeting also removes its archive record in the final transaction', async (t) => {
+  const previous = process.env.ARCHIVE_TABLE
+  process.env.ARCHIVE_TABLE = 'archive'
+  t.after(() => {
+    if (previous === undefined) delete process.env.ARCHIVE_TABLE
+    else process.env.ARCHIVE_TABLE = previous
+  })
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const res = await call('DELETE', '/meetings/{id}')
+  assert.equal(res.statusCode, 204)
+  const last = sent.at(-1)
+  assert.ok(last instanceof TransactWriteCommand)
+  assert.deepEqual(last.input.TransactItems.map((op) => op.Delete), [
+    { TableName: 'transmeet-meetings', Key: { meetingId: 'm1' } },
+    { TableName: 'archive', Key: { meetingId: 'm1' } },
+  ])
+})
+
 test('DELETE deletes messages before the meeting item', async () => {
   const { call, sent } = setup({ meetingItem: ownedMeeting() })
   const res = await call('DELETE', '/meetings/{id}')

@@ -96,6 +96,7 @@ function mergeLoadedMessages(messages: Message[]): Message[] {
     ) {
       acc[acc.length - 1] = {
         ...last,
+        sourceIds: [...(last.sourceIds ?? [last.id]), msg.id],
         original: [last.original, msg.original].filter(Boolean).join(' '),
         translation: [last.translation, msg.translation].filter(Boolean).join(' '),
         startedAt: last.startedAt ?? last.timestamp,
@@ -249,6 +250,8 @@ export function apiErrorMessage(cause: unknown, fallback: string): string {
 // ─── API client ─────────────────────────────────────────────────────────────
 
 export const api = {
+  archive: (params: URLSearchParams, signal?: AbortSignal) =>
+    apiFetch<import('./archive').ArchivePage>(`/archive?${params}`, { signal, cache: 'no-store' }),
   meetings: {
     list: () => apiFetch<ApiMeeting[]>('/meetings'),
     get: (id: string) => apiFetch<ApiMeeting>(`/meetings/${id}`),

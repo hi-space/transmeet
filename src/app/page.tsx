@@ -10,6 +10,7 @@ import {
   type CSSProperties,
 } from 'react'
 import Header from '@/components/Header'
+import { MOCK_MEETINGS } from '@/lib/demoMeetings'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -90,58 +91,6 @@ const PAGE_GEN_TIMEOUT_MS = 31 * 60 * 1000 // 하네스 TimeoutSeconds(1800) + �
 const PAGE_GEN_TIMEOUT_MESSAGE = '응답이 없습니다. 미팅을 다시 열어 확인하세요'
 const PAGE_GEN_POLL_MS = 20 * 1000
 const PAGE_GEN_CLOCK_SKEW_MS = 5 * 60 * 1000
-
-const MOCK_MEETINGS: Meeting[] = [
-  {
-    id: 'm1',
-    title: 'Product Review',
-    startedAt: '2026-03-17T09:00:00',
-    messages: [
-      {
-        id: '1',
-        speaker: 'speaker1',
-        original: "Good morning everyone, let's get started with today's product review.",
-        translation: '좋은 아침입니다 여러분, 오늘 제품 리뷰를 시작하겠습니다.',
-        timestamp: '2026-03-17T09:01:00',
-      },
-      {
-        id: '2',
-        speaker: 'me',
-        original: 'Good morning! Ready when you are.',
-        translation: '좋은 아침이에요! 언제든지 준비됐습니다.',
-        timestamp: '2026-03-17T09:01:30',
-      },
-      {
-        id: '3',
-        speaker: 'speaker2',
-        original: "I've prepared the Q1 dashboard. Let me share my screen.",
-        translation: '1분기 대시보드를 준비했습니다. 화면을 공유할게요.',
-        timestamp: '2026-03-17T09:02:00',
-      },
-    ],
-    summary: `## 회의 개요\n- 주제: Q1 제품 리뷰\n- 참석자: Speaker 1 (발표자), Me (참석자), Speaker 2\n\n## 주요 논의 사항\n- Q1 대시보드 공유 및 전환율 검토\n\n## 결정 사항\n- Q1 전환율 12% 증가 확인\n- 온보딩 재설계가 주요 성과 요인으로 인정\n\n## Action Items\n- Q2 목표: 전환율 최적화 진행`,
-  },
-  {
-    id: 'm2',
-    title: 'Design Sync',
-    startedAt: '2026-03-16T14:00:00',
-    messages: [
-      {
-        id: '4',
-        speaker: 'speaker1',
-        original: 'The new design system looks fantastic!',
-        translation: '새 디자인 시스템이 정말 훌륭합니다!',
-        timestamp: '2026-03-16T14:01:00',
-      },
-    ],
-  },
-  {
-    id: 'm3',
-    title: 'Team Standup',
-    startedAt: '2026-03-15T10:00:00',
-    messages: [],
-  },
-]
 
 // ─── Audio helpers ──────────────────────────────────────────────────────────
 
@@ -443,6 +392,12 @@ export default function Home() {
   const openedMeetingIdsRef = useRef(new Set<string>())
   const deletedMeetingIdsRef = useRef(new Set<string>())
 
+  const [archiveJump, setArchiveJump] = useState<{ meetingId: string; messageId: string } | null>(
+    null
+  )
+  const [archiveVoiceMeeting, setArchiveVoiceMeeting] = useState('')
+  const conversationVisible =
+    settings.showConversation || (!!activeMeetingId && archiveVoiceMeeting === activeMeetingId)
   const activeMeeting = meetings.find((m) => m.id === activeMeetingId)
   // An STT bubble already contains committed speech. Speculative partials live in pendingTranscript.
   const replyUtterance = useMemo(() => {
@@ -455,6 +410,21 @@ export default function Home() {
     return ''
   }, [activeMeeting?.messages])
   const activeMeetingLoadState = meetingLoadStates[activeMeetingId]
+  useEffect(() => {
+    if (!archiveJump || archiveJump.meetingId !== activeMeeting?.id || activeMeetingLoadState)
+      return
+    const message = activeMeeting.messages.find(
+      (m) => m.id === archiveJump.messageId || m.sourceIds?.includes(archiveJump.messageId)
+    )
+    if (message) {
+      setArchiveVoiceMeeting(activeMeeting.id)
+      setActiveTab('voice')
+      setMessageJump({ id: message.id, target: 'voice' })
+    } else {
+      setRecordingNotice('원래 발언을 찾을 수 없어 회의만 열었습니다.')
+    }
+    setArchiveJump(null)
+  }, [archiveJump, activeMeeting, activeMeetingLoadState])
   const activeMeetingInfoLoadState = meetingInfoLoadStates[activeMeetingId]
   const handleBriefUpdate = useCallback((meetingId: string, brief: MeetingBrief) => {
     setMeetings((prev) =>
@@ -583,7 +553,16 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    if (!HAS_API) return
+    if (!HAS_API) {
+      const params = new URLSearchParams(window.location.search)
+      const id = params.get('meeting')
+      if (id && MOCK_MEETINGS.some((m) => m.id === id)) {
+        setActiveMeetingId(id)
+        const messageId = params.get('message')
+        if (messageId) setArchiveJump({ meetingId: id, messageId })
+      }
+      return
+    }
     // 목록은 사용자별이다 — 인증을 마친 뒤에 한 번 불러온다.
     if (HAS_COGNITO && !user) return
     // StrictMode 는 개발 중 effect 를 두 번 실행한다 — 회의가 두 개 생기지 않도록 막는다
@@ -591,7 +570,10 @@ export default function Home() {
     didInitRef.current = true
 
     async function init() {
-      let linked = new URLSearchParams(window.location.search).get('meeting')
+      const params = new URLSearchParams(window.location.search)
+      const requested = params.get('meeting')
+      const fromArchive = params.get('from') === 'archive'
+      let linked = requested
       // WebKit can recreate the page while the native microphone keeps its original meeting.
       if (iosRecordingChannel()) {
         const restored = await iosRecordingCommand('status').catch(() => null)
@@ -599,7 +581,7 @@ export default function Home() {
         linked = restored?.meetingId || linked
         if (restored?.meetingId) setActiveMeetingId(restored.meetingId)
       }
-      if (linked) window.history.replaceState(null, '', window.location.pathname)
+      if (linked && !fromArchive) window.history.replaceState(null, '', window.location.pathname)
 
       // 목록과 새 회의 생성은 서로 기다리지 않는다. 도착한 결과부터 화면에 반영한다.
       const listRequest = api.meetings
@@ -613,6 +595,17 @@ export default function Home() {
           if (linked && list.some((m) => m.id === linked)) {
             setActiveMeetingId((current) => current || linked)
             loadMeetingMessages(linked)
+            const messageId = params.get('message')
+            if (fromArchive && requested === linked) {
+              if (messageId) setArchiveJump({ meetingId: linked, messageId })
+              else {
+                setRightPanel('summary')
+                setSummaryOpen(true)
+                setActiveTab('summary')
+              }
+            }
+          } else if (fromArchive && requested) {
+            setMeetingListError('선택한 회의를 찾을 수 없습니다.')
           }
           return list
         })
@@ -621,6 +614,13 @@ export default function Home() {
           throw error
         })
         .finally(() => setIsLoadingMeetings(false))
+
+      if (fromArchive && requested) {
+        // Opening evidence must not create a meeting or prune another recording tab's empty meeting.
+        setIsCreatingMeeting(false)
+        await listRequest.catch(() => {})
+        return
+      }
 
       // 이전 회의에 이어 붙지 않도록 새 회의를 준비하되, 사용자가 고른 회의는 유지한다.
       const createRequest = api.meetings
@@ -658,6 +658,9 @@ export default function Home() {
         setActiveMeetingId((current) => current || fallback.id)
         if (fallback.id !== created.id) loadMeetingMessages(fallback.id)
       }
+
+      // The recorder may still be open in the tab that launched the archive.
+      if (fromArchive) return
 
       // 초기 목록 이후 사용한 회의는 다른 회의로 이동했더라도 정리하지 않는다.
       const stale = list.filter(
@@ -2922,14 +2925,14 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    if (!settings.showConversation) {
+    if (!conversationVisible) {
       if (activeTab === 'voice') {
         setActiveTab('notes')
         setRightPanel('notes')
       }
       setSummaryOpen(true)
     }
-  }, [settings.showConversation, activeTab])
+  }, [conversationVisible, activeTab])
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
@@ -2978,7 +2981,8 @@ export default function Home() {
   }
 
   const toggleConversation = () => {
-    const showConversation = !settings.showConversation
+    setArchiveVoiceMeeting('')
+    const showConversation = !conversationVisible
     updateSettings({ showConversation })
     if (showConversation) changeTab('voice')
     // 대화를 숨겨도 옆에서 보던 요약·페이지가 메모로 바뀌지 않게 한다
@@ -3032,7 +3036,7 @@ export default function Home() {
   const activeMeetingEnd = meetingEnd?.meetingId === activeMeetingId ? meetingEnd : null
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
-    settings.showConversation && (desktopLayout || activeTab === 'voice')
+    conversationVisible && (desktopLayout || activeTab === 'voice')
       ? voicePanelRef
       : utilityPanelRef
   const floatingAvoidRef =
@@ -3138,11 +3142,11 @@ export default function Home() {
               <button
                 type="button"
                 onClick={toggleConversation}
-                aria-label={settings.showConversation ? '대화 숨기기' : '대화 보이기'}
-                title={settings.showConversation ? '대화 숨기기' : '대화 보이기'}
+                aria-label={conversationVisible ? '대화 숨기기' : '대화 보이기'}
+                title={conversationVisible ? '대화 숨기기' : '대화 보이기'}
                 className="ui-icon-button"
               >
-                <Icon name={settings.showConversation ? 'eye' : 'eyeOff'} className="h-3.5 w-3.5" />
+                <Icon name={conversationVisible ? 'eye' : 'eyeOff'} className="h-3.5 w-3.5" />
               </button>
               {(activeMeeting?.brief || isBriefRefreshing) && (
                 <button
@@ -3191,7 +3195,7 @@ export default function Home() {
 
           <MobileTabBar
             activeTab={activeTab}
-            showConversation={settings.showConversation}
+            showConversation={conversationVisible}
             onTabChange={changeTab}
             hasNewVoice={hasNewVoice}
             hasNewNotes={hasNewNotes}
@@ -3199,7 +3203,7 @@ export default function Home() {
           />
 
           <div className="flex min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:gap-3 lg:px-5 lg:pb-5">
-            {settings.showConversation && (
+            {conversationVisible && (
               <section
                 ref={voicePanelRef}
                 id="meeting-voice-panel"
@@ -3274,15 +3278,15 @@ export default function Home() {
               </section>
             )}
 
-            {(summaryOpen || !settings.showConversation) && (
+            {(summaryOpen || !conversationVisible) && (
               <aside
                 ref={utilityPanelRef}
                 aria-label="회의 도구"
-                className={`relative min-h-0 min-w-0 w-full shrink-0 flex-col ${settings.showConversation ? 'lg:w-[var(--utility-width)] lg:max-w-[70%]' : 'flex-1'} ${settings.showConversation && activeTab === 'voice' ? 'hidden lg:flex' : 'flex'}`}
+                className={`relative min-h-0 min-w-0 w-full shrink-0 flex-col ${conversationVisible ? 'lg:w-[var(--utility-width)] lg:max-w-[70%]' : 'flex-1'} ${conversationVisible && activeTab === 'voice' ? 'hidden lg:flex' : 'flex'}`}
                 data-summary-width={summaryWidth}
                 style={{ '--utility-width': `${summaryWidth}px` } as CSSProperties}
               >
-                {settings.showConversation && (
+                {conversationVisible && (
                   <div
                     role="separator"
                     aria-label="회의 도구 너비 조절"
@@ -3314,7 +3318,7 @@ export default function Home() {
                         },
                       ]}
                     />
-                    {settings.showConversation && (
+                    {conversationVisible && (
                       <button
                         type="button"
                         onClick={closeUtility}
@@ -3345,7 +3349,7 @@ export default function Home() {
                           onRetryNote={(message) => void savePlainNote(activeMeetingId, message)}
                           onEditNote={handleEditNote}
                           onDeleteNote={handleDeleteNote}
-                          onOpenUtterance={settings.showConversation ? openUtterance : undefined}
+                          onOpenUtterance={conversationVisible ? openUtterance : undefined}
                           jumpToId={messageJump?.target === 'notes' ? messageJump.id : null}
                           onJumpDone={clearMessageJump}
                           key={activeMeetingId}
@@ -3377,6 +3381,7 @@ export default function Home() {
                     ) : visibleUtilityTab === 'summary' ? (
                       <SummaryPanel
                         key={activeMeetingId}
+                        relatedMeetingId={activeMeetingId}
                         summary={activeMeeting?.summary}
                         hasMessages={voiceCount > 0}
                         summaryStyle={activeMeeting?.summaryStyle}

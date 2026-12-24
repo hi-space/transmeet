@@ -55,6 +55,18 @@ def test_clear_messages_empty_meeting_only_resets():
     assert ddb.batches == [] and len(ddb.updates) == 1
 
 
+def test_clear_removes_archive_with_the_meeting_revision(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(message_store.config, "ARCHIVE_TABLE", "archive")
+    ddb = FakeDDB(1)
+    ddb.transact_write_items = AsyncMock()
+    assert asyncio.run(message_store.clear_messages(ddb, "m1", updated_at="now")) == 1
+    update, delete = ddb.transact_write_items.await_args.kwargs["TransactItems"]
+    assert "messageCount = :zero" in update["Update"]["UpdateExpression"]
+    assert delete["Delete"] == {"TableName": "archive", "Key": update["Update"]["Key"]}
+
+
 def test_ws_clear_stops_imports_and_notifies(monkeypatch):
     sent = []
 

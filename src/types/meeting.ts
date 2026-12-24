@@ -5,6 +5,8 @@ export type SpeakerRole = `speaker${number}` | 'me'
 
 export interface Message {
   id: string
+  /** Stored utterances combined into this display bubble. */
+  sourceIds?: string[]
   speaker: SpeakerRole
   original: string
   translation: string

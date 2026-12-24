@@ -21,6 +21,7 @@ const CUSTOM_PREFIX = 'custom:'
 const MANAGE_VALUE = '__manage__'
 
 interface Props {
+  relatedMeetingId?: string
   summary?: string
   hasMessages?: boolean
   onClose?: () => void
@@ -41,6 +42,7 @@ interface Props {
 
 export default function SummaryPanel({
   summary,
+  relatedMeetingId,
   hasMessages = false,
   onClose,
   onSummarize,
@@ -201,6 +203,18 @@ export default function SummaryPanel({
               <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse rounded-sm bg-accent-500" />
             )}
           </div>
+          {relatedMeetingId && !isSummarizing && (
+            <a
+              href={`/archive/?relatedTo=${encodeURIComponent(relatedMeetingId)}`}
+              target="_blank"
+              rel="noopener"
+              className="mt-5 inline-flex items-center gap-2 border-t border-subtle pt-3 text-xs font-medium text-ink"
+            >
+              <Icon name="archive" />
+              관련 회의 보기
+              <Icon name="arrowRight" />
+            </a>
+          )}
           <div aria-hidden="true" className="h-24 lg:hidden" />
         </div>
       ) : isSummarizing ? (

@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import crypto from 'node:crypto'
+import { loadTypeScript } from './helpers/loadTypeScript.mjs'
+
+const { buildArchiveDocument, searchArchive, withTranscriptHits, needsTranscript } =
+  loadTypeScript('src/lib/archive.ts')
+const speaker = (id, originalText, extra = {}) => ({
+  id,
+  originalText,
+  speaker: 'speaker1',
+  timestamp: '2026-12-01T09:00:00Z',
+  ...extra,
+})
+const meeting = (meetingId, title) => ({
+  meetingId,
+  title,
+  createdAt: '2026-12-01',
+  messageCount: 1,
+  userId: 'owner',
+})
+
+test('related meetings share normalized, possibly multiword topics and return original evidence', () => {
+  const a = buildArchiveDocument(meeting('a', '[Pilot North] 일정'), [
+    speaker('a1', 'Pilot North 일정을 검토합시다.'),
+  ])
+  const b = buildArchiveDocument(meeting('b', '[PILOT NORTH] 승인'), [
+    speaker('b1', 'Pilot North 예산을 승인합니다.'),
+    speaker('private', '인사평가 기밀', { speaker: 'me' }),
+    speaker('private-flag', '인사평가 기밀', { noteOnly: true }),
+  ])
+  const c = buildArchiveDocument(meeting('c', '마케팅'), [speaker('c1', '광고를 집행합니다.')])
+  const { results } = searchArchive([a, b, c], { relatedTo: 'a', topic: 'pilot north' }, a)
+  assert.deepEqual(
+    results.map((x) => x.meetingId),
+    ['b']
+  )
+  assert.ok(results[0].matchedTopics.includes('pilot north'))
+  assert.equal(results[0].evidence[0].messageId, 'b1')
+  assert.equal(searchArchive([b], { q: '기밀' }).results.length, 0)
+})
+
+test('search finds a late utterance and the matching passage beyond the initial quote', () => {
+  const messages = Array.from({ length: 170 }, (_, i) =>
+    speaker('id' + i, '파일럿 일정을 논의합니다.')
+  )
+  messages[81].originalText = 'Budget '.repeat(90) + 'ORBIT-X was approved.'
+  const doc = buildArchiveDocument(meeting('a', '일정'), messages)
+  assert.ok(needsTranscript(doc, 'ORBIT'))
+  assert.equal(needsTranscript(doc, '인사기밀'), false)
+  const { results } = searchArchive([withTranscriptHits(doc, 'ORBIT', messages)], { q: 'ORBIT' })
+  assert.equal(results[0].evidence[0].messageId, 'id81')
+  assert.match(results[0].evidence[0].quote, /ORBIT-X/)
+})
+
+class Command {
+  constructor(input) {
+    this.input = input
+  }
+}
+class GetCommand extends Command {}
+class QueryCommand extends Command {}
+class TransactWriteCommand extends Command {}
+
+function fixture() {
+  Object.assign(process.env, {
+    MEETINGS_TABLE: 'meetings',
+    ARCHIVE_TABLE: 'archive',
+    MESSAGES_TABLE: 'messages',
+  })
+  const meetings = new Map([
+    ['a', meeting('a', '파일럿')],
+    ['b', { ...meeting('b', '기밀'), userId: 'other' }],
+  ])
+  const cache = new Map()
+  const loaded = []
+  let conflict
+  const ddb = {
+    async send({ input }) {
+      if (input.TransactItems) {
+        const [check, put] = input.TransactItems
+        assert.equal(check.ConditionCheck.ExpressionAttributeValues[':owner'], 'owner')
+        if (conflict) {
+          conflict()
+          conflict = undefined
+          throw Object.assign(new Error(), {
+            CancellationReasons: [{ Code: 'ConditionalCheckFailed' }],
+          })
+        }
+        cache.set(put.Put.Item.meetingId, put.Put.Item)
+        return {}
+      }
+      if (input.IndexName) {
+        assert.equal(input.ExpressionAttributeValues[':owner'], 'owner')
+        if (input.ExclusiveStartKey) {
+          assert.deepEqual(input.ExclusiveStartKey, { userId: 'owner', meetingId: 'a' })
+          return { Items: [{ meetingId: 'b' }] } // stale index entry after a change of owner
+        }
+        return {
+          Items: [{ meetingId: 'a' }],
+          LastEvaluatedKey: { userId: 'owner', meetingId: 'a' },
+        }
+      }
+      if (input.TableName === 'messages') {
+        loaded.push(input.ExpressionAttributeValues[':m'])
+        return { Items: [speaker('proof', '파일럿을 연장합니다.')] }
+      }
+      const table = input.TableName === 'archive' ? cache : meetings
+      assert.ok(input.ConsistentRead)
+      return { Item: table.get(input.Key.meetingId) }
+    },
+  }
+  const { handler } = loadTypeScript('infra/lambda/archive/index.ts', {
+    '@aws-sdk/client-dynamodb': { DynamoDBClient: class {} },
+    '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {} },
+    '@aws-sdk/lib-dynamodb': {
+      DynamoDBDocumentClient: { from: () => ddb },
+      GetCommand,
+      QueryCommand,
+      TransactWriteCommand,
+    },
+    'node:crypto': crypto,
+  })
+  const call = (queryStringParameters = {}, user = 'owner') =>
+    handler({ queryStringParameters, requestContext: { authorizer: { claims: { sub: user } } } })
+  return {
+    call,
+    loaded,
+    meetings,
+    cache,
+    onWrite: (f) => {
+      conflict = f
+    },
+  }
+}
+
+test('cold and warm search, revision invalidation, owner isolation, pagination and missing meetings', async () => {
+  const { call, loaded, meetings, cache } = fixture()
+  assert.equal((await call({}, '')).statusCode, 401)
+  const first = JSON.parse((await call({ q: '파일럿' })).body)
+  assert.equal(first.nextCursor, 'a')
+  assert.equal(first.results[0].evidence[0].messageId, 'proof')
+  assert.equal((await call({ relatedTo: 'b' })).statusCode, 404)
+  assert.deepEqual(JSON.parse((await call({ cursor: 'a' })).body).results, [])
+  await call()
+  assert.deepEqual(loaded, ['a'])
+  meetings.get('a').title = '수정된 제목'
+  assert.equal(JSON.parse((await call()).body).results[0].title, '수정된 제목')
+  assert.deepEqual(loaded, ['a', 'a'])
+  meetings.delete('a')
+  assert.ok(cache.has('a'))
+  assert.equal((await call({ relatedTo: 'a' })).statusCode, 404)
+  assert.equal(JSON.parse((await call()).body).results.length, 0)
+})
+
+test('concurrent deletion during first index build cannot recreate searchable memory', async () => {
+  const { call, cache, meetings, onWrite } = fixture()
+  onWrite(() => meetings.delete('a'))
+  assert.deepEqual(JSON.parse((await call()).body).results, [])
+  assert.equal(cache.size, 0)
+})

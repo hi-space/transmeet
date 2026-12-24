@@ -1,6 +1,9 @@
 import * as cdk from 'aws-cdk-lib';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import { DynamoEventSource, SqsDlq } from 'aws-cdk-lib/aws-lambda-event-sources';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import { EMBEDDING_MODEL, VECTOR_DIMENSIONS, VECTOR_INDEX } from '../lambda/archive/vectorConfig';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -112,6 +115,34 @@ export class TransmeetStack extends cdk.Stack {
       pointInTimeRecovery: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
+
+    const archiveTable = new dynamodb.Table(this, 'ArchiveTable', {
+      stream: dynamodb.StreamViewType.KEYS_ONLY,
+      partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    const vectorTable = new dynamodb.Table(this, 'ArchivePassages', {
+      partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'chunkId', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+    // The pinned CDK L2 predates CloudFormation's VectorIndexes property.
+    const passagesResource = vectorTable.node.defaultChild as dynamodb.CfnTable;
+    passagesResource.addPropertyOverride('AttributeDefinitions', ['meetingId', 'chunkId', 'userId'].map(
+      (AttributeName) => ({ AttributeName, AttributeType: 'S' })
+    ));
+    passagesResource.addPropertyOverride('VectorIndexes', [{
+      IndexName: VECTOR_INDEX, Dimensions: VECTOR_DIMENSIONS, DistanceFunction: 'COSINE',
+      VectorAttribute: { AttributeName: 'embedding' },
+      SearchSchema: [
+        { AttributeName: 'userId', SearchSchemaElementType: 'HASH' },
+        { AttributeName: 'meetingId', SearchSchemaElementType: 'INLINE_FILTER' },
+      ],
+      Projection: { ProjectionType: 'ALL' },
+    }]);
 
     const pagesTable = new dynamodb.Table(this, 'PagesTable', {
       tableName: PAGES_TABLE,
@@ -262,6 +293,52 @@ export class TransmeetStack extends cdk.Stack {
       ...commonNodejsFunctionProps,
     });
 
+    meetingsFn.addEnvironment('ARCHIVE_TABLE', archiveTable.tableName);
+    archiveTable.grant(meetingsFn, 'dynamodb:DeleteItem');
+
+    const archiveEnv = {
+      MEETINGS_TABLE: meetingsTable.tableName,
+      MESSAGES_TABLE: messagesTable.tableName,
+      ARCHIVE_TABLE: archiveTable.tableName,
+      VECTOR_TABLE: vectorTable.tableName,
+    };
+    const vectorWorker = new NodejsFunction(this, 'ArchivePassageIndexer', {
+      entry: path.join(__dirname, '../lambda/archive/indexPassages.ts'),
+      runtime: lambda.Runtime.NODEJS_22_X,
+      timeout: cdk.Duration.minutes(10),
+      memorySize: 1024,
+      bundling: commonNodejsFunctionProps.bundling,
+      environment: archiveEnv,
+    });
+    meetingsTable.grant(vectorWorker, 'dynamodb:GetItem');
+    messagesTable.grant(vectorWorker, 'dynamodb:Query');
+    archiveTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem');
+    vectorTable.grant(vectorWorker, 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem');
+    vectorWorker.addEventSource(new DynamoEventSource(archiveTable, {
+      startingPosition: lambda.StartingPosition.TRIM_HORIZON, batchSize: 1,
+      retryAttempts: 5, onFailure: new SqsDlq(new sqs.Queue(this, 'ArchiveIndexFailures', {retentionPeriod: cdk.Duration.days(14)})),
+    }));
+
+    const archiveFn = new NodejsFunction(this, 'ArchiveFn', {
+      entry: path.join(__dirname, '../lambda/archive/index.ts'),
+      runtime: lambda.Runtime.NODEJS_22_X,
+      timeout: cdk.Duration.seconds(28),
+      memorySize: 1024,
+      bundling: commonNodejsFunctionProps.bundling,
+      environment: archiveEnv,
+    });
+    const embeddingArn = this.formatArn({ service: 'bedrock', account: '', resource: 'foundation-model', resourceName: EMBEDDING_MODEL });
+    for (const fn of [vectorWorker, archiveFn]) {
+      fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: [embeddingArn] }));
+    }
+    archiveFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['dynamodb:SearchVectors'], resources: [`${vectorTable.tableArn}/index/${VECTOR_INDEX}`],
+    }));
+    meetingsTable.grantReadData(archiveFn);
+    meetingsTable.grant(archiveFn, 'dynamodb:ConditionCheckItem');
+    messagesTable.grantReadData(archiveFn);
+    archiveTable.grant(archiveFn, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem');
+
     const summarizeFn = new NodejsFunction(this, 'SummarizeFn', {
       functionName: 'transmeet-summarize',
       entry: path.join(__dirname, '../lambda/summarize/index.ts'),
@@ -317,6 +394,8 @@ export class TransmeetStack extends cdk.Stack {
     const meetingsIntegration = new apigateway.LambdaIntegration(meetingsFn);
     const summarizeIntegration = new apigateway.LambdaIntegration(summarizeFn);
     const ttsIntegration = new apigateway.LambdaIntegration(ttsFn);
+
+    restApi.root.addResource('archive').addMethod('GET', new apigateway.LambdaIntegration(archiveFn), authed);
 
     // /meetings
     const meetingsResource = restApi.root.addResource('meetings');
@@ -568,6 +647,16 @@ export class TransmeetStack extends cdk.Stack {
         domainNames: [APP_DOMAIN],
         certificate,
         defaultBehavior: {
+          functionAssociations: [{
+            eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+            function: new cloudfront.Function(this, 'ArchivePageRoute', {
+              code: cloudfront.FunctionCode.fromInline(`function handler(event) {
+                var request = event.request;
+                if (request.uri === '/archive/' || request.uri === '/archive') request.uri = '/archive/index.html';
+                return request;
+              }`),
+            }),
+          }],
           origin: new origins.S3Origin(frontendBucket, {
             originAccessIdentity: oai,
           }),
@@ -709,6 +798,7 @@ export class TransmeetStack extends cdk.Stack {
     // 요약은 사본만 읽는다(양식 테이블 권한은 주지 않는다)
     summarySnapshotsTable.grantReadData(wsTaskRole);
     messagesTable.grantReadWriteData(wsTaskRole);
+    archiveTable.grant(wsTaskRole, 'dynamodb:DeleteItem');
 
     // ─── AgentCore Gateway: Web Search connector ───────────────────────────────
 
@@ -915,6 +1005,7 @@ export class TransmeetStack extends cdk.Stack {
         PAGES_TABLE,
         SUMMARY_SNAPSHOTS_TABLE,
         MESSAGES_TABLE,
+        ARCHIVE_TABLE: archiveTable.tableName,
         WHISPER_ENDPOINT,
         WHISPER_STREAMING_ENDPOINT: whisperStreamingEndpoint,
         WHISPER_STREAMING_REGION: whisperStreamingRegion,

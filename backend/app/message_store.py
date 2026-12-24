@@ -184,7 +184,7 @@ async def clear_messages(ddb, meeting_id: str, *, updated_at: str) -> int:
                 raise RuntimeError(f"clear_messages: {len(requests)} deletes left unprocessed")
             delay = BASE_DELAY * (2 ** attempt)
             await _sleep(delay + random.uniform(0, delay))
-    await ddb.update_item(
+    update = dict(
         TableName=config.MEETINGS_TABLE,
         Key={"meetingId": {"S": meeting_id}},
         UpdateExpression="SET messageCount = :zero, #updatedAt = :ts REMOVE " + ", ".join(DERIVED_MEETING_FIELDS),
@@ -192,4 +192,11 @@ async def clear_messages(ddb, meeting_id: str, *, updated_at: str) -> int:
         ExpressionAttributeNames={"#updatedAt": "updatedAt"},
         ExpressionAttributeValues={":zero": {"N": "0"}, ":ts": {"S": updated_at}},
     )
+    if config.ARCHIVE_TABLE:
+        await ddb.transact_write_items(TransactItems=[
+            {"Update": update},
+            {"Delete": {"TableName": config.ARCHIVE_TABLE, "Key": update["Key"]}},
+        ])
+    else:
+        await ddb.update_item(**update)
     return len(keys)
