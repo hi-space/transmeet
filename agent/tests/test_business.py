@@ -71,9 +71,10 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
         assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
     assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
     assert "값 없는 항목" not in full and "제안·희망" in full
-    for name in ("numbers", "asks", "topics", "refs"):  # 간결판은 결론·현황·판단·할 일·정할 것만
-        assert f'id="{name}"' in full and f'id="{name}"' not in short
-    assert "금요일 마감" not in short and "우리 쪽 우선순위" not in full and "빠른 착수" in full
+    for name in ("numbers", "asks", "topics", "refs"):  # 간결판도 항목은 모두 있고 값만 짧다
+        assert f'id="{name}"' in full and f'id="{name}"' in short
+    assert "금요일 마감" in short and "짧은 줄" in short and "부가세 별도" in full and "부가세 별도" not in short
+    assert "우리 쪽 우선순위" not in full and "빠른 착수" in full
     for detail in ("경위 단락입니다.", "자세한 이유입니다.", "긴 설명입니다.", "예산 확정 시점", "착수 지연", "예산 한도는 얼마입니까?"):
         assert detail in full and detail not in short.replace("필요한 것", "")
     assert full.count('class="pick"') == 1 and "추가 대안" in full

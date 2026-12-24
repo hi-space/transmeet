@@ -29,7 +29,7 @@ REQUIRED_SECTIONS_BY_STYLE = {
     "visual-brief": ["header", "tldr", "discussion"],
     # 비즈니스 미팅(runtime/business_page.py): 간결히·자세히가 같은 뼈대를 쓴다
     "business": ["header", "tldr", "action-items", "discussion"],
-    "business-brief": ["header", "tldr", "action-items"],
+    "business-brief": ["header", "tldr", "action-items", "discussion"],
 }
 REQUIRED_META = ["transmeet:meeting-id", "transmeet:generated-at", "transmeet:model"]
 
