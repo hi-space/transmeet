@@ -462,6 +462,49 @@ export function rankRelated(
   return ranked.sort(compareArchiveResults)
 }
 
+// Everything browsing needs: the topics of a meeting and the utterances that name them.
+export function libraryDocument(doc: ArchiveDocument): ArchiveDocument {
+  const cited = new Set(doc.topics.map((t) => t.messageId))
+  return {
+    ...doc,
+    overview: doc.overview.slice(0, 240),
+    evidence: doc.evidence.filter((e) => cited.has(e.messageId)),
+    remainingVocabulary: '',
+    vocabularyTruncated: false,
+  }
+}
+
+// Text search rows come from the server. Topic and related conditions apply here to either list.
+export function archiveView(
+  docs: ArchiveDocument[],
+  { topic, relatedTo }: ArchiveQuery,
+  found?: ArchiveResult[]
+) {
+  const source = relatedTo ? docs.find((doc) => doc.meetingId === relatedTo) : undefined
+  function rowsFor(topicKey?: string) {
+    const page = searchArchive(docs, { topic: topicKey, relatedTo }, source)
+    const rows = page.corpus ? rankRelated(page.results, page.corpus) : page.results
+    if (!found) return rows
+    const allowed = new Map(rows.map((row) => [row.meetingId, row]))
+    return found.flatMap((row) => {
+      const match = allowed.get(row.meetingId)
+      if (!match) return []
+      return [{ ...row, matchedTopics: match.matchedTopics, score: row.score + match.score }]
+    })
+  }
+  const all = rowsFor()
+  const topics = new Map<string, ArchivePage['topics'][number]>()
+  for (const { key, label } of all.flatMap((row) => row.topics))
+    topics.set(key, { key, label, count: (topics.get(key)?.count ?? 0) + 1 })
+  return {
+    items: (topic ? rowsFor(topic) : all).sort(compareArchiveResults),
+    topics: Array.from(topics.values()).sort(
+      (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
+    ),
+    source,
+  }
+}
+
 export function compareArchiveResults(a: ArchiveResult, b: ArchiveResult) {
   return (
     b.score - a.score ||

@@ -31,7 +31,15 @@ async def scenario(browser, width):
         params = parse_qs(url.query)
         calls.append((request.method, path, params))
         if path == "/archive":
-            if params.get("q") == [question]:
+            earlier = {**ROW, "meetingId": "earlier", "title": "파일럿 검토",
+                       "topics": [{"key": "파일럿", "label": "파일럿"}], "evidence": []}
+            if "stamps" in params:
+                data = {"stamps": {"pilot": "v1", "earlier": "v1"}}
+            elif "ids" in params:
+                rows = {"pilot": ROW, "earlier": earlier}
+                data = {"entries": {i: {"stamp": "v1", "doc": {**rows[i], "remainingVocabulary": "", "vocabularyTruncated": False}}
+                                    for i in params["ids"][0].split(",")}}
+            elif params.get("q") == [question]:
                 semantic_read += 1
                 data = ({"results": [], "topics": [], "semanticStatus": "indexing"} if semantic_read == 1
                         else {"results": [{**ROW, "semanticSimilarity": 0.48}], "topics": [], "semanticStatus": "ready"})
@@ -39,13 +47,6 @@ async def scenario(browser, width):
                 data = {"results": [], "topics": [], "nextCursor": "older"}
             else:
                 data = {"results": [ROW], "topics": [{"key": "파일럿", "label": "파일럿", "count": 1}]}
-                if not any(params.get(k) for k in ("q", "topic", "relatedTo")):
-                    earlier = {**ROW, "meetingId": "earlier", "title": "파일럿 검토",
-                               "topics": [{"key": "파일럿", "label": "파일럿"}], "evidence": []}
-                    data["results"].append(earlier)
-                    data["topics"][0]["count"] = 2
-                if "relatedTo" in params:
-                    data["sourceTitle"] = "파일럿 검토"
         elif path == "/meetings":
             assert request.method == "GET", "Opening evidence created a meeting"
             data = [MEETING]
@@ -63,6 +64,7 @@ async def scenario(browser, width):
         await page.goto(BASE + "/archive/")
         await expect(page.get_by_role("heading", name="회의 보관함")).to_be_visible()
         await expect(page.get_by_role("heading", name="파일럿 검토")).to_be_visible()
+        assert sum(path == "/archive" for _, path, _ in calls) == 2, "First visit: one stamp check, one download"
         archive_calls = sum(path == "/archive" for _, path, _ in calls)
         await page.get_by_role("link", name="관계 그래프", exact=True).click()
         graph = page.get_by_role("region", name="회의 관계 그래프")
@@ -80,16 +82,21 @@ async def scenario(browser, width):
         await topic.click()
         await expect(topic).to_have_attribute("aria-current", "true")
         await expect(page.get_by_role("heading", name=MEETING["title"])).to_be_visible()
-        assert any(p.get("q") == ["파일럿 연장"] and p.get("topic") == ["파일럿"] and "cursor" in p for _, _, p in calls)
+        searched = [p for _, path, p in calls if path == "/archive" and p.get("q") == ["파일럿 연장"]]
+        assert len(searched) == 2, "A topic filter must reuse the search it narrows"
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await page.get_by_role("searchbox").fill(question)
         await page.get_by_role("button", name="검색", exact=True).click()
         await expect(page.get_by_text("일부 회의의 의미 검색을 준비하고 있습니다.")).to_be_visible()
         await expect(page.get_by_text("질문과 의미가 가까운 발언")).to_be_visible(timeout=12000)
         await expect(page.get_by_role("link", name="근거 발언 열기", exact=False)).to_be_visible()
+        before = len(calls)
         await page.goto(BASE + "/archive/?relatedTo=earlier")
         await expect(page.get_by_text("기준 회의 · 파일럿 검토")).to_be_visible()
         await expect(page.get_by_text("함께 다룬 주제 · 파일럿")).to_be_visible()
+        await page.wait_for_timeout(500)
+        revisit = [p for _, path, p in calls[before:] if path == "/archive"]
+        assert revisit == [{"stamps": ["1"]}], f"A return visit must only check for changes: {revisit}"
         await page.get_by_role("link", name="근거 발언 열기", exact=False).click()
         card = page.locator('[data-message-id="first"].message-highlight')
         await expect(card).to_contain_text(SECOND["originalText"], timeout=20000)

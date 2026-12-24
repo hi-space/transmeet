@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
 import type { CognitoUser } from 'amazon-cognito-identity-js'
+import { clearArchive } from '@/lib/archiveLibrary'
 import { refreshSession, signOut as cognitoSignOut } from '@/lib/cognito'
 
 interface AuthContextValue {
@@ -24,12 +25,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     refreshSession()
-      .then(setUser)
+      .then((current) => {
+        if (!current) clearArchive()
+        setUser(current)
+      })
       .finally(() => setIsLoading(false))
   }, [])
 
   function logout() {
     if (user) cognitoSignOut(user)
+    clearArchive()
     // 화면에 남은 미팅·연결·캐시는 전 사용자 것이다 — 다음 사용자가 보지 않도록 새로 불러온다
     window.location.reload()
   }

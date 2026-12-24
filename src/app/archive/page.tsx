@@ -11,19 +11,20 @@ import { useAuth } from '@/context/AuthContext'
 import { api, apiErrorMessage } from '@/lib/api'
 import {
   archiveMeetingUrl,
+  archiveView,
   buildArchiveDocument,
   canonicalTopics,
-  compareArchiveResults,
   dropWeakMatches,
   matchedParts,
   queryTerms,
   relatedCounts,
-  rankRelated,
   searchArchive,
   type ArchivePage,
   type ArchiveQuery,
   type ArchiveResult,
 } from '@/lib/archive'
+import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
+import type { ArchiveEntries } from '@/lib/archiveLibrary'
 import { DEMO_TOPICS, MOCK_MEETINGS } from '@/lib/demoMeetings'
 
 function archiveUrl(query: ArchiveQuery, graph = false) {
@@ -33,8 +34,8 @@ function archiveUrl(query: ArchiveQuery, graph = false) {
   return params.size ? '/archive/?' + params : '/archive/'
 }
 
-function demoPage(query: ArchiveQuery) {
-  const docs = MOCK_MEETINGS.map((m) =>
+const demoDocuments = () =>
+  MOCK_MEETINGS.map((m) =>
     buildArchiveDocument(
       {
         meetingId: m.id,
@@ -47,10 +48,41 @@ function demoPage(query: ArchiveQuery) {
       canonicalTopics(m.title, DEMO_TOPICS[m.id] ?? [], [])
     )
   )
-  const source = docs.find((d) => d.meetingId === query.relatedTo)
-  if (query.relatedTo && !source)
-    throw new Error('API 404: {"error":"기준 회의를 찾을 수 없습니다."}')
-  return searchArchive(docs, query, source)
+const DEMO: ArchiveEntries | undefined = process.env.NEXT_PUBLIC_API_ENDPOINT
+  ? undefined
+  : Object.fromEntries(demoDocuments().map((doc) => [doc.meetingId, { stamp: '', doc }]))
+
+interface SearchResult {
+  rows: ArchiveResult[]
+  semanticStatus?: ArchivePage['semanticStatus']
+}
+const SEARCH_REUSE_MS = 5 * 60_000
+
+async function searchAll(
+  q: string,
+  signal: AbortSignal,
+  onPage: (result: SearchResult) => void
+): Promise<SearchResult> {
+  const rows = new Map<string, ArchiveResult>()
+  const params = new URLSearchParams({ q })
+  let semanticStatus: ArchivePage['semanticStatus']
+  for (;;) {
+    const page: ArchivePage = DEMO
+      ? searchArchive(demoDocuments(), { q })
+      : await api.archive(params, signal)
+    signal.throwIfAborted()
+    if (
+      page.semanticStatus === 'unavailable' ||
+      (page.semanticStatus === 'indexing' && semanticStatus !== 'unavailable')
+    ) {
+      semanticStatus = page.semanticStatus
+    }
+    for (const row of page.results) rows.set(row.meetingId, row)
+    const result = { rows: dropWeakMatches(Array.from(rows.values())), semanticStatus }
+    onPage(result)
+    if (!page.nextCursor) return result
+    params.set('cursor', page.nextCursor)
+  }
 }
 
 const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
@@ -183,88 +215,83 @@ function ArchiveBrowser({
   topic = '',
   relatedTo = '',
   graph,
-}: ArchiveQuery & { graph: boolean }) {
+  library,
+  searches,
+}: ArchiveQuery & {
+  graph: boolean
+  library: ReturnType<typeof useArchiveLibrary>
+  searches: Map<string, SearchResult & { at: number }>
+}) {
   const router = useRouter()
   const query = { q, topic, relatedTo }
   const [input, setInput] = useState(q)
-  const [items, setItems] = useState<ArchiveResult[]>([])
-  const [topics, setTopics] = useState<ArchivePage['topics']>([])
-  const [source, setSource] = useState('')
-  const [busy, setBusy] = useState(true)
-  const [error, setError] = useState('')
-  const [semanticStatus, setSemanticStatus] = useState<ArchivePage['semanticStatus']>()
-  const [topicsPending, setTopicsPending] = useState(false)
+  const [found, setFound] = useState<SearchResult | undefined>()
+  const [searching, setSearching] = useState(!!q)
+  const [searchError, setSearchError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [allTopics, setAllTopics] = useState(false)
   const [topicFilter, setTopicFilter] = useState('')
   const [sort, setSort] = useState<'score' | 'date'>('score')
   useEffect(() => {
-    const controller = new AbortController()
-    async function load() {
-      setBusy(true)
-      setError('')
-      setItems([])
-      setTopics([])
-      setSemanticStatus(undefined)
-      setTopicsPending(false)
-      let semantic: ArchivePage['semanticStatus']
-      const results = new Map<string, ArchiveResult>()
-      const facets = new Map<string, ArchivePage['topics'][number]>()
-      const corpus = { meetings: 0, counts: {} as Record<string, number> }
-      const params = new URLSearchParams({ q, topic, relatedTo })
-      do {
-        const page = process.env.NEXT_PUBLIC_API_ENDPOINT
-          ? await api.archive(params, controller.signal)
-          : demoPage({ q, topic, relatedTo })
-        if (controller.signal.aborted) return
-        if (
-          page.semanticStatus === 'unavailable' ||
-          (page.semanticStatus === 'indexing' && semantic !== 'unavailable')
-        ) {
-          semantic = page.semanticStatus
-        }
-        setSemanticStatus(semantic)
-        if (page.topicsPending) setTopicsPending(true)
-        for (const row of page.results) results.set(row.meetingId, row)
-        for (const t of page.topics) {
-          facets.set(t.key, { ...t, count: (facets.get(t.key)?.count ?? 0) + t.count })
-        }
-        if (page.corpus) {
-          corpus.meetings += page.corpus.meetings
-          for (const [key, n] of Object.entries(page.corpus.counts))
-            corpus.counts[key] = (corpus.counts[key] ?? 0) + n
-        }
-        const rows = dropWeakMatches(Array.from(results.values()))
-        setItems(corpus.meetings ? rankRelated(rows, corpus) : rows.sort(compareArchiveResults))
-        setTopics(
-          Array.from(facets.values()).sort(
-            (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
-          )
-        )
-        setSource(page.sourceTitle || '')
-        if (!page.nextCursor) break
-        params.set('cursor', page.nextCursor)
-      } while (!controller.signal.aborted)
+    if (!q) return
+    const reusable = searches.get(q)
+    if (!attempt && reusable && Date.now() - reusable.at < SEARCH_REUSE_MS) {
+      setFound(reusable)
+      setSearching(false)
+      return
     }
-    load()
+    const controller = new AbortController()
+    setSearching(true)
+    setSearchError('')
+    searchAll(q, controller.signal, setFound)
+      .then((result) => {
+        // Results still being indexed will improve, so ask again next time.
+        if (!result.semanticStatus) searches.set(q, { ...result, at: Date.now() })
+      })
       .catch((e) => {
-        if (!controller.signal.aborted) setError(apiErrorMessage(e, '회의를 불러오지 못했습니다.'))
+        if (!controller.signal.aborted)
+          setSearchError(apiErrorMessage(e, '회의를 불러오지 못했습니다.'))
       })
       .finally(() => {
-        if (!controller.signal.aborted) setBusy(false)
+        if (!controller.signal.aborted) setSearching(false)
       })
     return () => controller.abort()
-  }, [q, topic, relatedTo, attempt])
+  }, [q, attempt, searches])
 
+  const semanticStatus = found?.semanticStatus
   useEffect(() => {
-    if (busy || error || (semanticStatus !== 'indexing' && !topicsPending) || attempt >= 3) return
+    if (searching || searchError || semanticStatus !== 'indexing' || attempt >= 3) return
     const timer = setTimeout(() => setAttempt((n) => n + 1), 4000 * (attempt + 1))
     return () => clearTimeout(timer)
-  }, [busy, error, semanticStatus, topicsPending, attempt])
+  }, [searching, searchError, semanticStatus, attempt])
 
-  // Counts need every meeting, so they are known only for the complete, unfiltered list.
-  const complete = !busy && !error && !q && !topic && !relatedTo
-  const related = useMemo(() => (complete ? relatedCounts(items) : undefined), [complete, items])
+  const docs = useMemo(
+    () => Object.values(library.entries).flatMap((e) => (e.doc ? [e.doc] : [])),
+    [library.entries]
+  )
+  const view = useMemo(
+    () => archiveView(docs, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
+    [docs, topic, relatedTo, q, found]
+  )
+  const missing = !!relatedTo && library.loaded && !library.syncing && !view.source
+  // Without its source meeting a related search would list everything.
+  const items = useMemo(() => (relatedTo && !view.source ? [] : view.items), [relatedTo, view])
+  const topics = relatedTo && !view.source ? [] : view.topics
+  const source = view.source?.title ?? ''
+  const { topicsPending } = library
+  // A saved list is shown at once and refreshed quietly.
+  const busy = searching || (library.syncing && !library.loaded)
+  const error = library.error || searchError || (missing ? '기준 회의를 찾을 수 없습니다.' : '')
+  function refresh() {
+    library.sync()
+    if (q) setAttempt((n) => n + 1)
+  }
+
+  // Counts need every meeting, whatever the current filter.
+  const related = useMemo(
+    () => (library.loaded ? relatedCounts(docs) : undefined),
+    [library.loaded, docs]
+  )
   const ranked = !!(q || relatedTo)
   const byDate = !ranked || sort === 'date'
   const groups = useMemo(() => {
@@ -300,7 +327,7 @@ function ArchiveBrowser({
         className="mt-4 flex items-center gap-3 rounded-lg border border-subtle bg-panel px-3 py-2 focus-within:ring-2 focus-within:ring-accent-500"
         onSubmit={(e) => {
           e.preventDefault()
-          if (input.trim() === q) setAttempt((n) => n + 1)
+          if (input.trim() === q) refresh()
           else router.push(archiveUrl({ ...query, q: input.trim() }, graph))
         }}
       >
@@ -426,10 +453,7 @@ function ArchiveBrowser({
           {error && (
             <div role="alert" className="mt-5 text-sm text-ink">
               {error}
-              <button
-                className="ui-button ui-button-secondary ml-2"
-                onClick={() => setAttempt((n) => n + 1)}
-              >
+              <button className="ui-button ui-button-secondary ml-2" onClick={refresh}>
                 다시 시도
               </button>
             </div>
@@ -440,7 +464,7 @@ function ArchiveBrowser({
               className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted"
             >
               일부 회의의 주제를 아직 정리하고 있습니다.
-              <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>
+              <button type="button" className="underline" onClick={refresh}>
                 주제 새로고침
               </button>
             </div>
@@ -453,7 +477,7 @@ function ArchiveBrowser({
               {semanticStatus === 'indexing'
                 ? '일부 회의의 의미 검색을 준비하고 있습니다.'
                 : '일부 회의에서 의미 검색을 사용할 수 없습니다. 키워드 검색 결과를 표시합니다.'}
-              <button type="button" className="underline" onClick={() => setAttempt((n) => n + 1)}>
+              <button type="button" className="underline" onClick={refresh}>
                 결과 새로고침
               </button>
             </div>
@@ -492,8 +516,25 @@ function ArchiveBrowser({
   )
 }
 
-function ArchiveRoute() {
+function ArchiveScreen({ owner }: { owner: string }) {
   const params = useSearchParams()
+  // Held above the keyed browser so that changing a filter keeps the list and past searches.
+  const library = useArchiveLibrary(owner, DEMO)
+  const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
+  return (
+    <ArchiveBrowser
+      key={JSON.stringify([params.get('q'), params.get('topic'), params.get('relatedTo')])}
+      graph={params.get('view') === 'graph'}
+      q={params.get('q')?.trim() || ''}
+      topic={params.get('topic') || ''}
+      relatedTo={params.get('relatedTo') || ''}
+      library={library}
+      searches={searches}
+    />
+  )
+}
+
+function ArchiveRoute() {
   const { user, isLoading, setUser } = useAuth()
   if (process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID) {
     if (isLoading)
@@ -513,18 +554,7 @@ function ArchiveRoute() {
           녹음 화면
         </a>
       </header>
-      <ArchiveBrowser
-        key={JSON.stringify([
-          user?.getUsername(),
-          params.get('q'),
-          params.get('topic'),
-          params.get('relatedTo'),
-        ])}
-        graph={params.get('view') === 'graph'}
-        q={params.get('q') || ''}
-        topic={params.get('topic') || ''}
-        relatedTo={params.get('relatedTo') || ''}
-      />
+      <ArchiveScreen key={user?.getUsername() ?? ''} owner={user?.getUsername() ?? 'local'} />
     </div>
   )
 }

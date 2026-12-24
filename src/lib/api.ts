@@ -252,6 +252,15 @@ export function apiErrorMessage(cause: unknown, fallback: string): string {
 export const api = {
   archive: (params: URLSearchParams, signal?: AbortSignal) =>
     apiFetch<import('./archive').ArchivePage>(`/archive?${params}`, { signal, cache: 'no-store' }),
+  archiveLibrary: {
+    stamps: () =>
+      apiFetch<{ stamps: Record<string, string> }>('/archive?stamps=1', { cache: 'no-store' }),
+    documents: (ids: string[]) =>
+      apiFetch<{ entries: import('./archiveLibrary').ArchiveEntries }>(
+        `/archive?${new URLSearchParams({ ids: ids.join(',') })}`,
+        { cache: 'no-store' }
+      ),
+  },
   meetings: {
     list: () => apiFetch<ApiMeeting[]>('/meetings'),
     get: (id: string) => apiFetch<ApiMeeting>(`/meetings/${id}`),

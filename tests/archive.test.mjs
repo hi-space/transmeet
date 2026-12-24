@@ -3,7 +3,10 @@ import test from 'node:test'
 import crypto from 'node:crypto'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
+const { syncArchive } = loadTypeScript('src/lib/archiveLibrary.ts')
 const {
+  archiveView,
+  libraryDocument,
   buildArchiveDocument,
   canonicalTopics,
   dropWeakMatches,
@@ -188,6 +191,7 @@ class Command {
 class GetCommand extends Command {}
 class QueryCommand extends Command {}
 class TransactWriteCommand extends Command {}
+class BatchGetCommand extends Command {}
 
 function fixture() {
   Object.assign(process.env, {
@@ -204,6 +208,13 @@ function fixture() {
   let conflict
   const ddb = {
     async send({ input }) {
+      if (input.RequestItems) {
+        const { Keys, ConsistentRead } = input.RequestItems.meetings
+        assert.ok(ConsistentRead)
+        return {
+          Responses: { meetings: Keys.flatMap((k) => meetings.get(k.meetingId) ?? []) },
+        }
+      }
       if (input.TransactItems) {
         const [check, put] = input.TransactItems
         assert.equal(check.ConditionCheck.ExpressionAttributeValues[':owner'], 'owner')
@@ -242,6 +253,7 @@ function fixture() {
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {} },
     '@aws-sdk/lib-dynamodb': {
       DynamoDBDocumentClient: { from: () => ddb },
+      BatchGetCommand,
       GetCommand,
       QueryCommand,
       TransactWriteCommand,
@@ -278,6 +290,94 @@ test('cold and warm search, revision invalidation, owner isolation, pagination a
   assert.ok(cache.has('a'))
   assert.equal((await call({ relatedTo: 'a' })).statusCode, 404)
   assert.equal(JSON.parse((await call()).body).results.length, 0)
+})
+
+test('stamps reveal only owned meetings and change with their content; ids check the owner', async () => {
+  const { call, meetings } = fixture()
+  const stamps = async () => JSON.parse((await call({ stamps: '1' })).body).stamps
+  const before = await stamps()
+  assert.deepEqual(Object.keys(before), ['a'])
+  assert.deepEqual(await stamps(), before)
+  const { entries } = JSON.parse((await call({ ids: 'a,b' })).body)
+  assert.deepEqual(Object.keys(entries), ['a'])
+  assert.equal(entries.a.stamp, before.a)
+  assert.equal(entries.a.topicsPending, true)
+  assert.equal(entries.a.doc.remainingVocabulary, '')
+  meetings.get('a').brief = '새 요약'
+  assert.notEqual((await stamps()).a, before.a)
+  assert.equal(
+    (
+      await call({
+        ids: Array(13)
+          .fill(0)
+          .map((_, i) => i)
+          .join(),
+      })
+    ).statusCode,
+    400
+  )
+})
+
+test('a return visit asks once and downloads only changed or unfinished meetings', async () => {
+  const stamps = Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['m' + i, 'v1']))
+  const requests = []
+  const client = {
+    stamps: async () => ({ stamps: { ...stamps } }),
+    documents: async (ids) => {
+      requests.push(ids)
+      const shown = ids.filter((id) => id !== 'm29')
+      return {
+        entries: Object.fromEntries(
+          shown.map((id) => [
+            id,
+            {
+              stamp: stamps[id],
+              doc: { meetingId: id },
+              ...(id === 'm1' && { topicsPending: true }),
+            },
+          ])
+        ),
+      }
+    },
+  }
+  const first = await syncArchive(client, {})
+  assert.deepEqual(requests.map((r) => r.length).sort(), [12, 12, 6])
+  assert.equal(first.m29.doc, null)
+  requests.length = 0
+  stamps.m5 = 'v2'
+  delete stamps.m6
+  const second = await syncArchive(client, first)
+  assert.deepEqual(requests, [['m1', 'm5']])
+  assert.equal(second.m6, undefined)
+  assert.equal(second.m5.stamp, 'v2')
+})
+
+test('browsing the downloaded library matches the server, with evidence and combined search', () => {
+  const build = (id, topics) =>
+    buildArchiveDocument(
+      meeting(id, '점검 ' + id),
+      [speaker(id + '1', '인사말'), speaker(id + '2', '한빛 도입을 검토합니다.')],
+      topics.map((label) => ({ key: label, label }))
+    )
+  const full = [build('a', ['한빛', '예산']), build('b', ['한빛']), build('c', ['예산'])]
+  const docs = full.map(libraryDocument)
+  assert.deepEqual(
+    docs[0].evidence.map((e) => e.messageId),
+    ['a2']
+  )
+  const view = archiveView(docs, { relatedTo: 'a', topic: '한빛' })
+  assert.deepEqual(
+    view.items.map((r) => [r.meetingId, r.evidence[0].messageId]),
+    [['b', 'b2']]
+  )
+  assert.deepEqual(view.topics.map((t) => t.key).sort(), ['예산', '한빛'])
+  const found = searchArchive(full, { q: '점검' }).results
+  assert.deepEqual(
+    archiveView(docs, { topic: '예산' }, found)
+      .items.map((r) => r.meetingId)
+      .sort(),
+    ['a', 'c']
+  )
 })
 
 test('concurrent deletion during first index build cannot recreate searchable memory', async () => {

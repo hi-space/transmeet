@@ -1,17 +1,20 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import {
+  BatchGetCommand,
   DynamoDBDocumentClient,
   GetCommand,
   QueryCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
+import { createHash } from 'node:crypto'
 import { archiveRevision, revisionFields } from './revision'
 import { topicsSource } from './topics'
 import { semanticSearch, type VectorSource } from './semanticSearch'
 import {
   buildArchiveDocument,
+  libraryDocument,
   namedTopics,
   searchArchive,
   needsTranscript,
@@ -34,7 +37,56 @@ const respond = (statusCode: number, body: unknown) => ({
   headers,
   body: JSON.stringify(body),
 })
-type IndexedDocument = ArchiveDocument & VectorSource & { topicsPending: boolean }
+type IndexedDocument = ArchiveDocument & VectorSource & { topicsPending: boolean; stamp: string }
+
+// Changes whenever a meeting's archived document could.
+const archiveStamp = (item: Record<string, unknown>) =>
+  createHash('sha256')
+    .update(archiveRevision(item) + topicsSource(item))
+    .digest('hex')
+    .slice(0, 16)
+
+async function archiveStamps(userId: string) {
+  const stamps: Record<string, string> = {}
+  const table = process.env.MEETINGS_TABLE!
+  let cursor: Record<string, unknown> | undefined
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: table,
+        IndexName: 'userId-index',
+        KeyConditionExpression: 'userId = :owner',
+        ExpressionAttributeValues: { ':owner': userId },
+        ProjectionExpression: 'meetingId',
+        Limit: 100,
+        ExclusiveStartKey: cursor,
+      })
+    )
+    cursor = page.LastEvaluatedKey
+    let pending = (page.Items ?? []).map(({ meetingId }) => ({ meetingId }))
+    for (let attempt = 0; pending.length; attempt++) {
+      const result = await ddb.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [table]: {
+              Keys: pending,
+              ConsistentRead: true,
+              ProjectionExpression:
+                'meetingId, userId, title, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief',
+              ExpressionAttributeNames: { '#summary': 'summary' },
+            },
+          },
+        })
+      )
+      for (const item of result.Responses?.[table] ?? [])
+        if (item.userId === userId) stamps[item.meetingId] = archiveStamp(item)
+      pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
+      if (pending.length && attempt >= 4) throw new Error('Could not read archive stamps')
+      if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+    }
+  } while (cursor)
+  return stamps
+}
 
 // Always check the current owner on the base table, even on a cache hit or stale GSI entry.
 async function documentFor(
@@ -62,6 +114,7 @@ async function documentFor(
   if (item.messageCount === 0 && !item.hasAudio && !item.summary && !item.brief) return
   const revision = archiveRevision(item)
   const topicSource = topicsSource(item)
+  const stamp = archiveStamp(item)
   const title = item.title || '제목 없는 회의'
   if (cached.Item?.userId === userId && cached.Item.revision === revision) {
     const topicsPending = cached.Item.topicsSource !== topicSource
@@ -107,7 +160,7 @@ async function documentFor(
     const found = needsTranscript(doc, q)
       ? withTranscriptHits(doc, q, await loadMessages(ddb, meetingId))
       : doc
-    return { ...found, revision, vectorStatus, topicsPending }
+    return { ...found, revision, stamp, vectorStatus, topicsPending }
   }
 
   const messages = await loadMessages(ddb, meetingId)
@@ -176,6 +229,7 @@ async function documentFor(
   return {
     ...found,
     revision,
+    stamp,
     vectorStatus: 'indexing',
     topicsPending: previous?.topicsSource !== topicSource,
   }
@@ -184,11 +238,37 @@ async function documentFor(
 export async function handler(event: APIGatewayProxyEvent) {
   const userId = callerId(event)
   if (!userId) return respond(401, { error: 'Unauthorized' })
-  const { q = '', topic = '', relatedTo = '', cursor = '' } = event.queryStringParameters ?? {}
+  const {
+    q = '',
+    topic = '',
+    relatedTo = '',
+    cursor = '',
+    stamps,
+    ids,
+  } = event.queryStringParameters ?? {}
+  const requested = ids ? Array.from(new Set(ids.split(','))) : []
+  if (requested.length > 12 || requested.some((id) => !id || id.length > 128)) {
+    return respond(400, { error: '회의는 한 번에 12건까지 조회할 수 있습니다.' })
+  }
   if (q.length > 320 || [topic, relatedTo, cursor].some((s) => s.length > 128)) {
     return respond(400, { error: '검색 조건이 너무 깁니다.' })
   }
   try {
+    if (stamps) return respond(200, { stamps: await archiveStamps(userId) })
+    if (requested.length) {
+      const found = await Promise.all(requested.map((id) => documentFor(userId, id)))
+      const entries: Record<string, unknown> = {}
+      for (const doc of found) {
+        if (!doc) continue
+        const { revision: _r, vectorStatus: _v, stamp, topicsPending, ...document } = doc
+        entries[doc.meetingId] = {
+          stamp,
+          doc: libraryDocument(document),
+          ...(topicsPending && { topicsPending }),
+        }
+      }
+      return respond(200, { entries })
+    }
     const source = relatedTo ? await documentFor(userId, relatedTo) : undefined
     if (relatedTo && !source) return respond(404, { error: '기준 회의를 찾을 수 없습니다.' })
     // The cursor supplies only a sort position. Its partition always comes from the verified token.
