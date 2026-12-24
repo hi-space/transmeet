@@ -70,6 +70,7 @@ async def write_brief(llm, inp: v.VisualInputs, final: Dict[str, Any], usage: Di
         except ValueError as e:
             errors = [f"JSON 파싱 오류: {e}"]
         if not errors:
+            v.attach_topics(data.get("points"), final.get("points"))
             return data
         logger.warning("[brief] rejected (attempt %d): %s", attempt + 1, errors[:3])
         msgs = msgs + [AIMessage(content=text or "(빈 응답)"), HumanMessage(
@@ -118,9 +119,9 @@ def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], c
                 + (f'<figure class="overview">{ov_svg}{v.LEGEND}</figure>' if ov_svg else "")
                 + (f'<ol class="pts">{points}</ol>' if points else "") + "</section>\n") if ov_svg or points else ""
     cards = ""
-    for topic in v._dicts(w.get("topics")):
+    for i, topic in enumerate(v._dicts(w.get("topics")), start=1):
         svg = svgs.get(str(topic.get("id", "")), "")
-        cards += (f'<article class="card"><h3>{v.t(topic.get("title"))}</h3>{v.ul(topic.get("lines"))}'
+        cards += (f'<article class="card" id="topic-{i}"><h3>{v.t(topic.get("title"))}</h3>{v.ul(topic.get("lines"))}'
                   + (f"<figure>{svg}</figure>" if svg else "") + "</article>")
     return f"""<!doctype html>
 <html lang="ko">

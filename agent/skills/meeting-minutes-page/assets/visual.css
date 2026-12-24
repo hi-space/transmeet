@@ -78,7 +78,7 @@ h4{font-size:17px;font-weight:700;margin:0 0 4px}
 .sec-head .anchor{color:var(--muted);text-decoration:none;font-weight:700;opacity:0;transition:opacity .15s}
 .sec-head:hover .anchor,.sec-head .anchor:focus-visible{opacity:1}
 .sec-head .hint{margin:0 0 0 auto;font-size:14px;color:var(--muted)}
-.sec:target,.out-body:target,.topic:target,.block:target,.points>li:target{animation:flash 1.6s ease-out}
+.sec:target,.out-body:target,.topic:target,.card:target,.block:target,.points>li:target{animation:flash 1.6s ease-out}
 @keyframes flash{0%{box-shadow:0 0 0 4px var(--new)}100%{box-shadow:0 0 0 0 transparent}}
 
 /* 회의 요약 */

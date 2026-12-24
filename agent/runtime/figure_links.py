@@ -1,4 +1,4 @@
-"""개요 그림의 번호 항목을 아래 요점 카드(`#point-N`)로 잇는 투명 링크를 얹는다.
+"""개요 그림의 번호 항목을 그 내용을 자세히 다룬 주제 카드로 잇는 투명 링크를 얹는다.
 
 모델이 그린 SVG 는 그대로 두고 `</svg>` 앞에 `<a class="hit">` 만 덧붙인다. 번호 옆의 상자·이름·표의 행을
 좌표로 찾아 누를 수 있는 영역을 정하고, 찾지 못하거나 SVG 를 해석하지 못하면 링크 없이 원본을 돌려준다.
@@ -110,8 +110,8 @@ def _item_box(badge: _Text, rects: List[Box], texts: List[_Text], badges: List[_
     return _union(own, label)
 
 
-def link_points(svg: str, titles: Dict[int, str], escape) -> str:
-    """`titles` 는 카드가 있는 번호 → 카드 제목. 그 번호의 항목만 링크로 만든다."""
+def link_points(svg: str, targets: Dict[int, Tuple[str, str]], escape) -> str:
+    """`targets` 는 번호 → (이동할 id, 그곳의 제목). 그 번호의 항목만 링크로 만든다."""
     try:
         root = ET.fromstring(svg)
     except ET.ParseError:
@@ -120,12 +120,12 @@ def link_points(svg: str, titles: Dict[int, str], escape) -> str:
     if len(view) != 4:
         return svg
     rects, circles, texts = _collect(root)
-    found = [(n, tx) for tx in texts for n in [_badge_number(tx, circles)] if n in titles]
+    found = [(n, tx) for tx in texts for n in [_badge_number(tx, circles)] if n in targets]
     badges = [tx for _, tx in found]
     hits = [(n, _item_box(tx, rects, texts, badges, view[2] * view[3])) for n, tx in found]
     hits.sort(key=lambda h: -h[1][2] * h[1][3])  # 겹치면 작은 항목이 위로
     links = "".join(
-        f'<a class="hit" href="#point-{n}" aria-label="{escape(titles[n])} 설명으로 이동">'
+        f'<a class="hit" href="#{targets[n][0]}" aria-label="{escape(targets[n][1])} 설명으로 이동">'
         f'<rect x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}" rx="6" fill="transparent"/></a>'
         for n, (x, y, w, h) in hits)
     if not links:

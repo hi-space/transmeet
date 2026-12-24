@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
@@ -310,7 +310,7 @@ def apply_fixes(written: Dict[str, Any], fixes: List[Dict[str, Any]]) -> int:
 EMPTY = '<p class="hint">해당 없음</p>'
 LEGEND = ('<ul class="legend"><li><span class="sw ok"></span>정해진 것</li><li><span class="sw new"></span>새로 추가</li>'
           '<li><span class="sw risk"></span>미확인·위험</li><li><span class="sw prop"></span>조건부 제안</li></ul>')
-OVERVIEW_HINT = '<p class="ov-hint">번호가 붙은 항목을 누르면 아래 설명으로 이동합니다.</p>'
+OVERVIEW_HINT = '<p class="ov-hint">번호가 붙은 항목을 누르면 자세히 다룬 주제로 이동합니다.</p>'
 
 
 def t(value: Any) -> str:
@@ -370,10 +370,26 @@ def share_summary(written: Dict[str, Any]) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()[:300]
 
 
+def attach_topics(points: Any, source: Any) -> None:
+    """번호마다 자세히 다룬 주제 id(`topic`)를 `source` 의 같은 번호에서 옮겨 적는다. 모델이 옮겨 쓰다 틀리지 않게 코드가 한다."""
+    by_n = {str(p.get("n")): p.get("topic") for p in _dicts(source)}
+    for p in _dicts(points):
+        p.pop("topic", None)
+        if by_n.get(str(p.get("n"))):
+            p["topic"] = by_n[str(p.get("n"))]
+
+
+def point_targets(w: Dict[str, Any]) -> Dict[int, Tuple[str, str]]:
+    """번호 → (주제 카드 id, 제목). 이어진 주제가 없는 번호만 그림 바로 아래 설명으로 간다."""
+    plain = lambda s: re.sub(r"<[^>]+>", "", str(s or ""))  # noqa: E731
+    topics = {str(tp.get("id")): (f"topic-{i}", plain(tp.get("title"))) for i, tp in enumerate(_dicts(w.get("topics")), start=1)}
+    return {int(p["n"]): topics.get(str(p.get("topic")), (f"point-{p['n']}", plain(p.get("title"))))
+            for p in _dicts(w.get("points")) if str(p.get("n", "")).isdigit()}
+
+
 def overview_svg(w: Dict[str, Any], svgs: Dict[str, str]) -> str:
-    """개요 그림 두 판(넓은 판·세로 판)에 `#point-N` 링크를 얹어 이어 붙인다."""
-    titles = {int(p["n"]): re.sub(r"<[^>]+>", "", str(p.get("title") or "")) for p in _dicts(w.get("points")) if str(p.get("n", "")).isdigit()}
-    svg = "".join(link_points(svgs.get(k) or "", titles, html_lib.escape) for k in ("overview-wide", "overview-tall"))
+    """개요 그림 두 판(넓은 판·세로 판)의 번호 항목에 주제 카드로 가는 링크를 얹어 이어 붙인다."""
+    svg = "".join(link_points(svgs.get(k) or "", point_targets(w), html_lib.escape) for k in ("overview-wide", "overview-tall"))
     if not svgs.get("overview-tall"):  # 세로 판이 없으면 넓은 판을 모바일에서도 그대로 보여준다
         svg = svg.replace('class="ov-wide"', "", 1)
     return svg
@@ -403,7 +419,7 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
     refs = "".join(f'<li><a href="{e(r["url"])}">{e(str(r.get("title", "")))}</a><span class="badge {verdict(r)[0]}">{verdict(r)[1]}</span>'
                    f'<div>{t(r.get("note"))}</div></li>' for r in refs_in)
     impl = "".join(f'<div><h4>{t(x.get("title"))}</h4>{ul(x.get("bullets") or [x.get("body")])}</div>' for x in _dicts(w.get("implications")))
-    overview = (f'<h3>전체 구조</h3><figure class="overview">{OVERVIEW_HINT if "#point-" in ov_svg else ""}{ov_svg}'
+    overview = (f'<h3>전체 구조</h3><figure class="overview">{OVERVIEW_HINT if 'class="hit"' in ov_svg else ""}{ov_svg}'
                 f'{LEGEND}'
                 f'<figcaption>{t(w.get("overview_caption"))}</figcaption></figure>') if ov_svg else ""
     wrapup = lead_list(w.get("wrapup"), "bul cols")
@@ -517,6 +533,7 @@ async def build_visual_page(llm_for: LlmFor, inp: VisualInputs, css: str,
         fixes = []
     final = json.loads(json.dumps(written))
     applied = apply_fixes(final, fixes)
+    attach_topics(final.get("points"), (plan.get("overview") or {}).get("points"))
     save("visual/final.json", final)
     events.emit(events.status(f"검토에서 {applied}곳을 고쳤습니다"))
     return VisualResult(html=render_page(inp, final, svgs, css), plan=plan, written=final, svgs=svgs, usage=usage, fixes=applied)

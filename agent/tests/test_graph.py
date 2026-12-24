@@ -122,7 +122,7 @@ def test_system_prompts_exist_for_all_stages():
 
 
 SVG = '<svg viewBox="0 0 560 200" role="img"><title>흐름</title><rect x="1" y="1" width="50" height="20" fill="var(--ok-bg)"/></svg>'
-PLAN = {"headline": "금요일 마감", "overview": {"kind": "flow", "design": "두 단계", "points": [{"n": 1, "target": "파이프라인", "facts": ["금요일"]}]},
+PLAN = {"headline": "금요일 마감", "overview": {"kind": "flow", "design": "두 단계", "points": [{"n": 1, "target": "파이프라인", "topic": "t1", "facts": ["금요일"]}]},
         "topics": [{"id": "t1", "title_hint": "현황", "facts": ["진행 중"], "figure": {"kind": "steps", "design": "두 단계"}}],
         "decisions": [], "actions": [], "opens": [], "references": [], "implications": []}
 WRITTEN = {"about": "배포 파이프라인 점검", "headline": "<mark>금요일까지 파이프라인을 끝냅니다.</mark>",
@@ -192,6 +192,8 @@ async def test_visual_style_builds_page_in_stages_and_publishes(tmp_path):
     assert any("그림 3개" in x for x in statuses) and any("1곳을 고쳤습니다" in x for x in statuses)
     root = next(tmp_path.iterdir())
     assert (root / "visual" / "final.json").exists() and (root / "visual" / "plan.json").exists()
+    for name in ("final", "brief"):  # 기획이 정한 번호 → 주제가 두 판까지 이어진다
+        assert json.loads((root / "visual" / f"{name}.json").read_text())["points"][0]["topic"] == "t1"
 
 
 async def test_visual_plan_runs_after_research_and_alongside_insights(tmp_path):

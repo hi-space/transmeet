@@ -103,3 +103,11 @@ def test_render_leaves_out_empty_sections():
     for name in ("백그라운드", "전체 구조", "회의 정리", "시사점", "공식 자료 대조"):
         assert name not in html.split("</style>")[1]
     assert "주제별 핵심" in html
+
+
+async def test_brief_figure_number_opens_the_topic_card():
+    badge = '<circle cx="20" cy="20" r="12"/><text x="20" y="25" font-size="15" text-anchor="middle">1</text></svg>'
+    final = {**FINAL, "points": [{**FINAL["points"][0], "topic": "t1"}]}
+    short = await B.write_brief(FakeChatModel(responses=[ai(json.dumps(BRIEF))]), INP, final, {})
+    html = B.render_brief(INP, short, {"overview-wide": SVG.replace("</svg>", badge)}, "")
+    assert 'href="#topic-1"' in html and '<article class="card" id="topic-1">' in html and 'href="#point-' not in html
