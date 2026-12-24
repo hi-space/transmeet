@@ -39,6 +39,11 @@ async def scenario(browser, width):
                 data = {"results": [], "topics": [], "nextCursor": "older"}
             else:
                 data = {"results": [ROW], "topics": [{"key": "파일럿", "label": "파일럿", "count": 1}]}
+                if not any(params.get(k) for k in ("q", "topic", "relatedTo")):
+                    earlier = {**ROW, "meetingId": "earlier", "title": "파일럿 검토",
+                               "topics": [{"key": "파일럿", "label": "파일럿"}], "evidence": []}
+                    data["results"].append(earlier)
+                    data["topics"][0]["count"] = 2
                 if "relatedTo" in params:
                     data["sourceTitle"] = "파일럿 검토"
         elif path == "/meetings":
@@ -57,6 +62,18 @@ async def scenario(browser, width):
     try:
         await page.goto(BASE + "/archive/")
         await expect(page.get_by_role("heading", name="회의 보관함")).to_be_visible()
+        await expect(page.get_by_role("heading", name="파일럿 검토")).to_be_visible()
+        archive_calls = sum(path == "/archive" for _, path, _ in calls)
+        await page.get_by_role("link", name="관계 그래프", exact=True).click()
+        graph = page.get_by_role("region", name="회의 관계 그래프")
+        await expect(graph.get_by_role("button", name="회의 탐색 · 파일럿 검토")).to_be_visible()
+        await graph.get_by_role("button", name="회의 탐색 · 연장 승인").click()
+        await expect(graph.get_by_role("link", name="파일럿 · 근거 발언 열기")).to_have_attribute("href", "/?meeting=pilot&from=archive&message=second")
+        await graph.get_by_role("button", name="이전 기준점").click()
+        await expect(graph.get_by_role("heading", name="파일럿")).to_be_visible()
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        await page.get_by_role("link", name="목록", exact=True).click()
+        assert sum(path == "/archive" for _, path, _ in calls) == archive_calls
         await page.get_by_role("searchbox").fill("파일럿 연장")
         await page.get_by_role("button", name="검색", exact=True).click()
         topic = page.get_by_role("navigation", name="주제별 회의").get_by_role("link", name="파일럿")

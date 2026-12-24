@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import AuthScreen from '@/components/AuthScreen'
+import ArchiveGraph from '@/components/ArchiveGraph'
 import BrandLogo from '@/components/BrandLogo'
 import Icon from '@/components/ui/Icon'
 import { useAuth } from '@/context/AuthContext'
@@ -19,9 +20,10 @@ import {
 } from '@/lib/archive'
 import { MOCK_MEETINGS } from '@/lib/demoMeetings'
 
-function archiveUrl(query: ArchiveQuery) {
+function archiveUrl(query: ArchiveQuery, graph = false) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  if (graph) params.set('view', 'graph')
   return params.size ? '/archive/?' + params : '/archive/'
 }
 
@@ -123,7 +125,12 @@ function MeetingRow({ item, query }: { item: ArchiveResult; query: ArchiveQuery 
   )
 }
 
-function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
+function ArchiveBrowser({
+  q = '',
+  topic = '',
+  relatedTo = '',
+  graph,
+}: ArchiveQuery & { graph: boolean }) {
   const router = useRouter()
   const query = { q, topic, relatedTo }
   const [input, setInput] = useState(q)
@@ -200,7 +207,7 @@ function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
         onSubmit={(e) => {
           e.preventDefault()
           if (input.trim() === q) setAttempt((n) => n + 1)
-          else router.push(archiveUrl({ ...query, q: input.trim() }))
+          else router.push(archiveUrl({ ...query, q: input.trim() }, graph))
         }}
       >
         <Icon name="search" className="ml-1 h-5 w-5 text-muted" />
@@ -225,7 +232,7 @@ function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
             ].map((t) => (
               <Link
                 key={t.key}
-                href={archiveUrl({ ...query, topic: t.key })}
+                href={archiveUrl({ ...query, topic: t.key }, graph)}
                 prefetch={false}
                 aria-current={topic === t.key ? 'true' : undefined}
                 className={`inline-flex max-w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:text-ink'}`}
@@ -250,7 +257,7 @@ function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
           {relatedTo && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
               <span>기준 회의 · {source || '조회 중'}</span>
-              <Link href={archiveUrl({ q, topic })} aria-label="관련 회의 조건 해제">
+              <Link href={archiveUrl({ q, topic }, graph)} aria-label="관련 회의 조건 해제">
                 <Icon name="close" />
               </Link>
             </div>
@@ -263,11 +270,35 @@ function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
               </span>
             </h2>
             {(q || topic || relatedTo) && (
-              <Link href="/archive/" className="shrink-0 text-xs text-muted hover:underline">
+              <Link
+                href={archiveUrl({}, graph)}
+                className="shrink-0 text-xs text-muted hover:underline"
+              >
                 전체 보기
               </Link>
             )}
           </div>
+          <nav
+            aria-label="보관함 보기"
+            className="mt-3 inline-flex gap-1 rounded-lg border border-subtle bg-subtle p-1"
+          >
+            {[
+              { value: false, label: '목록', icon: 'archive' as const },
+              { value: true, label: '관계 그래프', icon: 'network' as const },
+            ].map((v) => (
+              <Link
+                key={v.label}
+                href={archiveUrl(query, v.value)}
+                scroll={false}
+                prefetch={false}
+                aria-current={v.value === graph ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${v.value === graph ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
+              >
+                <Icon name={v.icon} className="h-3.5 w-3.5" />
+                {v.label}
+              </Link>
+            ))}
+          </nav>
           {busy && (
             <p role="status" className="mt-4 text-sm text-muted">
               회의 기록을 확인하고 있습니다…
@@ -306,11 +337,15 @@ function ArchiveBrowser({ q = '', topic = '', relatedTo = '' }: ArchiveQuery) {
                   : '저장된 회의가 없습니다.'}
             </p>
           )}
-          <ul>
-            {items.map((item) => (
-              <MeetingRow key={item.meetingId} item={item} query={query} />
-            ))}
-          </ul>
+          {graph ? (
+            <ArchiveGraph rows={items} topic={topic} sourceId={relatedTo} sourceTitle={source} />
+          ) : (
+            <ul>
+              {items.map((item) => (
+                <MeetingRow key={item.meetingId} item={item} query={query} />
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </main>
@@ -339,7 +374,13 @@ function ArchiveRoute() {
         </a>
       </header>
       <ArchiveBrowser
-        key={user?.getUsername() + params.toString()}
+        key={JSON.stringify([
+          user?.getUsername(),
+          params.get('q'),
+          params.get('topic'),
+          params.get('relatedTo'),
+        ])}
+        graph={params.get('view') === 'graph'}
         q={params.get('q') || ''}
         topic={params.get('topic') || ''}
         relatedTo={params.get('relatedTo') || ''}
