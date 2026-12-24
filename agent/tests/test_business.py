@@ -50,6 +50,7 @@ def models(**over):
                                {"title": "지어낸 출처", "url": "https://example.com/made-up", "verdict": "ok", "note": ""}]})]),
         "strategy": FakeChatModel(responses=[js(STRATEGY)]), "write": FakeChatModel(responses=[js(WRITTEN)]),
         "figure": FakeChatModel(responses=[js({"title": "추진 일정", "kind": "timeline", "design": "두 단계", "caption": "금요일이 기준입니다."})]),
+        "figure_check": FakeChatModel(responses=[js({"fixed": ["제목"], "title": "금요일이면 늦지 않음", "design": ""})]),
         "deadline": FakeChatModel(responses=[js({"hints": [{"n": 0, "date": "목요일", "why": "마감 전날"}, {"n": 9, "date": "없는 할 일", "why": ""}, {"n": 1, "date": "", "why": "날짜 없음"}]})]),
         "draw": FakeChatModel(responses=[ai(SVG), ai(SVG)]),
         "review": FakeChatModel(responses=[js({"fixes": [{"path": "strategy.risks.0.lead", "problem": "근거 없음", "text": ""}]})]),
@@ -64,8 +65,9 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
     assert not validate_html(short) and not validate_html(full)
     assert page_style(short) == page_style(full) == "business" and FULL_URL in short and BRIEF_URL in full
     for html in (short, full):
+        assert "금요일이면 늦지 않음" in html and "추진 일정" not in html and "금요일이 기준입니다." in html
         assert html.count("<svg") == 2 and "견적 송부" in html and "<script" not in html and "견적 먼저" in html
-        assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="actions"') < html.index('id="status"')
+        assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="figure"') < html.index('id="actions"') < html.index('id="status"')
         assert "<b>미확인</b> 확대 가능성 · 예산 · 결정권자 · 고객 내 지지자 · 경쟁·대안 · 고객 일정" in html and "예산은 확보됐습니까?" in html
         assert html.index("고객·파트너 <span") < html.index("예산 회신") < html.index("담당 쪽 확인 필요") < html.index("회의실 예약")
         assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
@@ -132,7 +134,7 @@ def test_empty_sections_are_left_out():
         assert "회의에서 정한 할 일이 없습니다." in html
 
 
-@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review", "deadline"])
+@pytest.mark.parametrize("name", ["study", "research", "figure", "strategy", "write", "review", "deadline", "figure_check"])
 def test_business_prompts_load(name):
     text = business.system(f"business/{name}")
     assert "비즈니스 미팅 전문 에이전트" in text and "이 단계" in text

@@ -1,6 +1,6 @@
 """The business-meeting agent: its own reading of the meeting, from analysis to layout.
 
-study → research → (strategy ∥ write ∥ figure) → (review ∥ deadline) → render (`business_page.py`)
+study → research → (strategy ∥ write) → (review ∥ deadline ∥ figure) → render (`business_page.py`)
 
 It shares only content-neutral machinery with the technical page (`visual.py`): model calls, SVG
 drawing, validation and publishing. The writer gives every item a short and a detailed value, so
@@ -119,11 +119,18 @@ async def write(llm, inp: v.VisualInputs, study: Dict[str, Any], usage: Dict[str
     return data
 
 
-async def draw_figure(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Any]:
-    """그림 한 장을 설계해 넓은 판·세로 판으로 그린다. 실패해도 페이지는 그림 없이 나간다."""
+async def draw_figure(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]],
+                      strategy: Dict[str, Any], usage: Dict[str, int]) -> Dict[str, Any]:
+    """가장 중요한 판단의 근거를 보이는 그림 한 장을 넓은 판·세로 판으로 그린다. 실패해도 페이지는 그림 없이 나간다."""
     try:
-        plan = await v._call_json(llm_for("figure"), system("page_tone", "business/figure"), f"{v._head(inp)}\n\n{_study_block(study)}", usage)
-        brief = f"{plan.get('title', '')} ({plan.get('kind', '')})\n설계: {plan.get('design', '')}\n번호 지점은 없습니다. 번호 원을 그리지 않습니다."
+        facts = (f"{v._head(inp)}\n\n### 전략 판단 (strategy)\n```json\n{v._dump(strategy)}\n```\n\n"
+                 f"{_refs_block(refs)}\n\n{_study_block(study)}\n\n{v._transcript(inp)}")
+        plan = await v._call_json(llm_for("figure"), system("page_tone", "business/figure"), facts, usage)
+        checked = await v._call_json(llm_for("figure_check"), system("page_tone", "business/figure_check"),
+                                     f"### 그림 설계\n```json\n{v._dump(plan)}\n```\n\n{facts}", usage)
+        logger.info("[business] figure plan fixes: %s", checked.get("fixed"))
+        plan = {**plan, **{k: x for k, x in checked.items() if x}}
+        brief = f"{plan.get('title', '')} ({plan.get('kind', '')})\n답할 질문: {plan.get('question', '')}\n설계: {plan.get('design', '')}\n제목은 페이지가 따로 보여 주므로 그림 안에 넣지 않습니다. 번호 지점은 없습니다. 번호 원을 그리지 않습니다."
         jobs = [{"key": k, "kind": k, "figure_kind": plan.get("kind", ""), "reference_kinds": plan.get("reference_kinds", []), "brief": brief}
                 for k in FIGURE_KEYS]
         drawn = await asyncio.gather(*(v.draw_one(llm_for("draw"), inp, j, usage) for j in jobs), return_exceptions=True)
@@ -177,17 +184,17 @@ async def suggest_due(llm, inp: v.VisualInputs, study: Dict[str, Any], actions: 
 async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any], refs: List[Dict[str, Any]],
                   usage: Dict[str, int], save: Optional[Callable[[str, Any], None]] = None) -> Dict[str, Any]:
     """검토까지 끝난 페이지 내용. `figure.svgs` 를 빼면 전부 글이다."""
-    events.emit(events.status("전략 판단과 본문을 쓰고 그림을 그립니다"))
-    strategy, written, figure = await asyncio.gather(
-        judge(llm_for("strategy"), inp, study, refs, usage), write(llm_for("write"), inp, study, usage),
-        draw_figure(llm_for, inp, study, usage))
+    events.emit(events.status("전략 판단과 본문을 씁니다"))
+    strategy, written = await asyncio.gather(
+        judge(llm_for("strategy"), inp, study, refs, usage), write(llm_for("write"), inp, study, usage))
     final = {**written, "strategy": strategy}
     if save:
         save("business/draft.json", final)
-    events.emit(events.status("판단의 근거와 숫자를 회의 기록과 대조합니다"))
-    fixes, hints = await asyncio.gather(
+    events.emit(events.status("판단의 근거를 회의 기록과 대조하고 그림을 그립니다"))
+    fixes, hints, figure = await asyncio.gather(
         review(llm_for("review"), inp, study, refs, final, usage),
-        suggest_due(llm_for("deadline"), inp, study, final.get("actions"), usage), return_exceptions=True)
+        suggest_due(llm_for("deadline"), inp, study, final.get("actions"), usage),
+        draw_figure(llm_for, inp, study, refs, strategy, usage), return_exceptions=True)
     if isinstance(fixes, BaseException):  # 검토가 실패해도 쓴 본문으로 발행한다
         logger.warning("[business] review failed, publishing unreviewed text: %s", fixes)
         fixes = []
@@ -195,4 +202,4 @@ async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any],
     events.emit(events.status(f"검토에서 {v.apply_fixes(final, fixes)}곳을 고쳤습니다"))
     if isinstance(hints, dict):
         final["actions"] = [{**a, "due_hint": hints.get(i, "")} for i, a in enumerate(v._dicts(final.get("actions")))]
-    return {**final, "references": refs, "figure": figure}
+    return {**final, "references": refs, "figure": figure if isinstance(figure, dict) else {}}

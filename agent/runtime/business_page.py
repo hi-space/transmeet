@@ -1,7 +1,7 @@
 """Layout of the business page. One content dict → the brief page (opens first) and the full page.
 
-Order follows what the reader decides next: result → deal status → strategy → to-dos → pending.
-Then terms, requests, figure, topics and sources. The brief page has every section too, in short values;
+Order follows what the reader decides next: result → deal status → strategy → the figure that
+shows why → to-dos → pending. Then terms, requests, topics and sources. The brief page has every section too, in short values;
 it only leaves out the background and the detailed reasoning. Sections without content are left out.
 """
 from __future__ import annotations
@@ -108,21 +108,22 @@ def _views(title: str, items: Any) -> str:
     return f'<div class="view"><h3>{title}</h3><ul>{lis}</ul></div>' if lis else ""
 
 
-def _strategy(s: Any, full: bool) -> str:
-    s = s if isinstance(s, dict) else {}
+def _strategy(s: Dict[str, Any]) -> str:
     top = "".join(f'<li><b>{v.t(x["lead"])}</b><div>{v.t(x.get("text"))}</div></li>' for x in _items(s.get("top"), "lead"))
-    out = f'<ol class="top">{top}</ol>' if top else ""
-    if not full:
-        return out
-    choices = "".join(_choice(c) for c in _items(s.get("choices"), "question"))
-    out += f"<h3>결정이 필요한 것</h3>{choices}" if choices else ""
+    return f'<ol class="top">{top}</ol>' if top else ""
+
+
+def _stakes(s: Dict[str, Any]) -> str:
     rivals = [x for x in v._dicts(s.get("priorities")) if not is_us(x.get("who"))]
     views = _views("상대의 우선순위", rivals) + _views("위험", s.get("risks")) + _views("기회", s.get("chances"))
-    out += f'<div class="views">{views}</div>' if views else ""
+    return f'<div class="views">{views}</div>' if views else ""
+
+
+def _next(s: Dict[str, Any]) -> str:
     plan = s.get("next") if isinstance(s.get("next"), dict) else {}
     cols = "".join(f"<div><h4>{name}</h4>{body}</div>" for key, name in
                    (("ask", "먼저 확인할 질문"), ("prepare", "준비할 자료"), ("order", "제안할 순서")) if (body := v.ul(plan.get(key))))
-    return out + (f'<h3>다음 미팅 전략</h3><div class="next">{cols}</div>' if cols else "")
+    return f'<div class="next">{cols}</div>' if cols else ""
 
 
 def _numbers(w: Dict[str, Any], full: bool) -> str:
@@ -166,16 +167,20 @@ def share_summary(w: Dict[str, Any]) -> str:
 def render(inp: v.VisualInputs, w: Dict[str, Any], css: str, *, full: bool) -> str:
     m, e = inp.meta, html_lib.escape
     fig = w.get("figure") if isinstance(w.get("figure"), dict) else {}
+    s = w.get("strategy") if isinstance(w.get("strategy"), dict) else {}
     background = v.narrative(w.get("background")) if full else ""
     sections = [  # (id, data-section, 제목, 내용)
         ("background", "background", "배경", background),
         ("deals", "deals", "사업 현황", _deals(w)),
-        ("strategy", "strategy", "전략 판단", _strategy(w.get("strategy"), full)),
+        ("strategy", "strategy", "전략 판단", _strategy(s)),
+        ("figure", "figure", v.t(fig.get("title")) or "한눈에 보기", _figure(w)),
+        ("choices", "choices", "결정이 필요한 것", "".join(_choice(c) for c in _items(s.get("choices"), "question")) if full else ""),
+        ("stakes", "stakes", "상대의 우선순위와 위험·기회", _stakes(s) if full else ""),
+        ("next", "next-meeting", "다음 미팅 전략", _next(s) if full else ""),
         ("actions", "action-items", "다음 할 일", _actions(w)),
         ("status", "status", "정해진 것과 정할 것", _status(w, full)),
         ("numbers", "numbers", "조건과 숫자", _numbers(w, full)),
         ("asks", "asks", "요청과 답변", _asks(w)),
-        ("figure", "figure", v.t(fig.get("title")) or "한눈에 보기", _figure(w)),
         ("topics", "discussion", "주제별 설명" if full else "주제별 핵심", _topics(w, full)),
     ]
     sections = [s for s in sections if s[3]]
