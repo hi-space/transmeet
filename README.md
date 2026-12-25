@@ -124,7 +124,7 @@ src/
     VoiceArea.tsx               # 음성 입력 메시지 표시 (화자별 트랜스크립트 카드)
     NotesArea.tsx               # 메모 목록 — 그때 나온 말, 수정·삭제
     NotesComposer.tsx           # 메모 패널 하단 입력·전송
-    ChatArea.tsx                # 채팅 뷰
+    ChatArea.tsx                # 채팅 뷰 (앱에서는 쓰지 않고 화자 라벨 테스트만 참조)
     ControlPanel.tsx            # 플로팅 녹음 버튼 및 종료·다운로드 메뉴
     MeetingSidebar.tsx          # 회의 목록 & 생성
     SummaryPanel.tsx            # 요약 표시 (Markdown 렌더링 + 복사 + 글자 크기 조절)
@@ -138,21 +138,20 @@ src/
     PasswordResetForm.tsx       # 이메일 인증 코드로 비밀번호 복구
     AccountSettings.tsx         # 계정 이메일 인증·비밀번호 변경
     MobileTabBar.tsx            # 모바일 탭 네비게이션
-    SubtitleArea.tsx            # 자막 표시 (레거시)
     ThemeProvider.tsx           # 테마 상태·저장·시스템 모드 동기화
     ThemeSettings.tsx           # 색상·글꼴·크기 설정 및 미리보기
   hooks/
     useWebSocket.ts             # WebSocket 연결 관리 (재연결, keepalive)
     useAudioCapture.ts          # 오디오 캡처 (마이크/시스템/둘 다)
     useSettings.ts              # localStorage 기반 설정 관리
-    useQuickTranslateHistory.ts # 빠른 번역 히스토리 관리
+    useQuickTranslateHistory.ts # 빠른 번역 히스토리 (로그인한 계정의 기록만 표시·저장)
     useSummaryResize.ts         # 요약 패널 리사이즈 핸들러
     usePanelResize.ts           # 좌우 패널 드래그·키보드 너비 조절 및 저장
-    useInterval.ts              # 유틸리티 훅
   lib/
     api.ts                      # REST API 클라이언트
     websocket.ts                # WebSocket 메시지 타입 정의
     cognito.ts                  # Cognito 인증 유틸리티
+    quickTranslateHistory.ts    # 빠른 번역 기록 저장 (계정별, 계정이 바뀌면 삭제)
     theme.ts                    # 테마 기본값·검증·첫 화면 초기화
   context/
     AuthContext.tsx              # 인증 상태 Context
@@ -161,20 +160,23 @@ src/
 backend/
   app/
     main.py                     # FastAPI 앱 엔트리포인트
+    auth.py                     # Cognito ID 토큰 검증 (WebSocket 첫 메시지 인증)
     ws_handler.py               # WebSocket 오디오 파이프라인
     models.py                   # Pydantic 메시지 모델
     config.py                   # 환경 설정
     aws_clients.py              # AWS SDK 컨텍스트 매니저
-    transcribe_session.py       # Amazon Transcribe 스트리밍 세션
     message_store.py            # 회의 대화 읽기/쓰기 (transmeet-messages)
     summary_prompt.py           # 요약 프롬프트 (summary_styles.json 공유)
     page_agent.py               # 회의 페이지 에이전트 Runtime 호출·중계
     mailer.py                   # 회의 종료 메일
   Dockerfile                    # Python 3.12 컨테이너
-  requirements.txt              # Python 의존성
+  requirements.txt              # Python 의존성 (테스트용은 requirements-dev.txt)
 agent/                          # 회의 페이지 에이전트 (아래 섹션 참고)
 infra/                          # AWS CDK
+worker/                         # 서비스 워커 추가 코드 (개인 데이터 요청은 캐시하지 않음)
 docs/
+  spec.md                       # 초기 기획서
+  design/                       # 테마·로고 시안과 화면 미리보기 이미지
   guide/                        # 온라인 사용 가이드 + 캡처·업로드 스크립트
   user-guide/                   # 오프라인 가이드 생성기 (→ public/guide)
 benchmarks/                     # STT 비교 결과
@@ -183,6 +185,19 @@ public/
   icons/                        # App icons
   guide/index.html              # 오프라인 사용 가이드 (생성물)
 ```
+
+## 보안과 개인정보
+
+회의 내용은 로그인한 본인만 볼 수 있습니다. 회의·대화·요약·양식·Notion 연결은 모두 Cognito 사용자 ID(`sub`)로 소유자를 확인합니다.
+
+- **인증**: REST API의 모든 경로에 Cognito authorizer가 붙습니다. WebSocket은 첫 메시지로 ID 토큰을 검증하고(`backend/app/auth.py`), 실패하면 4401로 닫습니다. 공개 회원가입은 막혀 있습니다.
+- **로그**: 백엔드·Lambda·페이지 에이전트는 발언 원문과 번역문을 로그에 남기지 않고 글자 수만 기록합니다.
+- **캐시**: API 응답, 회의 페이지(`/p/*`), 오디오 다운로드 링크는 `Cache-Control: private, no-store`로 내려갑니다. 서비스 워커는 인증 헤더가 있는 요청, 서명된 URL, 회의 페이지를 캐시하지 않고, 업데이트될 때 예전에 저장한 것을 지웁니다(`worker/privateRequests.mjs`).
+- **같은 브라우저의 다른 계정**: 빠른 번역 기록과 보관함 캐시는 계정별로 저장하며, 로그아웃하거나 다른 계정으로 로그인하면 지웁니다.
+- **회의 페이지**: 발행 전에 허용 목록 검증기가 스크립트·이벤트 핸들러·위험한 링크를 거르고, CloudFront가 `sandbox` CSP를 붙여 스크립트 실행을 막습니다. 주소는 추측할 수 없는 무작위 ID를 포함하지만, 링크를 아는 사람은 누구나 볼 수 있습니다.
+- **Notion 토큰**: KMS로 암호화해 저장하고 `transmeet-notion` Lambda만 복호화합니다.
+
+검증: `node --experimental-strip-types --experimental-default-type=module --test tests/privateStorage.test.mjs`
 
 ## 연결이 끊겨도 녹음 유지
 
@@ -434,10 +449,14 @@ graph LR
 | Lambda | `transmeet-meetings` | 회의 생성/조회/삭제/제목 생성 |
 | Lambda | `transmeet-summarize` | Bedrock Claude 요약 생성 (WebSocket 경로의 폴백) |
 | Lambda | `transmeet-tts` | Bedrock 번역 + Polly TTS |
+| Lambda | `transmeet-email` | 회의 종료 메일 수신 설정·인증 |
+| Lambda | `transmeet-summary-templates` | 내 요약 양식 |
+| Lambda | `transmeet-notion` | Notion 연결·일정 조회·회의록 저장 |
 | DynamoDB | `transmeet-meetings` | 회의 정보(제목·요약·설정) |
 | DynamoDB | `transmeet-messages` | 회의 대화(발언) |
 | DynamoDB | `transmeet-pages` | 회의 페이지 발행 기록 |
 | DynamoDB | `transmeet-summary-templates` / `-snapshots` | 내 요약 양식과 회의별 사본 |
+| DynamoDB | `transmeet-notion` | Notion 연결 정보 (토큰은 KMS 암호화) |
 | AgentCore | Runtime `transmeet_meeting_page` + Gateway | 회의 페이지 에이전트와 Web Search |
 | S3 | `transmeet-frontend-{account}` | 프론트엔드 정적 호스팅 |
 | CloudFront | - | CDN 배포 + WebSocket `/ws` 라우팅 |
@@ -457,6 +476,8 @@ POST   /meetings/{id}/title      # 자동 제목 생성
 PUT    /meetings/{id}/tags       # 태그 수정
 POST   /tts                      # 한→영 번역 + TTS
 ```
+
+이 밖에 대화·메모(`/meetings/{id}/messages`), Notion(`/meetings/{id}/notion`, `/me/notion`), 메일 설정(`/me/email`), 내 요약 양식(`/me/summary-templates`), 태그 관리(`/archive/tags`) 경로가 있습니다. 모든 경로는 Cognito ID 토큰을 `Authorization` 헤더로 받습니다.
 
 ### 회의 보관함과 에이전트 조회
 
@@ -533,9 +554,14 @@ infra/
   lib/
     transmeet-stack.ts  # Main CDK stack
   lambda/
-    meetings/           # CRUD + 제목 생성
+    meetings/           # CRUD + 제목 생성 + 대화·메모·태그
     summarize/          # 요약 생성 (Claude Opus 5.5)
     tts/                # 한→영 번역 + Polly TTS
+    archive/            # 회의 보관함 검색·태그·의미 검색 색인
+    notion/             # Notion 연결·일정 조회·회의록 저장
+    email/              # 회의 종료 메일 수신 설정·인증
+    summary-templates/  # 내 요약 양식
+    shared/             # Lambda 공용 코드 (소유자 확인, 대화 저장, 프롬프트)
   package.json
   tsconfig.json
   cdk.json
@@ -587,12 +613,17 @@ Python FastAPI 기반 WebSocket 서버로, ECS Fargate에서 실행됩니다.
 ### Python Dependencies
 
 ```
-fastapi==0.115.6
+fastapi==0.168.4
 uvicorn[standard]==0.32.1
-aioboto3==13.2.0
+aiobotocore==3.9.2
+boto3==1.43.106
 amazon-transcribe==0.6.4
+aws-sdk-sagemaker-runtime-http2==0.12.0
 pydantic-settings==2.7.0
+PyJWT[crypto]==2.15.1
 ```
+
+테스트는 `pip install -r backend/requirements-dev.txt` 후 `cd backend && python -m pytest`로 실행합니다. `tests/test_whisper_server.py`의 일부는 추론 서버용 `transformers`가 있어야 통과합니다.
 
 ## Environment Variables
 
