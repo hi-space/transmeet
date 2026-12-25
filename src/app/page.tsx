@@ -13,6 +13,9 @@ import Header from '@/components/Header'
 import { MOCK_MEETINGS } from '@/lib/demoMeetings'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
+import RecordingSchedulePanel, {
+  type ScheduleLookupStatus,
+} from '@/components/RecordingSchedulePanel'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ControlPanel from '@/components/ControlPanel'
 import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
@@ -186,6 +189,7 @@ export default function Home() {
   const [meetings, setMeetings] = useState<Meeting[]>(HAS_API ? [] : MOCK_MEETINGS)
   const [activeMeetingId, setActiveMeetingId] = useState(HAS_API ? '' : MOCK_MEETINGS[0].id)
   const [scheduleRecord, setScheduleRecord] = useState<{ id: string; value: MeetingSchedule }>()
+  const [lookup, setLookup] = useState<{ id: string; status: ScheduleLookupStatus }>()
   const [scheduleVersion, setScheduleVersion] = useState(0)
   const reloadSchedule = useCallback(() => setScheduleVersion((version) => version + 1), [])
   const scheduleRequest = useRef<AbortController>()
@@ -831,8 +835,16 @@ export default function Home() {
   const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
-      if (msg.type === 'schedule_updated') {
-        if (msg.meetingId === activeMeetingIdRef.current) reloadSchedule()
+      if (msg.type === 'schedule_lookup' || msg.type === 'schedule_updated') {
+        if (msg.meetingId !== activeMeetingIdRef.current) return
+        if (msg.type === 'schedule_lookup') setLookup({ id: msg.meetingId, status: msg.status })
+        else if (msg.schedule && typeof msg.schedule.connected === 'boolean') {
+          scheduleRequest.current?.abort()
+          setScheduleRecord({ id: msg.meetingId, value: msg.schedule })
+          setLookup({ id: msg.meetingId, status: 'ready' })
+        } else {
+          reloadSchedule()
+        }
         return
       }
       if (msg.type === 'subtitle_stream' && msg.messageId.startsWith(REPLY_TRANSLATION_PREFIX)) {
@@ -1655,6 +1667,7 @@ export default function Home() {
     startRecording,
     stopRecording,
     refreshRecordingSchedule,
+    retryRecordingSchedule,
     prepareStt,
     requestSttStatus,
     sendSummarize,
@@ -3000,6 +3013,17 @@ export default function Home() {
     if (wsStatus === 'connected' && activeMeetingId && scheduleLoaded)
       refreshRecordingSchedule(activeMeetingId, scheduleRevision)
   }, [wsStatus, activeMeetingId, scheduleLoaded, scheduleRevision, refreshRecordingSchedule])
+  const lookupStatus =
+    lookup?.id === activeMeetingId ? lookup.status : meetingSchedule?.revision ? 'ready' : 'waiting'
+  useEffect(() => {
+    if (!isRecording || !HAS_API || (lookupStatus !== 'waiting' && lookupStatus !== 'searching'))
+      return
+    const timer = window.setTimeout(
+      () => setLookup({ id: activeMeetingId, status: 'error' }),
+      24_000
+    )
+    return () => window.clearTimeout(timer)
+  }, [isRecording, activeMeetingId, lookupStatus])
   const summaryInProgress = isSummarizing || isEnding(activeMeetingEnd)
   useEffect(() => {
     if (!HAS_API || (HAS_COGNITO && !user) || !activeMeetingId || summaryInProgress) return
@@ -3117,6 +3141,7 @@ export default function Home() {
     if (activeMeetingIdRef.current !== id) return
     scheduleRequest.current?.abort()
     setScheduleRecord({ id, value })
+    setLookup({ id, status: 'ready' })
   }
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
@@ -3269,26 +3294,23 @@ export default function Home() {
                 )}
               </div>
             </div>
-            {isRecording && meetingSchedule?.selected && (
-              <div
-                aria-label="녹음 중인 회의 일정"
-                className="px-3 pb-2 text-xs leading-5 text-muted lg:px-5"
-              >
-                <a
-                  className="font-medium text-ink underline"
-                  href={meetingSchedule.selected.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {meetingSchedule.selected.title}
-                </a>
-                {meetingSchedule.selected.invitees.length > 0 && (
-                  <span> · 참석 예정자 {meetingSchedule.selected.invitees.join(', ')}</span>
-                )}
-                {meetingSchedule.selected.purpose && (
-                  <p className="line-clamp-2">초대 목적 · {meetingSchedule.selected.purpose}</p>
-                )}
-              </div>
+            {isRecording && (
+              <RecordingSchedulePanel
+                meetingId={activeMeetingId}
+                schedule={meetingSchedule}
+                status={lookupStatus}
+                offline={recordingOffline}
+                demo={!HAS_API}
+                onSaved={saveMeetingSchedule}
+                onReload={reloadSchedule}
+                onSettings={() => openSettings('general')}
+                onRetry={() => {
+                  setLookup({
+                    id: activeMeetingId,
+                    status: retryRecordingSchedule(activeMeetingId) ? 'searching' : 'error',
+                  })
+                }}
+              />
             )}
             {desktopLayout && (activeMeeting?.brief || isBriefRefreshing) && (
               <div
@@ -3496,7 +3518,7 @@ export default function Home() {
                     ) : visibleUtilityTab === 'summary' ? (
                       <SummaryPanel
                         key={activeMeetingId}
-                        scheduleMeetingId={HAS_API ? activeMeetingId : undefined}
+                        scheduleMeetingId={HAS_API && !isRecording ? activeMeetingId : undefined}
                         schedule={meetingSchedule}
                         onScheduleSaved={saveMeetingSchedule}
                         onScheduleReload={reloadSchedule}
@@ -3768,6 +3790,10 @@ export default function Home() {
           onSttSelect={handleSttSelect}
           onPrepareStt={() => prepareSelectedStt()}
           onClose={() => setSettingsOpen(false)}
+          onNotionChange={() => {
+            reloadSchedule()
+            if (isRecording) retryRecordingSchedule(activeMeetingId)
+          }}
           initialTab={settingsTab}
           summaryTemplates={HAS_API ? summaryTemplates : undefined}
         />

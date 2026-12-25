@@ -50,10 +50,7 @@ async def check(browser, width):
             else:
                 if method == "PUT" and "token" in body:
                     state["connection"] = {"connected": True, "oauth": True, "last4": "1234", "workspace": "우리 팀"}
-                if method == "PUT" and "targetUrl" in body:
-                    state["connection"]["target"] = (
-                        {"url": body["targetUrl"], "title": "2026년", "place": "inside"} if "#" in body["targetUrl"]
-                        else {"url": body["targetUrl"], "title": "주간 일정" if body["targetUrl"].endswith("/deep") else "팀 회의록", "place": "page"})
+                assert "targetUrl" not in body
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
                 result = state["connection"]
@@ -88,7 +85,14 @@ async def check(browser, width):
             if method == "POST":
                 assert body["timeZone"] and "First words." in body["scheduleExcerpt"]
         elif path == "/meetings/m1/notion":
-            if method == "POST":
+            if method == "PUT":
+                if body["targetUrl"] is None:
+                    state["record"].pop("destination", None)
+                else:
+                    state["record"]["destination"] = (
+                        {"url": body["targetUrl"], "title": "2026년", "place": "inside"} if "#" in body["targetUrl"]
+                        else {"url": body["targetUrl"], "title": "주간 일정" if body["targetUrl"].endswith("/deep") else "팀 회의록", "place": "page"})
+            elif method == "POST":
                 saves.append(body)
                 state["polls"] = 0
                 state["record"]["job"] = {"id": "j", "status": "running", "startedAt": "2026-12-23T02:00:00Z", "done": 0, "total": 0}
@@ -160,7 +164,7 @@ async def check(browser, width):
     await dialog.get_by_role("button", name="한 단계 위로").click()
     await dialog.get_by_role("button", name="주간 일정", exact=True).click()
     await expect(dialog.get_by_text("‘주간 일정’ 페이지 맨 아래")).to_be_visible()
-    assert state["connection"]["target"]["url"].endswith("/deep")
+    assert state["record"]["destination"]["url"].endswith("/deep")
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_role("button", name="팀 회의록 하위 항목 보기").click()
     await shot("toggles")
@@ -219,7 +223,7 @@ async def check(browser, width):
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_role("button", name="팀 회의록 오늘").click()
-    await expect(dialog.get_by_text("이번 저장 위치 · 팀 회의록")).to_be_visible()
+    await expect(dialog.get_by_text("이 회의의 저장 위치 · ‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["targetUrl"] == PAGE_URL and "scheduleEntryId" not in saves[-1]
@@ -232,6 +236,8 @@ async def check(browser, width):
     settings = page.get_by_role("dialog")
     await expect(settings.get_by_text("연결됨 · 우리 팀")).to_be_visible()
     await settings.get_by_text("연결됨 · 우리 팀").scroll_into_view_if_needed()
+    await expect(settings.get_by_role("button", name="허용할 페이지 변경")).to_be_visible()
+    await expect(settings.get_by_label("Notion 페이지 검색")).to_have_count(0)
     await shot("settings")
     await settings.get_by_role("button", name="연결 해제").click()
     await expect(settings.get_by_role("button", name="Notion 연결하기")).to_be_visible()

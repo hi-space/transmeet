@@ -5,13 +5,26 @@ import {
   api,
   apiErrorMessage,
   type NotionConnection,
+  type NotionDestination,
   type NotionKind,
   type NotionRecord,
 } from '@/lib/api'
 import NotionPicker from '@/components/NotionPicker'
-import NotionSetting, { describeParent, describeTarget } from '@/components/NotionSetting'
+import NotionSetting from '@/components/NotionSetting'
 import type { ScheduleEntry } from '@/types/schedule'
 import Icon from '@/components/ui/Icon'
+
+/** 저장 위치를 사람이 읽는 말로. */
+function describeTarget({ title, place }: NotionDestination): string {
+  const name = title ? `‘${title}’` : '제목 없는 위치'
+  return { page: `${name} 페이지 맨 아래`, inside: `${name} 안`, after: `${name} 바로 뒤` }[place]
+}
+
+/** 새 하위 페이지가 생길 곳. */
+function describeParent({ title, place }: NotionDestination): string {
+  if (!title) return '고른 위치가 있는 페이지의 하위'
+  return place === 'page' ? `‘${title}’ 페이지의 하위` : `‘${title}’ 블록이 있는 페이지의 하위`
+}
 
 const POLL_MS = 2_000
 
@@ -55,7 +68,7 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
   const hasSpeech = !!scheduleExcerpt
   const [lookupFailed, setLookupFailed] = useState(false)
   const [lookupAttempt, setLookupAttempt] = useState(0)
-  const [override, setOverride] = useState<{ url: string; title: string }>()
+  const override = record?.destination
   const [setup, setSetup] = useState(false)
   const [kind, setKind] = useState<NotionKind>('inline')
   const [replace, setReplace] = useState(false)
@@ -88,7 +101,6 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
   useEffect(() => {
     setMatched(undefined)
     setLookupFailed(false)
-    setOverride(undefined)
     if (!connection?.connected) return
     const controller = new AbortController()
     api.notion.exportSchedule(meetingId, excerpt.current, controller.signal).then(
@@ -139,16 +151,14 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
     setStarting(true)
     setError(null)
     const destination =
-      matched && !override
-        ? { scheduleEntryId: matched.id }
-        : { targetUrl: override?.url ?? connection?.target?.url }
+      matched && !override ? { scheduleEntryId: matched.id } : { targetUrl: override?.url }
     try {
       const next = await api.notion.save(meetingId, {
         ...content(),
         kind: layout,
         ...(replacing ? { replace: true } : destination),
       })
-      setRecord(next)
+      setRecord((current) => ({ ...current, ...next }))
       setWatching(true)
     } catch (cause) {
       setError(apiErrorMessage(cause, 'Notion에 저장하지 못했습니다. 다시 시도해 주세요.'))
@@ -165,9 +175,12 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
     }
   }
 
-  const needsSetup =
-    connection &&
-    (!connection.connected || (matched === null && !connection.target && !saved && !running))
+  const chooseDestination = async (url: string | null) => {
+    const { destination } = await api.notion.setDestination(meetingId, url)
+    setRecord((current) => ({ ...current, destination }))
+    setPicking(false)
+    setError(null)
+  }
   if (!connection || !record) {
     return loadFailed ? (
       <button
@@ -183,23 +196,16 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
       </p>
     )
   }
-  if (connection.connected && matched === undefined && !running && !saved) {
+  if (connection.connected && matched === undefined && !override && !running && !saved) {
     return (
       <p role="status" className="text-center text-xs text-muted">
         회의 일정에서 저장 위치를 찾는 중…
       </p>
     )
   }
-  if (needsSetup) {
-    return setup || connection.connected || connection.oauth ? (
-      <>
-        {lookupFailed && (
-          <p role="status" className="text-xs text-muted">
-            일정을 불러오지 못했습니다. 저장 위치를 직접 고를 수 있습니다.
-          </p>
-        )}
-        <NotionSetting initial={connection} onChange={setConnection} />
-      </>
+  if (!connection.connected) {
+    return setup || connection.oauth ? (
+      <NotionSetting initial={connection} onChange={setConnection} />
     ) : (
       <button
         type="button"
@@ -276,63 +282,64 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
           </p>
         ) : (
           <>
-            {picking || (matched === null && !connection.target && !override) ? (
-              <NotionPicker
-                oauth={!!connection.oauth && !connection.last4}
-                onPicked={(next) => {
-                  setConnection(next)
-                  setPicking(false)
-                }}
-                onCancel={() => setPicking(false)}
-                onPickOnce={
-                  matched
-                    ? (target) => {
-                        setOverride(target)
-                        setPicking(false)
-                      }
-                    : undefined
-                }
-              />
+            {lookupFailed && !matched && (
+              <p role="status" className="text-xs text-muted">
+                일정을 불러오지 못했습니다. 이 회의의 저장 위치를 선택할 수 있어요.
+              </p>
+            )}
+            {picking || (matched === null && !override) ? (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-ink">이 회의의 저장 위치 선택</p>
+                <NotionPicker
+                  oauth={!!connection.oauth && !connection.last4}
+                  onPick={chooseDestination}
+                  onAccessChanged={() => {
+                    void load()
+                    setLookupAttempt((attempt) => attempt + 1)
+                  }}
+                  onCancel={override || matched ? () => setPicking(false) : undefined}
+                />
+              </div>
             ) : (
-              (matched || connection.target || override) && (
+              (matched || override) && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 break-words text-xs text-ink">
                     {override ? (
-                      `이번 저장 위치 · ${override.title}`
-                    ) : matched ? (
                       <>
-                        <span>연결된 일정 · </span>
-                        <a
-                          href={matched.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline"
-                        >
-                          {matched.title}
-                        </a>
-                        {layout === 'page' ? ' 페이지 아래에 새 하위 페이지' : ''}
+                        이 회의의 저장 위치 ·{' '}
+                        {layout === 'page' ? describeParent(override) : describeTarget(override)}
                       </>
                     ) : (
-                      connection.target && (
+                      matched && (
                         <>
-                          저장 위치 ·{' '}
-                          {layout !== 'page'
-                            ? describeTarget(connection.target)
-                            : describeParent(connection.target)}
+                          <span>연결된 일정 · </span>
+                          <a
+                            href={matched.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline"
+                          >
+                            {matched.title}
+                          </a>
+                          {layout === 'page' ? ' 페이지 아래에 새 하위 페이지' : ''}
                         </>
                       )
-                    )}
-                    {lookupFailed && (
-                      <span className="block text-muted">
-                        일정을 불러오지 못해 설정한 위치를 사용합니다.
-                      </span>
                     )}
                   </p>
                   {override && matched && (
                     <button
                       type="button"
                       className="ui-button min-h-11"
-                      onClick={() => setOverride(undefined)}
+                      onClick={async () => {
+                        setStarting(true)
+                        try {
+                          await chooseDestination(null)
+                        } catch (e) {
+                          setError(apiErrorMessage(e, '일정 위치로 바꾸지 못했습니다.'))
+                        } finally {
+                          setStarting(false)
+                        }
+                      }}
                     >
                       일정 위치로
                     </button>
@@ -369,11 +376,7 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
         type="button"
         className="ui-button ui-button-secondary min-h-11 w-full"
         disabled={
-          disabled ||
-          running ||
-          starting ||
-          (!replacing &&
-            (picking || matched === undefined || (!override && !matched && !connection.target)))
+          disabled || running || starting || (!replacing && (picking || (!override && !matched)))
         }
         onClick={save}
       >

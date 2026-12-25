@@ -138,7 +138,8 @@ async def test_schedule_uses_capture_time_even_if_socket_opens_later(services, m
     assert (mid, owner, transcript, zone, mode) == (MID, "user", "", "Asia/Seoul", "recordingStart")
     assert windows == [{"start": "2026-12-14T01:02:03.456000+00:00",
                         "end": "2026-12-14T01:02:03.457000+00:00"}]
-    assert {"type": "schedule_updated", "meetingId": MID} in events
+    assert {"type": "schedule_lookup", "meetingId": MID, "status": "searching"} in events
+    assert {"type": "schedule_updated", "meetingId": MID, "schedule": {"revision": "r1"}} in events
 
 
 async def test_reconnect_reacknowledges_durable_chunk_and_drains_subtitles_once(services):

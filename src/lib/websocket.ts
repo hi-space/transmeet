@@ -1,4 +1,5 @@
 import type { MeetingPage } from '@/types/meeting'
+import type { MeetingSchedule } from '@/types/schedule'
 import type { SummaryStyle } from '@/lib/summaryStyles'
 
 export type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -193,7 +194,8 @@ export interface MessagesClearedServerMessage {
 }
 
 export type WsServerMessage =
-  | { type: 'schedule_updated'; meetingId: string }
+  | { type: 'schedule_updated'; meetingId: string; schedule?: MeetingSchedule }
+  | { type: 'schedule_lookup'; meetingId: string; status: 'searching' | 'error' | 'waiting' }
   | MessagesClearedServerMessage
   | ImportUploadUrlServerMessage
   | ImportStatusServerMessage

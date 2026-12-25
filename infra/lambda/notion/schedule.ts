@@ -348,6 +348,32 @@ function fromRow(
 ) {
   const title = titleOf(row)
   const ev = evidence(row.id, title, body.map((l) => l.text).join('\n'), row.properties)
+  // A heading and its list items are separate Notion blocks (e.g. Attendees / Agenda / Notes).
+  let section = ''
+  let invitation = false
+  const listed: string[] = [],
+    agenda: string[] = []
+  for (const line of body) {
+    const label = line.text.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '').trim()
+    if (line.type.startsWith('heading_')) {
+      section = /^(attendees|participants|참석자|참석 예정자)$/i.test(label)
+        ? 'people'
+        : /^(agenda|안건|초대 내용|회의 목적)$/i.test(label)
+          ? 'agenda'
+          : ''
+      invitation = false
+      continue
+    }
+    if (section === 'people' && ['bulleted_list_item', 'numbered_list_item'].includes(line.type))
+      listed.push(line.text.slice(0, 80))
+    if (section !== 'agenda') continue
+    if (/^(초대\s*내용|invitation)[:：]?$/i.test(label)) {
+      invitation = true
+      agenda.length = 0
+    } else if (invitation || !/^(↩|지난 회차)/.test(line.text)) agenda.push(line.text)
+  }
+  if (listed.length) ev.invitees = [...new Set(listed)].slice(0, 16)
+  if (!ev.purpose) ev.purpose = agenda.join(' ').slice(0, 350)
   return pending(row.id, title, start, end, blockUrl(row.id), source, ev, confident)
 }
 
@@ -387,7 +413,12 @@ export async function discoverSchedule(
   notion: Notion,
   input: Input,
   options: Options = {}
-): Promise<{ candidates: ScheduleCandidate[]; matchId?: string; sources: ScheduleSource[] }> {
+): Promise<{
+  candidates: ScheduleCandidate[]
+  matchId?: string
+  sources: ScheduleSource[]
+  incomplete?: boolean
+}> {
   const deadline = options.deadline ?? Date.now() + 22_000,
     zone = input.timeZone
   const windows = meetingWindows(input.windows, zone)
@@ -569,6 +600,7 @@ export async function discoverSchedule(
   for (const s of hints.values()) if (!ordered.has(sourceKey(s))) ordered.set(sourceKey(s), s)
   return {
     candidates,
+    ...((read.state.incomplete || entries.length > shown.length) && { incomplete: true }),
     ...(matchId ? { matchId } : {}),
     sources: [...ordered.values()].slice(0, 12),
   }

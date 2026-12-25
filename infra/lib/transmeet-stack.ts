@@ -603,6 +603,7 @@ export class TransmeetStack extends cdk.Stack {
     const meetingNotionResource = meetingResource.addResource('notion');
     meetingNotionResource.addMethod('GET', notionIntegration, authed);
     meetingNotionResource.addMethod('POST', notionIntegration, authed);
+    meetingNotionResource.addMethod('PUT', notionIntegration, authed);
     const scheduleResource = meetingNotionResource.addResource('schedule');
     for (const method of ['GET', 'POST', 'PUT']) scheduleResource.addMethod(method, notionIntegration, authed);
 

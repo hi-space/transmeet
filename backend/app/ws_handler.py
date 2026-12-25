@@ -221,7 +221,7 @@ NATIVE_FINALIZE_LIMIT_SECS = 180
 class RecordingSchedule:
     selected: Optional[dict] = None
     revision: Optional[str] = None
-    started: bool = False
+    captured_at: Optional[datetime] = None
     lookup: Optional[asyncio.Task] = None
 
 
@@ -460,15 +460,20 @@ def _meeting_broadcaster(meeting_id: str):
     return _send
 
 
-def _load_recording_schedule(state: ConnectionState, captured_at: Optional[datetime] = None) -> None:
+def _load_recording_schedule(state: ConnectionState, captured_at: Optional[datetime] = None,
+                             *, retry: bool = False) -> None:
     """A recording start discovers once. A manual correction rereads the committed selection."""
     owner, meeting_id, schedule = state.user_id, state.meeting_id, state.schedule
     if not config.NOTION_FUNCTION or not owner or not meeting_id:
         return
-    if captured_at is not None:
-        if schedule.started:
+    if retry:
+        if schedule.lookup:
             return
-        schedule.started = True
+        captured_at = schedule.captured_at
+    if captured_at is not None:
+        if schedule.captured_at and not retry:
+            return
+        schedule.captured_at = captured_at
     elif schedule.lookup:
         schedule.lookup.cancel()
     time_zone = state.schedule_time_zone
@@ -476,18 +481,23 @@ def _load_recording_schedule(state: ConnectionState, captured_at: Optional[datet
         schedule.selected = None
 
     async def load():
+        send = _meeting_broadcaster(meeting_id)
         try:
+            if captured_at:
+                await send({"type": "schedule_lookup", "meetingId": meeting_id, "status": "searching"})
             window = [] if captured_at is None else [{
                 "start": captured_at.isoformat(),
                 "end": (captured_at + timedelta(milliseconds=1)).isoformat(),
             }]
-            result = await resolve_schedule(meeting_id, owner, "", window, time_zone,
-                                            mode="recordingStart" if window else "snapshot") or {}
+            mode = ("recordingRetry" if retry else "recordingStart") if window else "snapshot"
+            result = await resolve_schedule(meeting_id, owner, "", window, time_zone, mode=mode)
             if schedule.lookup is asyncio.current_task():
+                if result is None:
+                    await send({"type": "schedule_lookup", "meetingId": meeting_id, "status": "error"})
+                    return
                 schedule.selected = result.get("selected")
                 schedule.revision = result.get("revision")
-                if schedule.revision or not window:
-                    await _meeting_broadcaster(meeting_id)({"type": "schedule_updated", "meetingId": meeting_id})
+                await send({"type": "schedule_updated", "meetingId": meeting_id, "schedule": result})
         finally:
             if schedule.lookup is asyncio.current_task():
                 schedule.lookup = None
@@ -2755,6 +2765,14 @@ async def ws_endpoint(
                 if (state.meeting_id and data.get("meetingId") == state.meeting_id
                         and data.get("revision") != state.schedule.revision):
                     _load_recording_schedule(state)
+
+            elif action == "retryRecordingSchedule":
+                if state.meeting_id and data.get("meetingId") == state.meeting_id:
+                    if state.schedule.captured_at:
+                        _load_recording_schedule(state, retry=True)
+                    else:
+                        await _safe_send(ws, {"type": "schedule_lookup", "meetingId": state.meeting_id,
+                                              "status": "waiting"})
 
             elif action == "refreshAuth":
                 # 이메일 인증 뒤 새 클레임을 반영하되, 진행 중인 녹음과 미팅 소유자는 유지한다.

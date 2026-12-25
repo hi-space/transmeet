@@ -32,6 +32,7 @@ interface Props {
   settings: Settings
   onUpdate: (patch: Partial<Settings>) => void
   onClose: () => void
+  onNotionChange?: () => void
   sttStatus?: SttStatus
   sttConnected?: boolean
   onSttSelect?: (provider: SttProvider) => void
@@ -110,6 +111,7 @@ export default function SettingsPanel({
   settings,
   onUpdate,
   onClose,
+  onNotionChange,
   sttStatus,
   sttConnected = false,
   onSttSelect,
@@ -347,7 +349,7 @@ export default function SettingsPanel({
               </div>
               {process.env.NEXT_PUBLIC_API_ENDPOINT && (
                 <div className="mt-5">
-                  <NotionSetting />
+                  <NotionSetting onChange={onNotionChange} />
                 </div>
               )}
             </div>

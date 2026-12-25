@@ -7,6 +7,7 @@ import {
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
@@ -106,6 +107,7 @@ interface Job {
 interface ExportRecord {
   saved?: Saved
   job?: Job
+  destination?: Connection['target']
 }
 
 export interface WorkerEvent {
@@ -534,12 +536,51 @@ async function loadRecord(userId: string, meetingId: string): Promise<ExportReco
     })
   )
   const { saved, job } = (Item ?? {}) as ExportRecord
+  const choice = Item?.destination
+  const destination = choice?.connectionId && choice.connectionId === (await loadConnection(userId))?.scheduleId
+    ? choice.target as Connection['target'] : undefined
   if (job?.status === 'running' && Date.now() - Date.parse(job.startedAt) > JOB_STALE_MS)
     return {
       saved,
+      destination,
       job: { ...job, status: 'failed', message: '저장이 중간에 멈췄습니다. 다시 시도해 주세요.' },
     }
-  return { saved, job }
+  return { saved, job, destination }
+}
+
+async function setMeetingDestination(userId: string, meetingId: string, input: Record<string, unknown>) {
+  const connection = await loadConnection(userId)
+  if (!connection) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
+  if (!connection.scheduleId) await schedules(userId, connection)
+  let target: Connection['target']
+  if (input.targetUrl !== null) {
+    const url = text(input.targetUrl, 2000)
+    if (!url) throw new UserError(400, '저장할 페이지나 블록의 링크를 넣어 주세요.')
+    const { title, place } = await resolveTarget(await openNotion(userId, connection, Date.now() + 18_000), targetId(url))
+    target = { url, title, place }
+  }
+  try {
+    await ddb.send(new TransactWriteCommand({ TransactItems: [
+      { ConditionCheck: {
+        TableName: process.env.MEETINGS_TABLE, Key: { meetingId }, ConditionExpression: 'userId = :user',
+        ExpressionAttributeValues: { ':user': userId },
+      } },
+      { ConditionCheck: {
+        TableName: TABLE, Key: { userId, sk: CONNECTION }, ConditionExpression: 'scheduleId = :cid',
+        ExpressionAttributeValues: { ':cid': connection.scheduleId },
+      } },
+      { Update: {
+        TableName: TABLE, Key: { userId, sk: meetingKey(meetingId) },
+        UpdateExpression: target ? 'SET #dest = :choice' : 'REMOVE #dest',
+        ExpressionAttributeNames: { '#dest': 'destination' },
+        ...(target && { ExpressionAttributeValues: { ':choice': { connectionId: connection.scheduleId, target } } }),
+      } },
+    ] }))
+  } catch (error) {
+    if ((error as Error).name === 'TransactionCanceledException') throw new UserError(409, '연결이 바뀌었습니다. 다시 선택해 주세요.')
+    throw error
+  }
+  return { destination: target }
 }
 
 const MAX_PLACE_CHECKS = 20
@@ -619,21 +660,16 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   if (input.targetUrl !== undefined && !explicit)
     throw new UserError(400, '저장할 Notion 링크가 올바르지 않습니다.')
   let selected: { id: string; url: string; title: string } | undefined
-  if (!previous && !explicit) {
+  if (!previous && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
     const store = await schedules(userId, connection)
     if (input.scheduleEntryId !== undefined) {
       selected = (await store?.get(meetingId))?.selected
       if (!selected || selected.id !== input.scheduleEntryId)
         throw new UserError(409, '연결된 일정이 바뀌었습니다. 저장 위치를 다시 확인해 주세요.')
     } else {
-      try {
-        selected = (await store?.resolve({
-          userId, meetingId, transcript: text(input.scheduleExcerpt, 8000) ?? '', timeZone: text(input.timeZone, 80),
-        }, { reuseSelection: true }))?.selected
-      } catch (error) {
-        if (!connection.target || error instanceof UserError) throw error
-        console.warn('Schedule lookup unavailable for export with a configured destination')
-      }
+      selected = (await store?.resolve({
+        userId, meetingId, transcript: text(input.scheduleExcerpt, 8000) ?? '', timeZone: text(input.timeZone, 80),
+      }, { reuseSelection: true }))?.selected
     }
   }
 
@@ -642,8 +678,8 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   if (previous) target = await replacePlace(notion, previous)
   else if (selected) target = await scheduleTarget(notion, selected)
   else {
-    const link = explicit ?? connection.target?.url
-    if (!link) throw new UserError(400, '저장할 위치의 Notion 링크를 넣어 주세요.')
+    const link = explicit ?? record.destination?.url
+    if (!link) throw new UserError(400, '이 회의의 저장 위치를 선택해 주세요.')
     target = await resolveTarget(notion, targetId(link))
   }
 
@@ -885,6 +921,7 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
     if (!(await ownsMeeting(ddb, meetingId, userId)))
       return respond(404, { error: 'Meeting not found' })
     if (method === 'GET') return respond(200, await loadRecord(userId, meetingId))
+    if (method === 'PUT') return respond(200, await setMeetingDestination(userId, meetingId, input))
     if (method === 'POST') return respond(202, await startExport(userId, meetingId, input))
   }
   return respond(405, { error: 'Method not allowed' })
@@ -894,7 +931,7 @@ export async function handler(
   event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule },
   context: Context
 ): Promise<APIGatewayProxyResult | void | import('../../../src/types/schedule').ScheduleEntry |
-  Pick<import('../../../src/types/schedule').MeetingSchedule, 'revision' | 'selected'> | null> {
+  import('../../../src/types/schedule').MeetingSchedule | null> {
   // API Gateway 이벤트의 최상위 키는 요청자가 정할 수 없어 HTTP 로 작업을 흉내 낼 수 없다
   if ('scheduleWarm' in event) {
     const store = await schedules(event.scheduleWarm)
@@ -903,12 +940,13 @@ export async function handler(
   }
   if ('scheduleResolve' in event) {
     const input = event.scheduleResolve
+    if (!await ownsMeeting(ddb, input.meetingId, input.userId)) return null
     const store = await schedules(input.userId)
-    if (!store || !await ownsMeeting(ddb, input.meetingId, input.userId)) return null
-    const { selected, revision } = input.mode === 'saved' || input.mode === 'snapshot'
+    const live = input.mode === 'recordingStart' || input.mode === 'recordingRetry' || input.mode === 'snapshot'
+    if (!store) return live ? { connected: false, candidates: [] } : null
+    const schedule = input.mode === 'saved' || input.mode === 'snapshot'
       ? await store.get(input.meetingId) : await store.resolve(input)
-    if (input.mode === 'recordingStart' || input.mode === 'snapshot') return { selected, revision }
-    return selected ?? null
+    return live ? schedule : schedule.selected ?? null
   }
   if ('notionJob' in event) return runExport(event.notionJob, context)
   try {

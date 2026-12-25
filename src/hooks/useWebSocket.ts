@@ -474,6 +474,14 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       ws.send(JSON.stringify({ action: 'refreshRecordingSchedule', meetingId, revision }))
   }, [])
 
+  const retryRecordingSchedule = useCallback((meetingId: string) => {
+    const ws = wsRef.current
+    if (ws?.readyState !== WebSocket.OPEN || connectedMeetingIdRef.current !== meetingId)
+      return false
+    ws.send(JSON.stringify({ action: 'retryRecordingSchedule', meetingId }))
+    return true
+  }, [])
+
   const sendSttRequest = useCallback(
     (action: 'prepareStt' | 'sttStatus', provider: SttProvider) => {
       const ws = wsRef.current
@@ -714,6 +722,7 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     startRecording,
     stopRecording,
     refreshRecordingSchedule,
+    retryRecordingSchedule,
     prepareStt,
     requestSttStatus,
     sendSummarize,

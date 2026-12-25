@@ -292,7 +292,16 @@ function setup() {
   const ddb = {
     send: async ({ name, input }) => {
       if (input.TableName === 'meetings')
-        return { Item: input.Key.meetingId === 'm1' ? { userId: 'u1' } : undefined }
+        return { Item: ['m1', 'm2'].includes(input.Key.meetingId) ? { userId: 'u1' } : undefined }
+      if (name === 'TransactWrite') {
+        const [{ ConditionCheck: owner }, { ConditionCheck: check }, { Update: update }] = input.TransactItems
+        assert.equal(owner.ExpressionAttributeValues[':user'], check.Key.userId)
+        if (store.get(key(check.Key))?.scheduleId !== check.ExpressionAttributeValues[':cid'])
+          throw Object.assign(new Error(), { name: 'TransactionCanceledException' })
+        const id = key(update.Key), item = store.get(id) ?? update.Key
+        store.set(id, { ...item, destination: update.ExpressionAttributeValues?.[':choice'] })
+        return {}
+      }
       if (name === 'Get') return { Item: structuredClone(store.get(key(input.Key))) }
       if (name === 'Put') {
         const token = store.get(key(input.Item))?.token
@@ -406,6 +415,7 @@ function setup() {
     '@aws-sdk/lib-dynamodb': {
       DynamoDBDocumentClient: { from: () => ddb },
       GetCommand: command('Get'),
+      TransactWriteCommand: command('TransactWrite'),
       PutCommand: command('Put'),
       UpdateCommand: command('Update'),
       DeleteCommand: command('Delete'),
@@ -470,7 +480,7 @@ const doc = {
 }
 const connect = async (app, target = link(PAGE)) => {
   await app.call('PUT', ME, { token: TOKEN })
-  return app.call('PUT', ME, { targetUrl: target })
+  return app.call('PUT', MEETING, { targetUrl: target })
 }
 
 test('the token is checked, encrypted, and never returned', async () => {
@@ -479,13 +489,12 @@ test('the token is checked, encrypted, and never returned', async () => {
   const bad = await app.call('PUT', ME, { token: `${TOKEN}x` })
   assert.equal(bad.status, 400)
   assert.equal(app.store.size, 0)
-  const { body } = await connect(app)
+  const { body } = await app.call('PUT', ME, { token: TOKEN })
   assert.deepEqual(body, {
     connected: true,
     oauth: false,
     last4: '1234',
     workspace: '우리 팀',
-    target: { url: link(PAGE), title: '팀 회의록', place: 'page' },
   })
   assert.ok(!JSON.stringify([...app.store.values()]).includes(TOKEN))
   assert.deepEqual((await app.call('GET', ME, undefined, 'u2')).body, {
@@ -498,9 +507,9 @@ test('the token is checked, encrypted, and never returned', async () => {
 
 test('disconnecting while a location is being checked does not bring the token back', async () => {
   const app = setup()
-  await connect(app)
+  await app.call('PUT', ME, { token: TOKEN })
   app.server.intercept = () => void app.store.delete('u1|connection')
-  assert.equal((await app.call('PUT', ME, { targetUrl: link(PAGE) })).status, 409)
+  assert.equal((await app.call('PUT', MEETING, { targetUrl: link(PAGE) })).status, 409)
   assert.equal(app.store.size, 0)
 })
 
@@ -527,7 +536,7 @@ test('a meeting becomes one toggle at the end of the page with the transcript ne
 
 test('a block link goes inside a toggle, or right after plain text', async () => {
   const app = setup()
-  assert.equal((await connect(app, blockLink(TOGGLE))).body.target.place, 'inside')
+  assert.equal((await connect(app, blockLink(TOGGLE))).body.destination.place, 'inside')
   await app.call('POST', MEETING, doc)
   await app.work()
   assert.equal(app.server.live(TOGGLE).length, 1)
@@ -767,7 +776,7 @@ test('allowing more pages keeps the chosen location, and disconnecting revokes t
 test('an expired token is renewed in the middle of a save without repeating content', async () => {
   const app = withApp()
   await popup(app)
-  await app.call('PUT', ME, { targetUrl: link(PAGE) })
+  await app.call('PUT', MEETING, { targetUrl: link(PAGE) })
   await app.call('POST', MEETING, doc)
   app.server.token = 'expired'
   await app.work()
@@ -795,7 +804,8 @@ test('a linked event page is used without a configured export target or another 
 
 test('a timed block wins over the default, an explicit destination wins over the schedule, and replace stays in place', async () => {
   const app = setup()
-  await connect(app)
+  await app.call('PUT', ME, { token: TOKEN })
+  await app.call('PUT', ME, { targetUrl: link(PAGE) })
   app.setSchedule(TOGGLE, blockLink(TOGGLE))
   assert.equal((await app.call('POST', MEETING, doc)).status, 202)
   assert.equal(app.jobs[0].notionJob.target.parentId, TOGGLE)
@@ -892,4 +902,17 @@ test('a nested database opens its data source and pages through its entries', as
   assert.equal(first.items[0].title, '킥오프')
   assert.equal(first.nextCursor, 'next-page')
   assert.equal((await get(source, 'data_source', first.nextCursor)).nextCursor, undefined)
+})
+
+test('each meeting remembers its own destination and never inherits the account default', async () => {
+  const app = setup()
+  await connect(app, blockLink(TOGGLE))
+  await app.call('PUT', ME, { targetUrl: link(PAGE) })
+  assert.equal((await app.call('GET', MEETING)).body.destination.url, blockLink(TOGGLE))
+  assert.equal((await app.call('GET', MEETING, undefined, 'u1', 'm2')).body.destination, undefined)
+  assert.equal((await app.call('POST', MEETING, doc, 'u1', 'm2')).status, 400)
+  assert.equal((await app.call('PUT', MEETING, { targetUrl: link(PAGE) }, 'u2')).status, 404)
+  assert.equal((await app.call('PUT', MEETING, { targetUrl: null })).status, 200)
+  assert.equal((await app.call('GET', MEETING)).body.destination, undefined)
+  assert.equal((await app.call('POST', MEETING, doc)).status, 400)
 })

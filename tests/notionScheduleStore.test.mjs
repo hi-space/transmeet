@@ -141,3 +141,15 @@ test('a transcript match survives a concurrent unresolved recording-start write'
   assert.equal((await summary).selected.id, a.id)
   assert.equal((await store.get('m')).selected.id, a.id)
 })
+
+test('an explicit recording retry scans the same capture window again and preserves manual corrections', async () => {
+  const s = session(), store = s.get()
+  const input = { meetingId: 'm', mode: 'recordingStart', transcript: '', live: [window] }
+  await store.resolve(input)
+  const retried = await store.resolve({ ...input, mode: 'recordingRetry' })
+  assert.equal(s.calls.length, 2)
+  assert.deepEqual(s.calls[1].windows, [window])
+  await store.choose('m', { id: 'b', revision: retried.revision })
+  assert.equal((await store.resolve({ ...input, mode: 'recordingRetry' })).selected.id, 'b')
+  assert.equal(s.calls.length, 2)
+})

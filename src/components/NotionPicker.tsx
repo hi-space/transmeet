@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { api, apiErrorMessage, type NotionConnection, type NotionPlace } from '@/lib/api'
+import { api, apiErrorMessage, type NotionPlace } from '@/lib/api'
 import NotionConnect from '@/components/NotionConnect'
 import Icon from '@/components/ui/Icon'
 
@@ -23,13 +23,13 @@ function editedLabel(iso: string): string {
 interface Props {
   /** 팝업으로 연결했으면 여기서 페이지를 더 허용할 수 있다 */
   oauth: boolean
-  onPicked: (connection: NotionConnection) => void
+  onPick: (url: string) => Promise<void>
+  onAccessChanged: () => void
   onCancel?: () => void
-  onPickOnce?: (target: { url: string; title: string }) => void
 }
 
 /** 연결이 볼 수 있는 Notion 페이지나 그 안의 토글을 골라 저장 위치로 정한다. */
-export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: Props) {
+export default function NotionPicker({ oauth, onPick, onCancel, onAccessChanged }: Props) {
   const [query, setQuery] = useState('')
   const [trail, setTrail] = useState<NotionPlace[]>([])
   const page = trail.at(-1)
@@ -93,15 +93,11 @@ export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: 
     }
   }
 
-  const pick = async (targetUrl: string, title = targetUrl) => {
-    if (onPickOnce) {
-      onPickOnce({ url: targetUrl, title })
-      return
-    }
+  const pick = async (targetUrl: string) => {
     setSaving(true)
     setError(null)
     try {
-      onPicked(await api.notion.update({ targetUrl }))
+      await onPick(targetUrl)
     } catch (cause) {
       setError(apiErrorMessage(cause, '위치를 정하지 못했습니다. 다시 시도해 주세요.'))
       setSaving(false)
@@ -167,7 +163,7 @@ export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: 
             type="button"
             className="ui-button min-h-11 w-full justify-start rounded-none text-left"
             disabled={saving}
-            onClick={() => pick(page.url, page.title)}
+            onClick={() => pick(page.url)}
           >
             {page.kind === 'block' ? '이 블록 안에 저장' : '페이지 맨 아래'}
           </button>
@@ -196,7 +192,7 @@ export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: 
                   className="ui-button min-h-11 min-w-0 flex-1 justify-start rounded-none text-left"
                   disabled={saving}
                   onClick={() =>
-                    canPick(item) ? pick(item.url, item.title) : setTrail((path) => [...path, item])
+                    canPick(item) ? pick(item.url) : setTrail((path) => [...path, item])
                   }
                 >
                   <span aria-hidden="true">
@@ -254,7 +250,11 @@ export default function NotionPicker({ oauth, onPicked, onCancel, onPickOnce }: 
           {oauth && (
             <NotionConnect
               label="Notion에서 페이지 더 허용하기"
-              onConnected={() => setReload((value) => value + 1)}
+              onConnected={() => {
+                onAccessChanged()
+                setTrail([])
+                setReload((value) => value + 1)
+              }}
             />
           )}
           <form className="space-y-2" onSubmit={pickLink}>

@@ -34,6 +34,7 @@ interface Saved {
   checkedAt?: number
   fingerprint?: string
   atRecordingStart?: boolean
+  incomplete?: boolean
 }
 
 export interface ResolveSchedule {
@@ -42,7 +43,7 @@ export interface ResolveSchedule {
   transcript: string
   live?: RecordingWindow[]
   timeZone?: string
-  mode?: 'recordingStart' | 'snapshot' | 'saved'
+  mode?: 'recordingStart' | 'recordingRetry' | 'snapshot' | 'saved'
 }
 
 function entry({
@@ -61,6 +62,7 @@ function view(saved?: Saved): MeetingSchedule {
   const candidates = saved?.candidates.map(entry) ?? []
   return {
     connected: true,
+    ...(saved?.incomplete && { incomplete: true }),
     revision: saved?.revision,
     candidates,
     selected: candidates.find((c) => c.id === saved?.selectedId),
@@ -208,11 +210,14 @@ export function scheduleStore(
     },
     async resolve(input: ResolveSchedule, { reuseSelection = false } = {}) {
       const previous = await load(input.meetingId)
-      const starting = input.mode === 'recordingStart'
+      const retry = input.mode === 'recordingRetry'
+      const starting = input.mode === 'recordingStart' || retry
       if (
         previous?.manual ||
-        (previous?.selectedId && (starting || previous.atRecordingStart || reuseSelection)) ||
-        (starting && previous?.atRecordingStart)
+        (!retry &&
+          previous?.selectedId &&
+          (starting || previous.atRecordingStart || reuseSelection)) ||
+        (starting && !retry && previous?.atRecordingStart)
       )
         return view(previous)
       const windows = starting
@@ -224,6 +229,7 @@ export function scheduleStore(
         .update(JSON.stringify([windows, input.transcript, timeZone]))
         .digest('hex')
       if (
+        !retry &&
         previous?.fingerprint === fingerprint &&
         Date.now() - (previous.checkedAt ?? 0) < 10 * 60_000
       )
@@ -240,6 +246,7 @@ export function scheduleStore(
         checkedAt: Date.now(),
         fingerprint,
         atRecordingStart: starting,
+        incomplete: result.incomplete,
         candidates: result.candidates.slice(0, 16),
         selectedId: result.matchId,
       }

@@ -14,4 +14,5 @@ export interface MeetingSchedule {
   selected?: ScheduleEntry
   candidates: ScheduleEntry[]
   revision?: string
+  incomplete?: boolean
 }

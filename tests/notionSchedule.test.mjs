@@ -604,3 +604,28 @@ test('a pasted daily page asks for its timed block; its own block URL reads only
   const one = workspace({ pages: [daily], blocks: { daily: lines.slice(0, 2) } })
   assert.equal((await readSchedulePage(one, 'daily', [], 'Asia/Seoul', modelOff)).id, 'slot-a')
 })
+
+test('Meeting Notes heading blocks supply the invitation without a model or a transcript', async () => {
+  const title = '[테스트] Atlas 파일럿 킥오프'
+  const calendar = workspace({
+    rows: [row('atlas', title)],
+    blocks: { atlas: [
+      block('host', 'bulleted_list_item', '👤 초대자 김서윤'),
+      block('people', 'heading_2', 'Attendees'),
+      block('p1', 'bulleted_list_item', '김서윤'),
+      block('p2', 'bulleted_list_item', '이도현'),
+      block('agenda', 'heading_2', 'Agenda'),
+      block('prev', 'paragraph', '↩ 지난 회차: 이전 회의'),
+      block('invite', 'paragraph', '📨 초대 내용'),
+      block('body', 'paragraph', 'Atlas 파일럿의 영문 자막과 용어집을 검토합니다.'),
+      block('notes', 'heading_2', 'Notes'),
+      block('private', 'paragraph', '별도 메모'),
+    ] },
+  })
+  const result = await discoverSchedule(calendar, { ...input, windows: [
+    { start: at('14','02'), end: '2026-12-24T14:02:00.001+09:00' },
+  ] }, { extract: () => { throw new Error('unexpected model call') } })
+  assert.equal(result.matchId, 'atlas')
+  assert.deepEqual(result.candidates[0].invitees, ['김서윤', '이도현'])
+  assert.equal(result.candidates[0].purpose, 'Atlas 파일럿의 영문 자막과 용어집을 검토합니다.')
+})

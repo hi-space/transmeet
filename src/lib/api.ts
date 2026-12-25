@@ -186,10 +186,16 @@ export interface NotionConnection {
   oauth?: boolean
   last4?: string
   workspace?: string
-  target?: { url: string; title: string; place: 'page' | 'inside' | 'after' }
+}
+
+export interface NotionDestination {
+  url: string
+  title: string
+  place: 'page' | 'inside' | 'after'
 }
 
 export interface NotionRecord {
+  destination?: NotionDestination
   saved?: { id: string; url: string; kind: NotionKind; savedAt: string }
   job?: {
     id: string
@@ -397,8 +403,8 @@ export const api = {
   },
   notion: {
     status: () => apiFetch<NotionConnection>('/me/notion'),
-    // 토큰과 위치는 서버가 Notion 에 확인한 뒤 저장한다
-    update: (input: { token?: string; targetUrl?: string }) =>
+    // 토큰은 서버에서 Notion에 확인한 뒤 저장한다
+    update: (input: { token: string }) =>
       apiFetch<NotionConnection>('/me/notion', {
         method: 'PUT',
         body: JSON.stringify({
@@ -465,6 +471,12 @@ export const api = {
         signal: AbortSignal.timeout(28_000),
       }),
     record: (meetingId: string) => apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`),
+    setDestination: (meetingId: string, targetUrl: string | null) =>
+      apiFetch<Pick<NotionRecord, 'destination'>>(`/meetings/${meetingId}/notion`, {
+        method: 'PUT',
+        body: JSON.stringify({ targetUrl }),
+        signal: AbortSignal.timeout(28_000),
+      }),
     save: (meetingId: string, input: NotionSaveInput) =>
       apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`, {
         method: 'POST',

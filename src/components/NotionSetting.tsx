@@ -3,21 +3,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionConnection } from '@/lib/api'
 import NotionConnect from '@/components/NotionConnect'
-import NotionPicker from '@/components/NotionPicker'
 
 const TOKEN_URL = 'https://www.notion.so/developers/tokens'
-
-/** 저장 위치를 사람이 읽는 말로. */
-export function describeTarget({ title, place }: NonNullable<NotionConnection['target']>): string {
-  const name = title ? `‘${title}’` : '제목 없는 위치'
-  return { page: `${name} 페이지 맨 아래`, inside: `${name} 안`, after: `${name} 바로 뒤` }[place]
-}
-
-/** 새 하위 페이지가 생길 곳. */
-export function describeParent({ title, place }: NonNullable<NotionConnection['target']>): string {
-  if (!title) return '고른 위치가 있는 페이지의 하위'
-  return place === 'page' ? `‘${title}’ 페이지의 하위` : `‘${title}’ 블록이 있는 페이지의 하위`
-}
 
 interface Props {
   /** 이미 불러온 연결 정보. 없으면 직접 불러온다. */
@@ -25,13 +12,12 @@ interface Props {
   onChange?: (connection: NotionConnection) => void
 }
 
-/** Notion 연결과 회의록을 넣을 위치. 토큰은 서버에만 저장하고 다시 보여 주지 않는다. */
+/** Notion 연결과 접근 권한. 토큰은 서버에만 저장하고 다시 보여 주지 않는다. */
 export default function NotionSetting({ initial, onChange }: Props) {
   const [info, setInfo] = useState(initial)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [token, setToken] = useState('')
-  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const id = useId()
@@ -56,7 +42,6 @@ export default function NotionSetting({ initial, onChange }: Props) {
       const next = await action()
       setInfo(next)
       setToken('')
-      setEditing(false)
       onChange?.(next)
     } catch (cause) {
       setError(apiErrorMessage(cause, fallback))
@@ -74,7 +59,6 @@ export default function NotionSetting({ initial, onChange }: Props) {
   }
   const update = (next: NotionConnection) => {
     setInfo(next)
-    setEditing(false)
     setError(null)
     onChange?.(next)
   }
@@ -121,10 +105,10 @@ export default function NotionSetting({ initial, onChange }: Props) {
 
   return (
     <div className="space-y-2">
-      <span className="ui-setting-label">Notion에 저장</span>
+      <span className="ui-setting-label">Notion 연결</span>
       <p className="ui-setting-hint">
-        녹음 시간에 맞는 일정을 찾아 요약에 반영하고, 회의록을 그 일정에 저장합니다. 일정을 찾지
-        못했을 때 사용할 기본 저장 위치도 지정할 수 있습니다.
+        TransMeet이 읽고 쓸 페이지를 Notion에서 허용해 주세요. 회의록을 저장할 페이지는 회의마다
+        정합니다.
       </p>
       {!info ? (
         loadFailed ? (
@@ -172,26 +156,12 @@ export default function NotionSetting({ initial, onChange }: Props) {
                   연결 해제
                 </button>
               </div>
-              {info.target && !editing ? (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="min-w-0 break-words text-xs text-ink">
-                    저장 위치: {describeTarget(info.target)}
-                  </p>
-                  <button
-                    type="button"
-                    className="ui-button ui-button-tinted min-h-11 shrink-0"
-                    disabled={busy}
-                    onClick={() => setEditing(true)}
-                  >
-                    바꾸기
-                  </button>
-                </div>
+              {info.oauth && !info.last4 ? (
+                <NotionConnect label="허용할 페이지 변경" onConnected={update} />
               ) : (
-                <NotionPicker
-                  oauth={!!info.oauth && !info.last4}
-                  onPicked={update}
-                  onCancel={info.target ? () => setEditing(false) : undefined}
-                />
+                <p className="ui-setting-hint">
+                  Notion에서 일정이 있는 페이지의 연결 메뉴에 이 통합을 추가해 주세요.
+                </p>
               )}
             </>
           )}
