@@ -21,7 +21,7 @@ export default function MobileTabBar({
   showConversation = true,
 }: Props) {
   return (
-    <div className="shrink-0 bg-panel px-2 lg:hidden">
+    <div className="shrink-0 bg-panel lg:hidden">
       <Tabs
         label="회의 화면"
         value={activeTab}
@@ -44,7 +44,7 @@ export default function MobileTabBar({
               ]
             : []),
         ]}
-        className="[&_.ui-tab]:min-h-11 [&_.ui-tab]:flex-auto [&_.ui-tab]:gap-1 [&_.ui-tab]:whitespace-nowrap [&_.ui-tab]:px-1 [&_.ui-tab_svg]:hidden min-[480px]:[&_.ui-tab_svg]:block"
+        className="rounded-none px-3 [&_.ui-tab]:min-h-11 [&_.ui-tab]:flex-auto [&_.ui-tab]:gap-1 [&_.ui-tab]:whitespace-nowrap [&_.ui-tab]:px-1 [&_.ui-tab_svg]:hidden min-[480px]:[&_.ui-tab_svg]:block"
       />
     </div>
   )
