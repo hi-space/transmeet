@@ -324,7 +324,7 @@ def test_ws_upload_url_then_start_import(monkeypatch):
         await ws_handler._handle_import_upload_url(state, state.ws, {"importId": iid, "meetingId": "mine", "fileName": "회의.m4a", "size": 10})
         assert sent[-1]["type"] == "import_upload_url"
         assert sent[-1]["uploadUrl"].endswith(f"meetings/mine/imports/{iid}.m4a?ct=audio/mp4")
-        await ws_handler._handle_start_import(state, state.ws, {"importId": iid, "sourceLang": "ko", "translationTarget": "en", "modelId": "m"})
+        await ws_handler._handle_start_import(state, state.ws, {"importId": iid, "sourceLang": "ko", "translationTarget": "en", "modelId": "global.anthropic.claude-haiku-5-5"})
         await asyncio.sleep(0)
         # 같은 importId 로 다시 시작할 수 없다
         await ws_handler._handle_start_import(state, state.ws, {"importId": iid})
@@ -333,7 +333,7 @@ def test_ws_upload_url_then_start_import(monkeypatch):
     asyncio.run(flow())
     assert len(started) == 1
     job = started[0]
-    assert (job.meeting_id, job.kind, job.source_lang, job.translation_target, job.model_id) == ("mine", "audio", "ko", "en", "m")
+    assert (job.meeting_id, job.kind, job.source_lang, job.translation_target, job.model_id) == ("mine", "audio", "ko", "en", "global.anthropic.claude-haiku-5-5")
 
 
 def test_read_object_caps_size_with_range(monkeypatch):

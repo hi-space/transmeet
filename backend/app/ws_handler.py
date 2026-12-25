@@ -166,6 +166,21 @@ def _translation_target(state: "ConnectionState", detected_language: str) -> str
     return resolve_translation_target(selection or "ko", detected_language)
 
 
+# 설정 화면에서 고를 수 있는 번역 모델 (src/lib/translationModels.ts 와 같아야 한다).
+CLIENT_MODEL_IDS = frozenset({"global.openai.gpt-6-luna", "global.anthropic.claude-haiku-5-5"})
+
+
+def _client_model_id(data: dict, default: str) -> str:
+    """클라이언트가 보낸 modelId 는 설정 화면의 모델이거나 서버 기본값일 때만 쓴다.
+
+    태스크 역할은 Bedrock 모델 전체를 호출할 수 있어서, 그대로 넘기면 로그인한 사용자가
+    요청을 고쳐 더 비싼 모델을 돌릴 수 있다.
+    """
+    model_id = data.get("modelId")
+    allowed = CLIENT_MODEL_IDS | {config.TRANSLATION_MODEL_ID, config.BEDROCK_MODEL_ID, config.QA_MODEL_ID}
+    return model_id if isinstance(model_id, str) and model_id in allowed else default
+
+
 def _translation_request(model_id: str, source_label: str, target_label: str, text: str,
                          schedule: Optional[dict] = None) -> Dict[str, Any]:
     """번역 converse_stream 인자. 자막·재번역·TTS 가 같은 프롬프트를 쓴다.
@@ -2362,7 +2377,7 @@ async def _handle_start_import(state: ConnectionState, ws: WebSocket, data: dict
         await _safe_send(ws, {"type": "import_status", "importId": job.import_id, "meetingId": job.meeting_id,
                               "phase": "error", "message": str(exc)})
         return
-    job.model_id = data.get("modelId") or config.TRANSLATION_MODEL_ID
+    job.model_id = _client_model_id(data, config.TRANSLATION_MODEL_ID)
     user_id = state.user_id
 
     async def send(payload: dict) -> None:
@@ -2439,7 +2454,7 @@ async def _handle_recover_audio(state: ConnectionState, ws: WebSocket, data: dic
         current = None
     if current is None:
         current = _recoveries[key] = recovery.Recovery(
-            state.user_id, meeting_id, source_lang, target, data.get("modelId") or config.TRANSLATION_MODEL_ID,
+            state.user_id, meeting_id, source_lang, target, _client_model_id(data, config.TRANSLATION_MODEL_ID),
             created=clock,
         )
     _recovery_bytes.add(state.user_id, recovery.charge(pcm))
@@ -2901,7 +2916,7 @@ async def ws_endpoint(
                 state.source_lang = source_lang
                 state.translation_target = translation_target
                 state.device_translation = data.get("deviceTranslation") is True
-                state.model_id = data.get("modelId") or config.TRANSLATION_MODEL_ID
+                state.model_id = _client_model_id(data, config.TRANSLATION_MODEL_ID)
                 if not native and data.get("meetingId"):
                     # 남의 미팅이면 None — 발언은 저장되지 않는다
                     state.meeting_id = await _claim_meeting(state, data.get("meetingId"))
@@ -3051,7 +3066,7 @@ async def ws_endpoint(
             elif action == "ttsRequest":
                 msg_id = data.get("messageId") or generate_message_id()
                 tts_text = (data.get("text") or "").strip()
-                model_id = data.get("modelId") or state.model_id
+                model_id = _client_model_id(data, state.model_id)
                 polly_engine = data.get("pollyEngine") or "generative"
                 polly_voice_id = data.get("pollyVoiceId") or "Ruth"
                 if tts_text:
@@ -3085,7 +3100,7 @@ async def ws_endpoint(
                     target_lang = _auto_target_lang(source_lang)
                 else:
                     target_lang = _translation_target(state, source_lang)
-                model_id = data.get("modelId") or state.model_id
+                model_id = _client_model_id(data, state.model_id)
                 if msg_id and orig_text:
                     asyncio.create_task(
                         _retranslate_segment(
@@ -3105,13 +3120,13 @@ async def ws_endpoint(
                     state.reply_task = asyncio.create_task(prepare_reply(
                         lambda message: _safe_send(ws, message), request_id,
                         data.get("utterance", ""), data.get("intent", ""),
-                        data.get("modelId") or state.model_id,
+                        _client_model_id(data, state.model_id),
                     ))
 
             elif action == "qaRequest":
                 msg_id = data.get("messageId") or generate_message_id()
                 question = (data.get("question") or "").strip()
-                model_id = data.get("modelId") or config.QA_MODEL_ID
+                model_id = _client_model_id(data, config.QA_MODEL_ID)
                 inline_messages = data.get("messages")
                 if msg_id and question:
                     asyncio.create_task(

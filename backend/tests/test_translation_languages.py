@@ -336,3 +336,14 @@ async def test_translation_without_the_fast_flag_uses_the_selected_model(transla
     await ws_handler._retranslate_segment(
         ws, "id", "확인해 볼게요", "me", "ko", "en", "global.openai.gpt-6-luna", "now")
     assert [r["modelId"] for r in ws.requests] == ["global.openai.gpt-6-luna"]
+
+
+@pytest.mark.parametrize("requested,expected", [
+    ("global.anthropic.claude-haiku-5-5", "global.anthropic.claude-haiku-5-5"),
+    ("global.openai.gpt-6-luna", "global.openai.gpt-6-luna"),
+    ("global.anthropic.claude-opus-5-5", "default-model"),
+    (["global.openai.gpt-6-luna"], "default-model"),
+    (None, "default-model"),
+])
+def test_client_model_is_limited_to_the_settings_choices(requested, expected):
+    assert ws_handler._client_model_id({"modelId": requested}, "default-model") == expected

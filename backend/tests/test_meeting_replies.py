@@ -34,7 +34,7 @@ def test_keywords_and_suggestions_over_live_socket(monkeypatch):
     app = FastAPI()
     app.include_router(ws_handler.router)
     with TestClient(app).websocket_connect("/ws") as ws:
-        req = {"action":"prepareReply", "utterance":"When can we meet?", "modelId":"selected"}
+        req = {"action":"prepareReply", "utterance":"When can we meet?", "modelId":"global.anthropic.claude-haiku-5-5"}
         ws.send_json({**req, "messageId":"suggest", "intent":""})
         assert ws.receive_json() == {"type":"meeting_reply","messageId":"suggest","phase":"done","choices":choices}
         ws.send_json({**req, "messageId":"draft", "intent":"금요일 가능"})
@@ -42,7 +42,7 @@ def test_keywords_and_suggestions_over_live_socket(monkeypatch):
         assert ws.receive_json()["text"] == "Friday works."
         ws.send_json({**req, "messageId":"bad","intent":["invalid"]})
         assert ws.receive_json()["phase"] == "error"
-    assert all(request["modelId"] == "selected" for request in captured)
+    assert all(request["modelId"] == "global.anthropic.claude-haiku-5-5" for request in captured)
     assert json.loads(captured[-1]["messages"][0]["content"][0]["text"]) == {
         "utterance": "When can we meet?", "intent": "금요일 가능"}
 

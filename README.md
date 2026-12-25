@@ -2,7 +2,7 @@
 
 글로벌 미팅에서 영어가 들릴 때, 바로 한글 자막이 뜨고 — 내가 한글로 입력하면, 영어 음성이 나간다.
 
-TransMeet은 **실시간 음성 번역 웹앱**입니다. 영어 화자의 발화를 Whisper/Transcribe로 인식하고, Bedrock Claude로 즉시 한글 번역을 스트리밍합니다. 반대로 한글 텍스트를 입력하면 Polly가 자연스러운 영어 음성으로 변환해줍니다. 화자를 자동으로 구분하고, 대화 내용을 AI로 요약하며, 모든 회의 기록을 저장합니다.
+TransMeet은 **실시간 음성 번역 웹앱**입니다. 영어 화자의 발화를 Whisper/Transcribe로 인식하고, Bedrock Claude로 즉시 한글 번역을 스트리밍합니다. 반대로 한글 텍스트를 입력하면 Polly가 자연스러운 영어 음성으로 변환해줍니다. 대화 내용을 AI로 요약하며, 모든 회의 기록을 저장합니다.
 
 브라우저만 열면 됩니다. PWA로 모바일에서도 설치 없이 사용할 수 있습니다.
 
@@ -32,7 +32,7 @@ Powered by Kanana. 기기 번역은 wllama로 실행합니다. Kanana에는 Kana
 - **Transcribe 언어 토글** — 영어/한글 전환 가능 (Transcribe 모드)
 - **실시간 번역** — 영어 ↔ 한글 양방향 번역 (Bedrock Haiku 5.5 / GPT-6 Luna 선택)
 - **스트리밍 번역** — 번역 진행 중 부분 텍스트 실시간 표시
-- **화자 구분** — Speaker Diarization으로 화자별 메시지 분리
+- **화자 표시** — 발언은 녹음을 시작한 화자로 기록합니다. 자동 화자 분리는 실제 회의에서 문장을 쪼개고 화자를 섞어서 쓰지 않습니다
 - **대화 요약** — 자세하게 / Amazon 미팅록 / 의사결정 기록 / 공유·보고용 선택, 자동·수동 생성
 - **빠른 번역** — 글로벌 팝업으로 한→영 즉석 번역 + 번역 히스토리 관리
 - **한→영 TTS** — 한글 입력 → 영어 음성 출력 (Polly Generative/Neural/Standard)
@@ -124,7 +124,6 @@ src/
     VoiceArea.tsx               # 음성 입력 메시지 표시 (화자별 트랜스크립트 카드)
     NotesArea.tsx               # 메모 목록 — 그때 나온 말, 수정·삭제
     NotesComposer.tsx           # 메모 패널 하단 입력·전송
-    ChatArea.tsx                # 채팅 뷰 (앱에서는 쓰지 않고 화자 라벨 테스트만 참조)
     ControlPanel.tsx            # 플로팅 녹음 버튼 및 종료·다운로드 메뉴
     MeetingSidebar.tsx          # 회의 목록 & 생성
     SummaryPanel.tsx            # 요약 표시 (Markdown 렌더링 + 복사 + 글자 크기 조절)
@@ -354,7 +353,7 @@ graph LR
   end
 
   subgraph STT[Speech-to-Text]
-    SM[SageMaker<br/>Whisper]
+    SM[SageMaker<br/>Whisper · Qwen · Nemotron]
     TR[Transcribe<br/>Streaming]
   end
 
@@ -368,6 +367,7 @@ graph LR
     L1[Lambda<br/>Meetings]
     L2[Lambda<br/>Summarize]
     L3[Lambda<br/>TTS]
+    L4[Lambda<br/>Archive · Notion<br/>Email · Templates]
   end
 
   subgraph TTS
@@ -375,11 +375,11 @@ graph LR
   end
 
   subgraph DB[Database]
-    DDB[(DynamoDB<br/>transmeet-meetings)]
+    DDB[(DynamoDB<br/>meetings · messages<br/>pages · notion)]
   end
 
   U -- "HTTPS / WSS" --> CF_MAIN
-  U -. "auth (optional)" .-> COG
+  U -. "로그인 (ID 토큰)" .-> COG
   CF_MAIN -- "/" --> S3
   CF_MAIN -- "/ws" --> ALB
   CF_MAIN -- "/prod/*" --> APIGW
@@ -391,6 +391,9 @@ graph LR
   APIGW --> L1
   APIGW --> L2
   APIGW --> L3
+  APIGW --> L4
+  L4 --> DDB
+  U -- "/p/* 회의 페이지" --> CF_MAIN
   L1 -- "CRUD" --> DDB
   L2 -- "summarize" --> BR_S
   L3 -- "KO→EN" --> BR
@@ -410,17 +413,25 @@ graph LR
 
 ### WebSocket 메시지 흐름
 
-**Inbound (Client → Server):**
+**Inbound (Client → Server):** 연결 후 첫 메시지는 반드시 `auth`여야 하며, 그 전에는 아무것도 처리하지 않습니다.
 
 | Action | 설명 |
 |--------|------|
-| `sendAudio` | Base64 WAV 오디오 청크 전송 |
-| `startRecording` | 녹음 시작 (meetingId, speaker, sttProvider 등 설정) |
-| `stopRecording` | 녹음 중지 |
-| `ping` | Keepalive |
+| `auth` / `refreshAuth` | Cognito ID 토큰으로 인증 (실패 시 4401로 종료) / 토큰 갱신 |
+| `ping` / `resume` | Keepalive / 재연결 후 이어받기 |
+| `prepareStt` / `sttStatus` | STT 엔진 준비 요청 / 상태 조회 |
+| `startRecording` / `stopRecording` | 녹음 시작 (meetingId, speaker, sttProvider 등 설정) / 중지 |
+| `sendAudio` / `sendNativeAudio` | 오디오 청크 전송 (브라우저 / iOS 앱) |
+| `recoverAudio` / `recoverEnd` | 연결이 끊긴 동안 보관한 녹음 다시 보내기 |
+| `endMeeting` / `prepare_audio` | 회의 종료 처리 / 녹음 파일 다운로드 준비 |
 | `summarize` | 요약 생성 요청 |
+| `generate_page` / `page_status` / `unpublish_page` | 회의 페이지 생성·상태 조회·공유 해제 |
+| `importUploadUrl` / `startImport` | 텍스트·오디오 파일 올리기 |
+| `clearMessages` | 대화 비우기 |
 | `ttsRequest` | 한→영 TTS 요청 |
 | `translateMessage` | 빠른 번역 요청 |
+| `prepareReply` / `qaRequest` | 답변 후보 준비 / 메모 Q&A |
+| `refreshRecordingSchedule` / `retryRecordingSchedule` | 연결된 Notion 일정 다시 읽기 |
 
 **Outbound (Server → Client):**
 
@@ -431,8 +442,16 @@ graph LR
 | `subtitle_stream` | `translating` | 번역 진행 중 (스트리밍) |
 | `subtitle_stream` | `done` | 번역 완료 |
 | `summary_stream` | `chunk` / `done` | 요약 스트리밍 |
+| `page_stream` | - | 회의 페이지 생성 진행 상황과 결과 |
+| `meeting_end` | - | 회의 종료 처리 단계 |
+| `qa_stream` / `meeting_reply` | - | 메모 Q&A 답변 / 답변 후보 |
 | `tts_stream` | - | TTS 오디오 응답 |
-| `pong` | - | Keepalive 응답 |
+| `import_status` / `import_message` | - | 파일 올리기 진행 상황과 발언 |
+| `stt_status` / `stt_fallback` | - | STT 엔진 상태 / Transcribe로 전환 알림 |
+| `audio_ready` | - | 녹음 파일 다운로드 링크 |
+| `schedule_lookup` / `schedule_updated` | - | Notion 일정 조회 결과 |
+| `recover_ack` / `messages_cleared` | - | 복구 구간 수신 확인 / 대화 비우기 완료 |
+| `pong` / `error` | - | Keepalive 응답 / 오류 |
 
 ## Infrastructure (AWS CDK)
 
@@ -444,7 +463,7 @@ graph LR
 |--------|------|------|
 | ECS Fargate | `transmeet-ws-cluster` | WebSocket 백엔드 (실시간 오디오 스트리밍) |
 | ECR | `transmeet-ws-backend` | WebSocket 백엔드 컨테이너 이미지 |
-| ALB | - | ECS 로드밸런싱 |
+| ALB | - | ECS 로드밸런싱 (내부용, CloudFront VPC Origin으로만 접근) |
 | API Gateway REST | `transmeet-api` | 회의 CRUD, 요약, TTS |
 | Lambda | `transmeet-meetings` | 회의 생성/조회/삭제/제목 생성 |
 | Lambda | `transmeet-summarize` | Bedrock Claude 요약 생성 (WebSocket 경로의 폴백) |
@@ -604,8 +623,8 @@ Python FastAPI 기반 WebSocket 서버로, ECS Fargate에서 실행됩니다.
 ### 주요 기능
 
 - **4가지 STT** — Whisper, Qwen3-ASR, Nemotron (SageMaker) 또는 Amazon Transcribe 선택
-- **화자 분리** — Transcribe의 Speaker Diarization (영어·한국어·자동 감지, 3명 이상 화자 표시 지원)
-- **스트리밍 번역** — Bedrock Claude 스트리밍으로 부분 번역 실시간 전달
+- **화자** — 자동 화자 분리는 쓰지 않고, 모든 발언을 녹음 시작 시 지정한 화자로 저장 (화면은 화자 3명 이상도 표시)
+- **스트리밍 번역** — Bedrock 스트리밍으로 부분 번역 실시간 전달. 요청의 `modelId`는 설정 화면의 두 모델만 받고, 그 밖의 값은 서버 기본 모델로 바꿉니다
 - **Hallucination 필터링** — 비언어적 소리, 구독 유도 문구 등 자동 제거
 - **오디오 버퍼링** — WAV 청크 결합과 수신 후 600ms 지연 전송 (SageMaker 모드)
 - **발화 병합** — 같은 화자의 연속 발화를 하나로 합치기 (2초 딜레이)

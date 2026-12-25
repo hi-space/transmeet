@@ -183,19 +183,3 @@ test('the pending transcript remains visible for a third speaker', () => {
   assert.match(html, /화자 3</)
   assert.match(html, /Third speaker is speaking/)
 })
-
-test('the shared chat view renders additional speakers without falling back to Speaker 1', () => {
-  const ChatArea = loadSource('src/components/ChatArea.tsx').default
-  const html = renderToStaticMarkup(
-    React.createElement(ChatArea, {
-      messages: [message('speaker3')],
-      isRecording: true,
-      isProcessing: false,
-      pendingTranscript: { messageId: 'partial', speaker: 'speaker11', text: 'Next speaker' },
-    })
-  )
-
-  assert.match(html, /Speaker 3/)
-  assert.match(html, />S11</)
-  assert.doesNotMatch(html, /Speaker 1</)
-})

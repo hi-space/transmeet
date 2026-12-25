@@ -21,6 +21,16 @@ const headers = {
   'Cache-Control': 'private, no-store',
 };
 
+// 설정 화면에서 고를 수 있는 번역 모델 (src/lib/translationModels.ts 와 같아야 한다).
+// Lambda 역할은 Bedrock 모델 전체를 호출할 수 있으므로 요청의 modelId 를 그대로 쓰지 않는다.
+const TRANSLATION_MODEL_IDS = ['global.openai.gpt-6-luna', 'global.anthropic.claude-haiku-5-5'];
+
+export function translationModelId(requested: unknown): string {
+  return typeof requested === 'string' && TRANSLATION_MODEL_IDS.includes(requested)
+    ? requested
+    : process.env.BEDROCK_MODEL_ID!;
+}
+
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) {
@@ -83,7 +93,7 @@ export const handler = async (
     if (translateFirst) {
       const bedrockRes = await bedrock.send(
         new ConverseCommand({
-          modelId: modelId ?? process.env.BEDROCK_MODEL_ID!,
+          modelId: translationModelId(modelId),
           messages: [
             {
               role: 'user',
