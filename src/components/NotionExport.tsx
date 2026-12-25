@@ -13,7 +13,12 @@ import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import NotionPicker from '@/components/NotionPicker'
 import NotionSetting from '@/components/NotionSetting'
 import type { ScheduleEntry } from '@/types/schedule'
-import { isNotionExportContent, type NotionExportContent } from '@/types/notion'
+import {
+  isNotionExportContent,
+  isNotionKind,
+  type NotionExportContent,
+  type NotionExportPreference,
+} from '@/types/notion'
 import Icon from '@/components/ui/Icon'
 
 /** 저장 위치를 사람이 읽는 말로. */
@@ -33,10 +38,6 @@ const contentOptions = [
   { value: 'summary', label: '요약' },
   { value: 'minutes', label: '회의록' },
 ] as const
-const contentHints: Record<NotionExportContent, string> = {
-  summary: '요약을 저장해요. 발행된 회의록이 있으면 공유 링크도 포함해요.',
-  minutes: '회의록 본문을 저장해요. 그림은 공유 링크에서 볼 수 있어요.',
-}
 
 interface Props {
   onConnectionChange: () => void
@@ -98,13 +99,14 @@ export default function NotionExport({
   const [picking, setPicking] = useState(false)
   const [starting, setStarting] = useState(false)
   const [savingPreference, setSavingPreference] = useState(false)
-  const choseContent = useRef(false)
+  const preferenceVersion = useRef(0)
   const [error, setError] = useState<string | null>(null)
   // 이 창에서 시작했거나 지켜본 저장의 결과만 알린다. 지난번 실패를 열 때마다 보여 주지 않는다.
   const [watching, setWatching] = useState(false)
   const id = useId()
 
   const load = useCallback(async () => {
+    const version = preferenceVersion.current
     setLoadFailed(false)
     try {
       const [nextConnection, nextRecord] = await Promise.all([
@@ -112,8 +114,14 @@ export default function NotionExport({
         api.notion.record(meetingId),
       ])
       setConnection(nextConnection)
-      if (!choseContent.current && isNotionExportContent(nextConnection.exportContent))
-        onContentChange(nextConnection.exportContent)
+      if (version === preferenceVersion.current) {
+        onContentChange(
+          isNotionExportContent(nextConnection.exportContent)
+            ? nextConnection.exportContent
+            : undefined
+        )
+        setKind(isNotionKind(nextConnection.exportKind) ? nextConnection.exportKind : 'inline')
+      }
       setRecord(nextRecord)
       if (nextRecord.job?.status === 'running') setWatching(true)
     } catch {
@@ -208,15 +216,17 @@ export default function NotionExport({
     setPicking(false)
     setError(null)
   }
-  const chooseContent = async (value: NotionExportContent) => {
-    choseContent.current = true
+  const choosePreference = async (preference: NotionExportPreference) => {
+    preferenceVersion.current++
     setSavingPreference(true)
     setError(null)
-    onContentChange(value)
+    if ('exportContent' in preference) onContentChange(preference.exportContent)
+    else setKind(preference.exportKind)
     try {
-      await api.notion.setExportContent(value)
+      await api.notion.setExportPreference(preference)
     } catch (cause) {
-      onContentChange(selectedContent)
+      if ('exportContent' in preference) onContentChange(selectedContent)
+      else setKind(kind)
       setError(
         apiErrorMessage(cause, '다음 회의에 쓸 기본값을 저장하지 못했어요. 다시 선택해 주세요.')
       )
@@ -277,7 +287,7 @@ export default function NotionExport({
                 type="radio"
                 name={`${id}-content`}
                 checked={selectedContent === value}
-                onChange={() => void chooseContent(value)}
+                onChange={() => void choosePreference({ exportContent: value })}
                 className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
               />
               <span
@@ -288,9 +298,6 @@ export default function NotionExport({
             </label>
           ))}
         </div>
-        <p className="ui-setting-hint mt-2">
-          {contentHints[selectedContent]} 이 선택은 다음 회의에도 적용돼요.
-        </p>
       </fieldset>
       {children}
       {contentNotice && (
@@ -310,7 +317,7 @@ export default function NotionExport({
           </a>
         </p>
       )}
-      <fieldset disabled={running || starting} className="space-y-2">
+      <fieldset disabled={running || starting || savingPreference} className="space-y-2">
         <legend className="sr-only">저장 방식</legend>
         {saved && (
           <div>
@@ -327,14 +334,14 @@ export default function NotionExport({
             <Option
               name={`${id}-kind`}
               checked={layout === 'inline'}
-              onSelect={() => setKind('inline')}
+              onSelect={() => void choosePreference({ exportKind: 'inline' })}
             >
               펼쳐서 추가
             </Option>
             <Option
               name={`${id}-kind`}
               checked={layout === 'toggle'}
-              onSelect={() => setKind('toggle')}
+              onSelect={() => void choosePreference({ exportKind: 'toggle' })}
             >
               토글로 접어서 추가
             </Option>
@@ -342,7 +349,7 @@ export default function NotionExport({
               <Option
                 name={`${id}-kind`}
                 checked={layout === 'page'}
-                onSelect={() => setKind('page')}
+                onSelect={() => void choosePreference({ exportKind: 'page' })}
               >
                 새 하위 페이지로 만들기
               </Option>

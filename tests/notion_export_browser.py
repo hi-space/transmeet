@@ -56,12 +56,14 @@ async def check(browser, width):
                     state["connection"] = {"connected": True, "oauth": True, "last4": "1234", "workspace": "우리 팀"}
                 if method == "PUT" and "exportContent" in body:
                     state["exportContent"] = body["exportContent"]
+                if method == "PUT" and "exportKind" in body:
+                    state["exportKind"] = body["exportKind"]
                 assert "targetUrl" not in body
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
                 result = dict(state["connection"])
-                if "exportPreference" in parse_qs(urlparse(route.request.url).query) and "exportContent" in state:
-                    result["exportContent"] = state["exportContent"]
+                if "exportPreference" in parse_qs(urlparse(route.request.url).query):
+                    result.update({key: state[key] for key in ("exportContent", "exportKind") if key in state})
         elif path == "/me/notion/oauth":
             if method == "POST":
                 assert body["origin"] == BASE
@@ -241,12 +243,17 @@ async def check(browser, width):
     dialog = await open_export()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
+    await expect(dialog.get_by_label("토글로 접어서 추가")).to_be_checked()
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_text("찾는 페이지가 없나요?").click()
     await dialog.get_by_label("페이지나 블록 링크로 지정").fill(PAGE_URL + "#x")
     await dialog.get_by_role("button", name="지정", exact=True).click()
     await expect(dialog.get_by_text("‘2026년’ 안")).to_be_visible()
     await dialog.get_by_label("새 하위 페이지로 만들기").check()
+    await dialog.get_by_label("이전에 저장한 내용 교체").check()
+    await expect(dialog.get_by_label("펼쳐서 추가")).to_be_checked()
+    await dialog.get_by_label("새로 추가").check()
+    await expect(dialog.get_by_label("새 하위 페이지로 만들기")).to_be_checked()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[2]["kind"] == "page" and "replace" not in saves[2]
@@ -265,10 +272,11 @@ async def check(browser, width):
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["scheduleEntryId"] == "event" and "targetUrl" not in saves[-1]
+    assert saves[-1]["kind"] == "page"
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_role("button", name="팀 회의록 오늘").click()
-    await expect(dialog.get_by_text("이 회의의 저장 위치 · ‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
+    await expect(dialog.get_by_text("이 회의의 저장 위치 · ‘팀 회의록’ 페이지의 하위")).to_be_visible()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["targetUrl"] == PAGE_URL and "scheduleEntryId" not in saves[-1]
@@ -283,13 +291,20 @@ async def check(browser, width):
     dialog = await open_export()
     await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
     await expect(dialog.get_by_text("아직 생성된 회의록이 없어요.")).to_be_visible()
+    await expect(dialog.get_by_label("새 하위 페이지로 만들기")).to_be_checked()
     await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_disabled()
     await dialog.get_by_role("radio", name="요약", exact=True).check()
     await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_enabled()
     assert state["exportContent"] == "summary"
+    await dialog.get_by_role("button", name="Notion에 저장").click()
+    await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
+    assert saves[-1]["kind"] == "page" and "replace" not in saves[-1]
+    await dialog.get_by_label("펼쳐서 추가").check()
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
     await expect(dialog.get_by_role("radio", name="요약", exact=True)).to_be_checked()
+    await expect(dialog.get_by_label("펼쳐서 추가")).to_be_checked()
+    assert state["exportKind"] == "inline"
     await dialog.get_by_role("button", name="닫기").click()
 
     await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()

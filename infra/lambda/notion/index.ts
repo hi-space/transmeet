@@ -13,7 +13,7 @@ import {
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import type { ResolveSchedule, ScheduleSettings } from './scheduleStore'
-import { isNotionExportContent, type NotionPlace } from '../../../src/types/notion'
+import { isNotionExportContent, isNotionKind, type NotionKind, type NotionPlace } from '../../../src/types/notion'
 import { callerId, ownsMeeting } from '../shared/owner'
 import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
 import { createNotion, NotionError, type Notion, type NotionPage } from './client'
@@ -38,9 +38,9 @@ import {
 } from './target'
 
 // 회의록을 사용자의 Notion 에 저장한다.
-//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }. exportPreference=1 이면 저장할 내용도 반환
+//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }. exportPreference=1 이면 내보내기 기본값도 반환
 //   PUT    /me/notion             { token?, targetUrl? } → 같은 모양. 둘 다 Notion 에 확인한 뒤 저장한다
-//   PUT    /me/notion             { exportContent } → 204. 사용자별 내보내기 기본값
+//   PUT    /me/notion             { exportContent?, exportKind? } → 204. 지정한 사용자 기본값만 갱신
 //   DELETE /me/notion             → 204
 //   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글
 //   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
@@ -73,10 +73,6 @@ const JOB_STALE_MS = 11 * 60_000
 const CLEANUP_MS = 120_000
 const PROGRESS_EVERY_MS = 2_000
 
-/** inline: 구분선 아래에 펼쳐서 · toggle: 토글 하나로 · page: 새 하위 페이지로 */
-type Kind = 'inline' | 'toggle' | 'page'
-const KINDS: unknown[] = ['inline', 'toggle', 'page'] satisfies Kind[]
-
 interface Connection extends ScheduleSettings {
   token: Uint8Array
   /** 팝업으로 연결했을 때만 있다 */
@@ -93,7 +89,7 @@ interface Saved {
   /** inline 으로 넣은 블록 전부. 교체할 때 이것만 지운다 */
   ids?: string[]
   url: string
-  kind: Kind
+  kind: NotionKind
   savedAt: string
 }
 
@@ -119,7 +115,7 @@ export interface WorkerEvent {
     jobId: string
     connectionId?: string
     startedAt: string
-    kind: Kind
+    kind: NotionKind
     label: string
     target: Target
     previousIds?: string[]
@@ -641,7 +637,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   const transcript = typeof input.transcript === 'string' ? input.transcript : ''
   if (!label || !(markdown.trim() || transcript.trim()))
     throw new UserError(400, '저장할 내용이 없습니다.')
-  if (!KINDS.includes(input.kind))
+  if (!isNotionKind(input.kind))
     throw new UserError(400, '저장 방식이 올바르지 않습니다.')
   const content = gzipSync(JSON.stringify({ markdown, transcript })).toString('base64')
   if (markdown.length + transcript.length > TEXT_MAX || content.length > PAYLOAD_MAX)
@@ -719,7 +715,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
     throw error
   }
   // 페이지로 만든 것은 페이지로만 바꾼다. 나머지는 펼치기와 토글 사이를 오갈 수 있다.
-  const chosen = input.kind as Kind
+  const chosen = input.kind
   const kind =
     previous && (previous.kind === 'page' || chosen === 'page') ? previous.kind : chosen
   const event: WorkerEvent = {
@@ -904,14 +900,31 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
             }))
           : undefined,
       ])
-      const exportContent = preference?.Item?.exportContent
-      return respond(200, { ...connection, ...(isNotionExportContent(exportContent) && { exportContent }) })
+      const { exportContent, exportKind } = preference?.Item ?? {}
+      return respond(200, {
+        ...connection,
+        ...(isNotionExportContent(exportContent) && { exportContent }),
+        ...(isNotionKind(exportKind) && { exportKind }),
+      })
     }
-    if (method === 'PUT' && 'exportContent' in input) {
-      if (!isNotionExportContent(input.exportContent))
-        throw new UserError(400, '저장할 내용을 선택해 주세요.')
-      await ddb.send(new PutCommand({
-        TableName: TABLE, Item: { userId, sk: EXPORT_PREFERENCE, exportContent: input.exportContent },
+    if (method === 'PUT' && ('exportContent' in input || 'exportKind' in input)) {
+      const { exportContent, exportKind } = input
+      const updates = []
+      const values: Record<string, string> = {}
+      if ('exportContent' in input) {
+        if (!isNotionExportContent(exportContent)) throw new UserError(400, '저장할 내용을 선택해 주세요.')
+        updates.push('exportContent = :content')
+        values[':content'] = exportContent
+      }
+      if ('exportKind' in input) {
+        if (!isNotionKind(exportKind)) throw new UserError(400, '저장 방식이 올바르지 않습니다.')
+        updates.push('exportKind = :kind')
+        values[':kind'] = exportKind
+      }
+      await ddb.send(new UpdateCommand({
+        TableName: TABLE, Key: { userId, sk: EXPORT_PREFERENCE },
+        UpdateExpression: 'SET ' + updates.join(', '),
+        ExpressionAttributeValues: values,
       }))
       return respond(204)
     }
