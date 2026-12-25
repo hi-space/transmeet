@@ -412,7 +412,7 @@ interface Input {
 export async function discoverSchedule(
   notion: Notion,
   input: Input,
-  options: Options = {}
+  options: Options & { previewOnly?: boolean } = {}
 ): Promise<{
   candidates: ScheduleCandidate[]
   matchId?: string
@@ -505,8 +505,22 @@ export async function discoverSchedule(
       const range = dateRange(row, source, zone)
       if (range) {
         const fit = timeFit(range.start, range.end, windows)
-        if (fit.close)
-          add(fromRow(row, await read.body(row.id), source, range.start, range.end, fit.confident))
+        if (fit.close) {
+          const lines = options.previewOnly ? [] : await read.body(row.id)
+          let candidate = fromRow(row, lines, source, range.start, range.end, fit.confident)
+          // Some confirmed formats identify meetings only inside the page. Keep that
+          // evidence check before deciding whether to search the entire workspace again.
+          if (options.previewOnly && source.confirmed && fit.confident && !meetingEntry(candidate))
+            candidate = fromRow(
+              row,
+              await read.body(row.id),
+              source,
+              range.start,
+              range.end,
+              fit.confident
+            )
+          add(candidate)
+        }
       } else {
         const day = propOf(row, source.dateProperty)?.date?.start
         if (day && days.includes(day))
@@ -568,13 +582,22 @@ export async function discoverSchedule(
       a.candidate.id.localeCompare(b.candidate.id)
   )
   const shown = entries.slice(0, 10)
+  let matchId: string | undefined
+  // Manual search lists time-qualified entries. The selected page is read again with
+  // current permissions before saving, so it alone needs full invitation extraction.
+  if (options.previewOnly) {
+    return {
+      candidates: shown.map((p) => p.candidate),
+      sources: [...hints.values()].slice(0, 12),
+      ...((read.state.incomplete || entries.length > shown.length) && { incomplete: true }),
+    }
+  }
   const best = await enrich(
     shown.map((p) => p.evidence),
     input.transcript,
     options.extract ?? extractEvidence,
     deadline
   )
-  let matchId: string | undefined
   if (!read.state.incomplete && entries.length === shown.length) {
     const overlapping = shown.filter(
       (p) =>
@@ -657,7 +680,19 @@ export async function readSchedulePage(
       ...new Set(maps.flatMap((m) => [m.titleProperty, m.dateProperty, ...m.metadataProperties])),
     ]
     if (maps.length) {
-      page = await notion.page(enclosingId, properties)
+      if (properties.every((id) => propOf(page, id))) {
+        // Match the filtered response without fetching the same page twice.
+        page = {
+          ...page,
+          properties: Object.fromEntries(
+            Object.entries(page.properties).filter(
+              ([name, prop]) => properties.includes(prop.id ?? name) || properties.includes(name)
+            )
+          ),
+        }
+      } else {
+        page = await notion.page(enclosingId, properties)
+      }
       for (const map of maps) {
         const date = propOf(page, map.dateProperty)?.date?.start
         if (

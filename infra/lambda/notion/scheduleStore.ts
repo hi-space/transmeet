@@ -202,7 +202,8 @@ export function scheduleStore(
       meetingId: string,
       transcript: string,
       zone?: string,
-      firstSpeechAt?: string
+      firstSpeechAt?: string,
+      previewOnly = false
     ): Promise<PastScheduleResults> {
       const windows = await loadRecordingWindows(meetingId, [])
       let timeBasis: PastScheduleResults['timeBasis'] = 'recording'
@@ -224,7 +225,7 @@ export function scheduleStore(
           transcript,
           timeZone: validZone(zone) ?? defaultZone,
         },
-        { deadline }
+        { deadline, previewOnly }
       )
       return {
         connected: true,

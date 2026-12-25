@@ -9,6 +9,7 @@ import {
   type NotionKind,
   type NotionRecord,
 } from '@/lib/api'
+import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import NotionPicker from '@/components/NotionPicker'
 import NotionSetting from '@/components/NotionSetting'
 import type { ScheduleEntry } from '@/types/schedule'
@@ -198,16 +199,22 @@ export default function NotionExport({
         Notion 연결 다시 불러오기
       </button>
     ) : (
-      <p role="status" className="text-center text-xs text-muted">
-        Notion 연결을 확인하는 중…
-      </p>
+      <div className="space-y-1.5">
+        <p role="status" className="text-center text-xs text-muted">
+          Notion 연결을 확인하는 중…
+        </p>
+        <IndeterminateProgress label="Notion 연결을 확인하는 중…" />
+      </div>
     )
   }
   if (connection.connected && matched === undefined && !override && !running && !saved) {
     return (
-      <p role="status" className="text-center text-xs text-muted">
-        회의 일정에서 저장 위치를 찾는 중…
-      </p>
+      <div className="space-y-1.5">
+        <p role="status" className="text-center text-xs text-muted">
+          회의 일정에서 저장 위치를 찾는 중…
+        </p>
+        <IndeterminateProgress label="회의 일정에서 저장 위치를 찾는 중…" />
+      </div>
     )
   }
   if (!connection.connected) {

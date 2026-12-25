@@ -65,6 +65,11 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
     errors, rest_summaries, saves = [], [], []
     fail_save = False
     schedule_read_fails = name == "schedule"
+    search_gate, select_gate, picker_gate = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    if name != "schedule":
+        search_gate.set()
+        select_gate.set()
+        picker_gate.set()
     details_gate = asyncio.Event()
     if name != "loading":
         details_gate.set()
@@ -131,6 +136,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                     "evidence": [], "remainingVocabulary": "", "vocabularyTruncated": False,
                 }} for key in query["ids"][0].split(",")}}
         elif path == "/me/notion/pages":
+            await picker_gate.wait()
             result = {"items": [{"id": schedule["id"], "kind": "page", "title": schedule["title"], "url": schedule["url"]}]}
         elif path.endswith("/notion/schedule"):
             second = name in ("switch_schedule", "schedule_timeout") and path.startswith("/meetings/meeting-2/")
@@ -144,14 +150,16 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 await route.fulfill(status=503, content_type="application/json", body='{"error":"Unavailable"}')
                 return
             if request.method == "POST":
+                await search_gate.wait()
                 body = request.post_data_json
                 assert body["findPast"] and body["timeZone"]
                 assert body.get("firstSpeechAt") == "2026-10-28T00:01:00Z", body
-                assert "데이터 팀" in body["scheduleExcerpt"]
+                assert body["previewOnly"] and "scheduleExcerpt" not in body
                 result = {"connected": True, "candidates": [invite], "timeBasis": "speech"}
                 await route.fulfill(status=200, content_type="application/json", body=json.dumps(result))
                 return
             if request.method == "PUT":
+                await select_gate.wait()
                 body = request.post_data_json
                 assert body["revision"] == state["revision"]
                 if "id" in body and body["id"] is None:
@@ -239,8 +247,10 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                                     {"meetingId": "meeting-1", **data})
             await event({"type": "schedule_lookup", "status": "searching"})
             await expect(header).to_contain_text("일정을 찾는 중")
+            await expect(header.get_by_role("progressbar")).to_be_visible()
             await event({"type": "schedule_lookup", "status": "error"})
             await expect(header).to_contain_text("조회를 완료하지 못했어요")
+            await expect(header.get_by_role("progressbar")).to_have_count(0)
             await expect(page.get_by_role("tabpanel", name="요약")).to_be_visible()
             await header.get_by_role("button").click()
             panel = page.get_by_role("region", name="Notion 회의 일정")
@@ -377,11 +387,23 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(panel).to_contain_text("연결된 일정이 없어요")
             await panel.get_by_role("button", name="일정 찾기", exact=True).click()
             detail = page.get_by_role("dialog", name="Notion 일정 상세")
+            bar = detail.get_by_role("progressbar")
+            await expect(bar).to_be_visible()
+            assert await bar.get_attribute("aria-valuenow") is None
+            search_gate.set()
             await expect(detail).to_contain_text("첫 발언 시각 기준")
+            await expect(bar).to_have_count(0)
             await detail.get_by_role("button", name="닫기").click()
             await panel.get_by_role("button", name="일정 찾기", exact=True).click()
             await expect(detail).to_contain_text("첫 발언 시각 기준")
             await detail.get_by_role("button", name="고객 킥오프", exact=False).click()
+            await expect(detail.get_by_role("progressbar", name="선택한 Notion 페이지에서 일정 정보를 읽고 연결하는 중…")).to_be_visible()
+            await detail.get_by_role("button", name="닫기").click()
+            await expect(panel.get_by_role("progressbar", name="선택한 Notion 페이지에서 일정 정보를 읽고 연결하는 중…")).to_be_visible()
+            select_gate.set()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(panel.get_by_role("progressbar")).to_have_count(0)
+            await panel.get_by_role("button", name="상세", exact=True).click()
             await expect(detail.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
             await page.wait_for_function("window.__summaryRequests.some(x => x.action === 'summarize')")
             await detail.get_by_role("button", name="일정 연결 해제", exact=True).click()
@@ -389,6 +411,8 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await page.wait_for_function("window.__summaryRequests.filter(x=>x.action === 'summarize').length === 2")
             await detail.get_by_role("button", name="녹음 시각으로 일정 찾기", exact=True).click()
             await detail.get_by_role("button", name="페이지 제목·링크로 찾기").click()
+            await expect(detail.get_by_role("progressbar", name="Notion 페이지 목록을 불러오는 중…")).to_be_visible()
+            picker_gate.set()
             await detail.get_by_label("Notion 페이지 검색").fill("킥오프")
             await detail.get_by_role("list", name="Notion 페이지").get_by_role("button", name="고객 킥오프", exact=True).click()
             await expect(detail.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
@@ -554,6 +578,9 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         raise
     finally:
         release_read.set()
+        search_gate.set()
+        select_gate.set()
+        picker_gate.set()
         await context.close()
 
 

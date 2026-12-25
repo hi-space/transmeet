@@ -42,8 +42,8 @@ function session({ singleEvent = false, beforeDiscovery, storedWindows = [] } = 
     './schedule': {
       sourceKey: JSON.stringify,
       confirmSource: s => ({ ...s, confirmed: true }),
-      discoverSchedule: async (_notion, input) => {
-        calls.push(input)
+      discoverSchedule: async (_notion, input, options) => {
+        calls.push({ ...input, previewOnly: options.previewOnly })
         await beforeDiscovery?.(input)
         return { candidates: singleEvent ? [a] : [a, b], sources: [source],
           matchId: singleEvent || input.transcript ? a.id : undefined }
@@ -156,8 +156,9 @@ test('an explicit recording retry scans the same capture window again and preser
 
 test('a past meeting search uses archived capture times first, then actual speech, and is read only', async () => {
   const s = session({ singleEvent: true, storedWindows: [window] }), store = s.get()
-  const past = await store.findPast('m', '회고', 'Asia/Seoul', '2020-01-01T10:00:00Z')
+  const past = await store.findPast('m', '회고', 'Asia/Seoul', '2020-01-01T10:00:00Z', true)
   assert.equal(past.timeBasis, 'recording')
+  assert.equal(s.calls[0].previewOnly, true)
   assert.equal(past.candidates[0].id, a.id)
   assert.deepEqual(s.calls[0].windows, [window])
   assert.equal((await store.get('m')).revision, undefined)

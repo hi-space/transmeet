@@ -913,7 +913,7 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
     if (!store) return respond(200, { connected: false, candidates: [] })
     if (method === 'GET') return respond(200, await store.get(meetingId))
     if (method === 'POST' && input.findPast === true) return respond(200, await store.findPast(
-      meetingId, text(input.scheduleExcerpt, 8000) ?? '', text(input.timeZone, 80), text(input.firstSpeechAt, 40)
+      meetingId, text(input.scheduleExcerpt, 8000) ?? '', text(input.timeZone, 80), text(input.firstSpeechAt, 40), input.previewOnly === true
     ))
     if (method === 'POST') return respond(200, await store.resolve({
       userId, meetingId, transcript: text(input.scheduleExcerpt, 8000) ?? '', timeZone: text(input.timeZone, 80),

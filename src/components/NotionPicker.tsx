@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionPlace } from '@/lib/api'
+import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import NotionConnect from '@/components/NotionConnect'
 import Icon from '@/components/ui/Icon'
 
@@ -181,9 +182,12 @@ export default function NotionPicker({
           </button>
         )}
         {!items ? (
-          <p role="status" className="p-3 text-xs text-muted">
-            불러오는 중…
-          </p>
+          <div className="space-y-1.5 p-3">
+            <p role="status" className="text-xs text-muted">
+              Notion 페이지 목록을 불러오는 중…
+            </p>
+            <IndeterminateProgress label="Notion 페이지 목록을 불러오는 중…" />
+          </div>
         ) : items.length === 0 ? (
           !error &&
           !nextCursor && (
@@ -238,6 +242,7 @@ export default function NotionPicker({
             ))}
           </ul>
         )}
+        {loadingMore && <IndeterminateProgress label="다음 페이지 목록을 불러오는 중…" />}
         {nextCursor && (
           <button
             type="button"

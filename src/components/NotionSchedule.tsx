@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { api, apiErrorMessage } from '@/lib/api'
+import { useState } from 'react'
 import Icon from '@/components/ui/Icon'
 import NotionPicker from '@/components/NotionPicker'
 import type { MeetingSchedule } from '@/types/schedule'
@@ -19,57 +18,28 @@ export function scheduleTime(start: string, end?: string) {
   return until && until >= from ? format.formatRange(from, until) : format.format(from)
 }
 
+export type ScheduleChoice = { id: string | null } | { url: string; entryId?: string }
+
 export default function NotionSchedule({
-  meetingId,
   schedule,
   candidates,
   preview,
-  onSaved,
-  onReload,
+  onChoose,
   disabled,
 }: {
-  meetingId: string
   schedule: MeetingSchedule
   candidates: MeetingSchedule['candidates']
   preview: boolean
-  onSaved: (meetingId: string, value: MeetingSchedule) => void
-  onReload: () => void
+  onChoose: (choice: ScheduleChoice) => Promise<boolean>
   disabled: boolean
 }) {
   const [picking, setPicking] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const alive = useRef(false)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
   const selected = schedule.selected
-
-  async function choose(choice: { id: string | null } | { url: string; entryId?: string }) {
-    if (saving || disabled) return
-    setSaving(true)
-    setError('')
-    try {
-      const next = await api.notion.chooseSchedule(meetingId, {
-        ...choice,
-        revision: schedule.revision,
-      })
-      if (alive.current) setPicking(false)
-      onSaved(meetingId, next)
-    } catch (cause) {
-      if (alive.current) {
-        setError(apiErrorMessage(cause, '일정을 연결하지 못했습니다. 다시 시도해 주세요.'))
-        onReload()
-      }
-    } finally {
-      if (alive.current) setSaving(false)
-    }
+  async function choose(choice: ScheduleChoice) {
+    if (await onChoose(choice)) setPicking(false)
   }
   return (
-    <fieldset disabled={saving || disabled} className="space-y-2 text-xs">
+    <fieldset disabled={disabled} className="space-y-2 text-xs">
       {candidates
         .filter((c) => c.id !== selected?.id)
         .map((candidate) => (
@@ -126,11 +96,6 @@ export default function NotionSchedule({
           </button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      )}
     </fieldset>
   )
 }

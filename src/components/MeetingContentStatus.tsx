@@ -1,3 +1,4 @@
+import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import Icon from '@/components/ui/Icon'
 
 interface Props {
@@ -33,13 +34,7 @@ export default function MeetingContentStatus({
         <Icon name="message" className="h-6 w-6" />
       </div>
       <p className="text-sm font-medium text-ink">{loadingMessage}</p>
-      <div
-        role="progressbar"
-        aria-label={loadingMessage}
-        className="mt-2 h-1.5 w-48 max-w-full overflow-hidden rounded-full bg-accent-100 dark:bg-accent-950"
-      >
-        <div className="meeting-load-progress h-full w-1/3 rounded-full bg-accent-600 dark:bg-accent-400" />
-      </div>
+      <IndeterminateProgress label={loadingMessage} className="mt-2 w-48" />
     </div>
   )
 }

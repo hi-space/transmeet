@@ -115,6 +115,35 @@ test('uses arbitrary date-property IDs; reads invitation and purpose from the pa
   )
 })
 
+test('manual candidate previews skip timed row bodies and model extraction, then read only the chosen invitation', async () => {
+  const source = schema()
+  const rows = [row('a', '제품 회의'), row('b', '고객 회의'), row('c', '팀 회의')]
+  for (const event of rows) event.properties.담당자 = { id: 'owner', type: 'people', people: [] }
+  const calendar = workspace({ rows, sources: [source], blocks: {
+    a: [block('people', 'paragraph', '참석자: 유나'), block('agenda', 'paragraph', '목적: 출시 범위 확인')],
+  } })
+  const hint = { kind: 'data_source', id: 'calendar', dateProperty: 'abc', titleProperty: 'title',
+    metadataProperties: ['owner'], confirmed: true, calendar: true }
+  const params = { ...input, sources: [hint], transcript: '제품 회의의 출시 범위' }
+  let extractions = 0
+  const extract = async () => { extractions++ }
+  const full = await discoverSchedule(calendar, params, { extract })
+  assert.equal(calendar.calls.filter(([method]) => method === 'children').length, 3)
+  assert.equal(extractions, 1)
+  calendar.calls.length = 0
+  const preview = await discoverSchedule(calendar, params, { previewOnly: true, extract })
+  const fields = (result) => result.candidates.map(({ id, title, startsAt, endsAt, url }) => ({ id, title, startsAt, endsAt, url }))
+  assert.deepEqual(fields(preview), fields(full))
+  assert.deepEqual(calendar.calls.map(([method]) => method), ['query'])
+  assert.equal(extractions, 1)
+  assert.equal(preview.matchId, undefined)
+  const selected = await readSchedulePage(calendar, 'a', [hint], 'Asia/Seoul', { extract })
+  assert.deepEqual(selected.invitees, ['유나'])
+  assert.equal(selected.purpose, '출시 범위 확인')
+  assert.deepEqual(calendar.calls.filter(([method]) => method === 'children'), [['children','a',undefined]])
+  assert.equal(calendar.calls.filter(([method]) => method === 'page').length, 1)
+})
+
 test('overlapping calendar entries need distinguishing transcript evidence, even with a preferred source', async () => {
   const calendar = workspace({
     rows: [row('A', '결제 이관 회의'), row('B', '라벤더 계약 갱신')],
@@ -227,6 +256,11 @@ test('all-day database entries need a written clock; paused windows exclude the 
     r.candidates.map((c) => c.id),
     ['slot']
   )
+  calendar.calls.length = 0
+  const preview = await discoverSchedule(calendar, input, { ...modelOff, previewOnly: true })
+  assert.equal(preview.candidates[0].url, r.candidates[0].url)
+  assert.ok(calendar.calls.some(([method, id]) => method === 'children' && id === 'all'))
+
 })
 
 test('invalid dates, nonexistent/ambiguous clocks and near misses never become confident time matches', async () => {

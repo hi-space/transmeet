@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import MeetingInfoDialog from '@/components/MeetingInfoDialog'
 import Icon from '@/components/ui/Icon'
-import NotionSchedule, { scheduleTime } from '@/components/NotionSchedule'
+import NotionSchedule, { scheduleTime, type ScheduleChoice } from '@/components/NotionSchedule'
 import { api, apiErrorMessage } from '@/lib/api'
 import { spokenMessages } from '@/lib/notes'
-import { scheduleExcerpt } from '@/lib/scheduleExcerpt'
+import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import type { Message } from '@/types/meeting'
 import type { MeetingSchedule, PastScheduleResults } from '@/types/schedule'
 
@@ -30,27 +30,32 @@ interface Props {
 
 type LookupProps = Pick<Props, 'schedule' | 'status' | 'demo' | 'offline' | 'recording'>
 
-function lookupMessage({ schedule, status, demo, offline, recording }: LookupProps) {
-  if (demo) return '예시 모드에서는 Notion 일정을 조회할 수 없어요.'
-  if (offline) return '서버에 다시 연결하면 일정을 확인합니다.'
-  if (recording && status === 'searching') return '녹음 시작 시간에 맞는 일정을 찾는 중…'
-  if (schedule?.connected === false) return 'TransMeet에 Notion을 연결해 주세요.'
-  if (status === 'error') return '일정 조회를 완료하지 못했어요.'
-  if (schedule?.selected) return ''
+function lookupState({ schedule, status, demo, offline, recording }: LookupProps): {
+  message: string
+  pending?: boolean
+} {
+  if (demo) return { message: '예시 모드에서는 Notion 일정을 조회할 수 없어요.' }
+  if (offline) return { message: '서버에 다시 연결하면 일정을 확인합니다.' }
+  if (recording && status === 'searching')
+    return { message: '녹음 시작 시간에 맞는 일정을 찾는 중…', pending: true }
+  if (schedule?.connected === false) return { message: 'TransMeet에 Notion을 연결해 주세요.' }
+  if (status === 'error') return { message: '일정 조회를 완료하지 못했어요.' }
+  if (schedule?.selected) return { message: '' }
   if (!recording)
     return schedule
-      ? 'Notion은 연결되어 있어요. 이 회의에 연결된 일정이 없어요.'
-      : '이 회의의 Notion 일정 확인 중…'
-  if (status === 'waiting') return '녹음 시작 시각을 확인하는 중…'
-  if (schedule?.incomplete) return '허용된 일정 일부만 확인했어요.'
-  if (schedule?.candidates.length) return `시간이 가까운 일정 후보 ${schedule.candidates.length}개`
-  return '허용된 페이지에서 이 시간에 맞는 일정을 찾지 못했어요.'
+      ? { message: 'Notion은 연결되어 있어요. 이 회의에 연결된 일정이 없어요.' }
+      : { message: '이 회의의 Notion 일정 확인 중…', pending: true }
+  if (status === 'waiting') return { message: '녹음 시작 시각을 확인하는 중…', pending: true }
+  if (schedule?.incomplete) return { message: '허용된 일정 일부만 확인했어요.' }
+  if (schedule?.candidates.length)
+    return { message: `시간이 가까운 일정 후보 ${schedule.candidates.length}개` }
+  return { message: '허용된 페이지에서 이 시간에 맞는 일정을 찾지 못했어요.' }
 }
 
 export function RecordingScheduleStatus(
   props: Omit<LookupProps, 'recording'> & { onOpen: () => void }
 ) {
-  const message = lookupMessage({ ...props, recording: true })
+  const { message, pending } = lookupState({ ...props, recording: true })
   const title = props.schedule?.selected?.title
   return (
     <div role="group" aria-label="녹음 중인 회의 일정" className="px-3 pb-1 lg:px-5">
@@ -67,6 +72,7 @@ export function RecordingScheduleStatus(
         </span>
         <Icon name="chevronRight" className="h-3 w-3" />
       </button>
+      {pending && <IndeterminateProgress label={message} className="mt-1 w-32" />}
     </div>
   )
 }
@@ -76,18 +82,34 @@ export default function MeetingSchedulePanel(props: Props) {
     props
   const [showDetails, setShowDetails] = useState(false)
   const [past, setPast] = useState<PastScheduleResults>()
+  const [searchRequested, setSearchRequested] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [saveMessage, setSaveMessage] = useState('')
   const [error, setError] = useState('')
   const searchRequest = useRef<AbortController>()
-  useEffect(() => () => searchRequest.current?.abort(), [])
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      searchRequest.current?.abort()
+    }
+  }, [])
   const selected = schedule?.selected
   const busy = recording && (status === 'searching' || status === 'waiting')
   const canRetry = (status === 'error' || (recording && !selected)) && !busy
   const candidates = (!recording && past ? past.candidates : schedule?.candidates) ?? []
-  async function findPast() {
+  const findPast = useCallback(async () => {
     searchRequest.current?.abort()
     const controller = new AbortController()
     searchRequest.current = controller
+    const timeout = window.setTimeout(() => {
+      if (controller.signal.aborted) return
+      controller.abort()
+      setSearching(false)
+      setError('일정 조회가 지연되고 있어요. 다시 시도해 주세요.')
+    }, 28_000)
+    controller.signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true })
     setSearching(true)
     setError('')
     setPast(undefined)
@@ -96,7 +118,6 @@ export default function MeetingSchedulePanel(props: Props) {
     try {
       const result = await api.notion.findPastSchedule(
         meetingId,
-        scheduleExcerpt(speech.map((m) => m.original).join('\n')),
         first?.startedAt || first?.timestamp,
         controller.signal
       )
@@ -107,11 +128,64 @@ export default function MeetingSchedulePanel(props: Props) {
       if (!controller.signal.aborted)
         setError(apiErrorMessage(cause, '일정을 불러오지 못했어요. 다시 시도해 주세요.'))
     } finally {
+      window.clearTimeout(timeout)
       if (!controller.signal.aborted) setSearching(false)
+    }
+  }, [meetingId, props.messages, onReload])
+
+  useEffect(() => {
+    if (!searchRequested || props.messagesLoading) return
+    setSearchRequested(false)
+    void findPast()
+  }, [searchRequested, props.messagesLoading, findPast])
+
+  async function choose(choice: ScheduleChoice) {
+    if (!schedule || saveMessage || generating) return false
+    searchRequest.current?.abort()
+    setSearchRequested(false)
+    setSearching(false)
+    setError('')
+    setSaveMessage(
+      'url' in choice
+        ? '선택한 Notion 페이지에서 일정 정보를 읽고 연결하는 중…'
+        : choice.id
+          ? '이 회의에 일정을 연결하는 중…'
+          : '일정 연결을 해제하는 중…'
+    )
+    try {
+      const value = await api.notion.chooseSchedule(meetingId, {
+        ...choice,
+        revision: schedule.revision,
+      })
+      onSaved(meetingId, value)
+      setPast(undefined)
+      return true
+    } catch (cause) {
+      if (mounted.current) {
+        setError(apiErrorMessage(cause, '일정을 연결하지 못했습니다. 다시 시도해 주세요.'))
+        onReload()
+      }
+      return false
+    } finally {
+      setSaveMessage('')
     }
   }
 
-  const message = searching ? '당시 녹음 시각으로 일정을 찾는 중…' : lookupMessage(props)
+  const { message, pending } = saveMessage
+    ? { message: saveMessage, pending: true }
+    : searchRequested && props.messagesLoading
+      ? { message: '녹음 시각을 확인하는 중…', pending: true }
+      : searching || searchRequested
+        ? { message: '당시 녹음 시각으로 일정을 찾는 중…', pending: true }
+        : lookupState(props)
+  const lookupFeedback = message && (
+    <div className="space-y-1.5">
+      <p role="status" className="text-xs leading-relaxed text-muted">
+        {message}
+      </p>
+      {pending && <IndeterminateProgress label={message} />}
+    </div>
+  )
   const invitation = selected && (
     <div className="space-y-2">
       <a
@@ -175,8 +249,8 @@ export default function MeetingSchedulePanel(props: Props) {
             aria-haspopup="dialog"
             onClick={() => {
               setShowDetails(true)
-              if (!selected && !recording && !past && !searching && !props.messagesLoading)
-                void findPast()
+              if (!selected && !recording && !past && !searching && !saveMessage)
+                setSearchRequested(true)
             }}
           >
             {selected ? '상세' : '일정 찾기'} <Icon name="chevronRight" className="h-3 w-3" />
@@ -194,27 +268,30 @@ export default function MeetingSchedulePanel(props: Props) {
         )}
       </div>
       {selected && <div className="meeting-invite-preview">{invitation}</div>}
-      {message && (
-        <p role="status" className="text-xs leading-relaxed text-muted">
-          {message}
+      {lookupFeedback}
+      {!showDetails && error && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error}
         </p>
       )}
       {canOpen && canRetry && <div className="mt-2">{retry}</div>}
       {showDetails && canOpen && (
-        <MeetingInfoDialog title="Notion 일정 상세" onClose={() => setShowDetails(false)}>
+        <MeetingInfoDialog
+          title="Notion 일정 상세"
+          onClose={() => {
+            setShowDetails(false)
+            setSearchRequested(false)
+          }}
+        >
           {invitation}
-          {message && (
-            <p role="status" className="text-xs text-muted">
-              {message}
-            </p>
-          )}
+          {lookupFeedback}
           {!recording && (
             <div className="space-y-1.5 text-xs text-muted">
               <button
                 type="button"
                 className="meeting-info-control"
-                disabled={searching || props.messagesLoading}
-                onClick={() => void findPast()}
+                disabled={!!saveMessage || searching || searchRequested || props.messagesLoading}
+                onClick={() => setSearchRequested(true)}
               >
                 <Icon name="search" className="h-3.5 w-3.5" />
                 {past || selected ? '녹음 시각으로 다시 찾기' : '녹음 시각으로 일정 찾기'}
@@ -238,16 +315,11 @@ export default function MeetingSchedulePanel(props: Props) {
             </p>
           )}
           <NotionSchedule
-            meetingId={meetingId}
             schedule={schedule}
             candidates={candidates}
             preview={!recording && !!past}
-            disabled={generating}
-            onReload={onReload}
-            onSaved={(id, value) => {
-              onSaved(id, value)
-              setPast(undefined)
-            }}
+            disabled={generating || !!saveMessage}
+            onChoose={choose}
           />
         </MeetingInfoDialog>
       )}

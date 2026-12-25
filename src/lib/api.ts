@@ -462,18 +462,13 @@ export const api = {
         signal,
         cache: 'no-store',
       }),
-    findPastSchedule: (
-      meetingId: string,
-      scheduleExcerpt: string,
-      firstSpeechAt: string | undefined,
-      signal: AbortSignal
-    ) =>
+    findPastSchedule: (meetingId: string, firstSpeechAt: string | undefined, signal: AbortSignal) =>
       apiFetch<PastScheduleResults>(`/meetings/${meetingId}/notion/schedule`, {
         method: 'POST',
         signal,
         body: JSON.stringify({
           findPast: true,
-          scheduleExcerpt,
+          previewOnly: true,
           firstSpeechAt,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
