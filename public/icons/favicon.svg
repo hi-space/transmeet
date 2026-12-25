@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="transmeet-title">
+  <title id="transmeet-title">TransMeet</title>
+  <!-- 탭 아이콘은 작아서 음파를 한 줄로 줄이고 굵게 그린다 -->
+  <rect width="512" height="512" rx="112" fill="#153E39"/>
+  <g transform="translate(41.5 44.8) scale(6.6)">
+    <path d="M5 17.0a5.0 5.0 0 0 1 10 0v30a5.0 5.0 0 0 1 -10 0Z" fill="#51BCA2"/>
+    <path fill-rule="evenodd" d="M32 8h18a11 11 0 0 1 11 11v32a5 5 0 0 1-5 5H32a11 11 0 0 1-11-11V19a11 11 0 0 1 11-11ZM33.0 22h16a3.5 3.5 0 0 1 0 7h-16a3.5 3.5 0 0 1 0 -7ZM33.0 36h8a3.5 3.5 0 0 1 0 7h-8a3.5 3.5 0 0 1 0 -7Z" fill="#E6F4EE"/>
+  </g>
+</svg>

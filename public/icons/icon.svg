@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="transmeet-title">
   <title id="transmeet-title">TransMeet</title>
   <rect width="512" height="512" rx="112" fill="#153E39"/>
-  <g transform="translate(64 64) scale(6)">
-    <path d="M20 7h15c10 0 17 7 17 17v7H41v-7c0-4-2-6-6-6H21c-4 0-6 2-6 6v15L4 48V24C4 14 11 7 20 7Z" fill="#E6F4EE"/>
-    <path d="M44 57H29c-10 0-17-7-17-17v-7h11v7c0 4 2 6 6 6h14c4 0 6-2 6-6V25l11-9v24c0 10-7 17-16 17Z" fill="#51BCA2"/>
+  <g transform="translate(80.5 83.2) scale(5.4)">
+    <path d="M4 26.0a3.5 3.5 0 0 1 7 0v12a3.5 3.5 0 0 1 -7 0ZM15.5 14.0a3.5 3.5 0 0 1 7 0v36a3.5 3.5 0 0 1 -7 0Z" fill="#51BCA2"/>
+    <path fill-rule="evenodd" d="M38 10h13a10 10 0 0 1 10 10v30a4 4 0 0 1-4 4H38a10 10 0 0 1-10-10V20a10 10 0 0 1 10-10ZM37.5 24h14a2.5 2.5 0 0 1 0 5h-14a2.5 2.5 0 0 1 0 -5ZM37.5 35h8a2.5 2.5 0 0 1 0 5h-8a2.5 2.5 0 0 1 0 -5Z" fill="#E6F4EE"/>
   </g>
 </svg>

@@ -19,18 +19,21 @@ export default function BrandLogo({ size = 'header', className = '' }: Props) {
         focusable="false"
         className={`shrink-0 ${isAuth ? 'h-12 w-12' : 'h-8 w-8'}`}
       >
-        <use href="/brand/transmeet.svg#transmeet-left" className="fill-[rgb(var(--brand-main))]" />
+        <use
+          href="/brand/transmeet.svg#transmeet-left"
+          className="fill-[rgb(var(--brand-secondary))]"
+        />
         <use
           href="/brand/transmeet.svg#transmeet-right"
-          className="fill-[rgb(var(--brand-secondary))]"
+          className="fill-[rgb(var(--brand-main))]"
         />
       </svg>
       <svg
-        viewBox="0 0 224 34"
+        viewBox="0 0 222 34"
         aria-hidden="true"
         focusable="false"
         className={`min-w-0 fill-[rgb(var(--brand-wordmark))] ${
-          isAuth ? 'h-[26px] w-[171px]' : 'h-[18px] w-[119px] max-[374px]:hidden'
+          isAuth ? 'h-[26px] w-[170px]' : 'h-[18px] w-[118px] max-[374px]:hidden'
         }`}
       >
         <use href="/brand/transmeet.svg#transmeet-wordmark" />
