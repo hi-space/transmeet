@@ -10,13 +10,12 @@ import {
 import { passwordErrorMessage, validateNewPassword } from '@/lib/passwords'
 import Icon from '@/components/ui/Icon'
 
-function ChangePasswordForm() {
+function ChangePasswordForm({ onClose }: { onClose: (result: 'cancelled' | 'saved') => void }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const pending = useRef(false)
   const mounted = useRef(false)
 
@@ -29,7 +28,6 @@ function ChangePasswordForm() {
 
   async function changePassword() {
     if (pending.current) return
-    setNotice('')
     const validation = validateNewPassword(password, confirmation)
     if (validation) {
       setError(validation)
@@ -41,10 +39,7 @@ function ChangePasswordForm() {
     try {
       await changeAccountPassword(currentPassword, password)
       if (!mounted.current) return
-      setCurrentPassword('')
-      setPassword('')
-      setConfirmation('')
-      setNotice('비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해 주세요.')
+      onClose('saved')
     } catch (cause) {
       if (mounted.current) setError(passwordErrorMessage(cause, 'change'))
     } finally {
@@ -55,7 +50,7 @@ function ChangePasswordForm() {
 
   return (
     <form
-      className="space-y-4 border-t border-subtle pt-5"
+      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
         void changePassword()
@@ -75,12 +70,10 @@ function ChangePasswordForm() {
             type="password"
             name="currentPassword"
             autoComplete="current-password"
+            autoFocus
             required
             value={currentPassword}
-            onChange={(event) => {
-              setCurrentPassword(event.target.value)
-              setNotice('')
-            }}
+            onChange={(event) => setCurrentPassword(event.target.value)}
             aria-describedby={error ? 'account-password-error' : undefined}
             className="ui-input mt-2"
           />
@@ -96,10 +89,7 @@ function ChangePasswordForm() {
             minLength={8}
             maxLength={256}
             value={password}
-            onChange={(event) => {
-              setPassword(event.target.value)
-              setNotice('')
-            }}
+            onChange={(event) => setPassword(event.target.value)}
             aria-describedby={`account-password-hint${error ? ' account-password-error' : ''}`}
             className="ui-input mt-2"
           />
@@ -114,10 +104,7 @@ function ChangePasswordForm() {
             required
             maxLength={256}
             value={confirmation}
-            onChange={(event) => {
-              setConfirmation(event.target.value)
-              setNotice('')
-            }}
+            onChange={(event) => setConfirmation(event.target.value)}
             aria-describedby={error ? 'account-password-error' : undefined}
             className="ui-input mt-2"
           />
@@ -131,24 +118,28 @@ function ChangePasswordForm() {
             {error}
           </p>
         )}
-        {notice && (
-          <p
-            role="status"
-            className="text-xs leading-relaxed text-emerald-700 dark:text-emerald-400"
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="ui-button ui-button-secondary min-h-11"
+            onClick={() => onClose('cancelled')}
           >
-            {notice}
-          </p>
-        )}
-        <button type="submit" className="ui-button ui-button-primary min-h-11 w-full">
-          {busy && <Icon name="loader" className="h-4 w-4 animate-spin" />}
-          {busy ? '변경 중…' : '비밀번호 변경'}
-        </button>
+            취소
+          </button>
+          <button type="submit" className="ui-button ui-button-primary min-h-11 flex-1">
+            {busy && <Icon name="loader" className="h-4 w-4 animate-spin" />}
+            {busy ? '변경 중…' : '비밀번호 변경'}
+          </button>
+        </div>
       </fieldset>
     </form>
   )
 }
 
 export default function AccountSettings() {
+  const [passwordForm, setPasswordForm] = useState<'idle' | 'editing' | 'cancelled' | 'saved'>(
+    'idle'
+  )
   const [account, setAccount] = useState<{ email: string; verified: boolean } | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -314,7 +305,28 @@ export default function AccountSettings() {
           </p>
         )}
       </section>
-      <ChangePasswordForm />
+      <div className="space-y-3 border-t border-subtle pt-5">
+        {passwordForm === 'editing' ? (
+          <ChangePasswordForm onClose={setPasswordForm} />
+        ) : (
+          <button
+            type="button"
+            className="ui-button ui-button-secondary min-h-11"
+            autoFocus={passwordForm !== 'idle'}
+            onClick={() => setPasswordForm('editing')}
+          >
+            비밀번호 변경
+          </button>
+        )}
+        {passwordForm === 'saved' && (
+          <p
+            role="status"
+            className="text-xs leading-relaxed text-emerald-700 dark:text-emerald-400"
+          >
+            비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용해 주세요.
+          </p>
+        )}
+      </div>
     </div>
   )
 }

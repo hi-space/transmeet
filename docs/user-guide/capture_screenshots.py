@@ -646,6 +646,7 @@ async def run_capture(base, only=None):
                    scope=page.get_by_role("dialog"))
         await page.get_by_role("tab", name="계정·연결", exact=True).click()
         await expect(page.get_by_text("비밀번호를 잊었을 때 이 이메일로 인증 코드를 받습니다.", exact=True)).to_be_visible()
+        await page.get_by_role("button", name="비밀번호 변경", exact=True).click()
         await shot(page, "account-settings", "설정 → 계정·연결 → 비밀번호 변경",
                    "계정 설정의 인증된 이메일, 현재 비밀번호와 새 비밀번호, 새 비밀번호 확인, 비밀번호 변경 버튼.",
                    scope=page.get_by_role("dialog"),

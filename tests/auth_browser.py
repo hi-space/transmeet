@@ -185,23 +185,36 @@ async def scenario(browser, base, name):
         await page.get_by_role("tab", name="계정·연결", exact=True).click()
         await expect(page.get_by_text(EMAIL, exact=True)).to_be_visible()
     if name in {"change", "mobile"}:
-        await page.get_by_label("현재 비밀번호", exact=True).fill("wrong-password")
+        change = page.get_by_role("button", name="비밀번호 변경", exact=True)
+        current = page.get_by_label("현재 비밀번호", exact=True)
+        await expect(current).to_have_count(0)
+        await change.click()
+        await expect(current).to_be_focused()
+        await current.fill("wrong-password")
         await passwords()
         await page.get_by_label("새 비밀번호 확인", exact=True).fill("does-not-match")
-        await page.get_by_role("button", name="비밀번호 변경", exact=True).click()
+        await change.click()
         await expect(page.get_by_role("alert")).to_contain_text("일치하지")
+        await page.get_by_role("button", name="취소", exact=True).click()
+        await expect(current).to_have_count(0)
+        await expect(change).to_be_focused()
+        await change.click()
+        for label in ["현재 비밀번호", "새 비밀번호", "새 비밀번호 확인"]:
+            await expect(page.get_by_label(label, exact=True)).to_have_value("")
+        await expect(page.get_by_role("alert")).to_have_count(0)
         assert "ChangePassword" not in state["calls"]
-        await page.get_by_label("새 비밀번호 확인", exact=True).fill("new-password-123")
-        await page.get_by_role("button", name="비밀번호 변경", exact=True).click()
+        await current.fill("wrong-password")
+        await passwords()
+        await change.click()
         await expect(page.get_by_role("alert")).to_contain_text("현재 비밀번호")
-        await page.get_by_label("현재 비밀번호", exact=True).fill("current-password")
-        await page.get_by_role("button", name="비밀번호 변경", exact=True).evaluate(
+        await current.fill("current-password")
+        await change.evaluate(
             "button => { button.form.requestSubmit(); button.form.requestSubmit(); }"
         )
         await expect(page.get_by_role("status")).to_contain_text("변경되었습니다")
         assert state["changes"] == 1
-        await expect(page.get_by_label("현재 비밀번호", exact=True)).to_have_value("")
-        await expect(page.get_by_label("새 비밀번호", exact=True)).to_have_value("")
+        await expect(current).to_have_count(0)
+        await expect(change).to_be_focused()
         assert await page.evaluate(
             "localStorage.getItem('CognitoIdentityServiceProvider.auth-test-client.LastAuthUser')"
         ) == "auth-user"
