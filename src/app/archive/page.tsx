@@ -14,8 +14,6 @@ import { api, apiErrorMessage } from '@/lib/api'
 import {
   archiveMeetingUrl,
   archiveView,
-  buildArchiveDocument,
-  canonicalTopics,
   dropWeakMatches,
   groupByName,
   groupByTopic,
@@ -31,10 +29,9 @@ import {
   type ArchiveResult,
 } from '@/lib/archive'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
-import type { ArchiveEntries } from '@/lib/archiveLibrary'
 import type { MeetingTags } from '@/lib/meetingTags'
 import { groupKey, splitTitle, withGroup } from '@/lib/meetingTitle'
-import { DEMO_TOPICS, MOCK_MEETINGS } from '@/lib/demoMeetings'
+import { demoArchive, demoDocuments } from '@/lib/demoArchive'
 
 interface ArchiveFilter extends ArchiveQuery {
   group?: string
@@ -47,24 +44,6 @@ function archiveUrl(query: ArchiveFilter) {
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
   return params.size ? '/archive/?' + params : '/archive/'
 }
-
-const demoDocuments = () =>
-  MOCK_MEETINGS.map((m) =>
-    buildArchiveDocument(
-      {
-        meetingId: m.id,
-        title: m.title,
-        createdAt: m.startedAt,
-        summary: m.summary,
-        brief: m.brief,
-      },
-      m.messages.map((s) => ({ ...s, originalText: s.original, translatedText: s.translation })),
-      canonicalTopics(m.title, DEMO_TOPICS[m.id] ?? [], [])
-    )
-  )
-const DEMO: ArchiveEntries | undefined = process.env.NEXT_PUBLIC_API_ENDPOINT
-  ? undefined
-  : Object.fromEntries(demoDocuments().map((doc) => [doc.meetingId, { stamp: '', doc }]))
 
 interface SearchResult {
   rows: ArchiveResult[]
@@ -81,7 +60,7 @@ async function searchAll(
   const params = new URLSearchParams({ q })
   let semanticStatus: ArchivePage['semanticStatus']
   for (;;) {
-    const page: ArchivePage = DEMO
+    const page: ArchivePage = demoArchive
       ? searchArchive(demoDocuments(), { q })
       : await api.archive(params, signal)
     signal.throwIfAborted()
@@ -420,7 +399,7 @@ function ArchiveBrowser({
     setEdits(({ [id]: latest, ...rest }) => (latest === tags ? rest : { ...rest, [id]: latest }))
   }
   function editor(doc?: ArchiveDocument) {
-    if (!doc || DEMO) return
+    if (!doc || demoArchive) return
     const edited = edits[doc.meetingId]
     return (
       <TagEditor
@@ -533,7 +512,7 @@ function ArchiveBrowser({
                   {allTopics ? '태그 접기' : `태그 ${hiddenTopics}개 더 보기`}
                 </button>
               )}
-              {!DEMO && (
+              {!demoArchive && (
                 <Link
                   href={archiveUrl({ view: 'tags' })}
                   prefetch={false}
@@ -675,7 +654,7 @@ function ArchiveBrowser({
           )}
           {managing ? (
             library.loaded &&
-            !DEMO && <TagManager docs={docs} {...tagUses} resync={library.resync} />
+            !demoArchive && <TagManager docs={docs} {...tagUses} resync={library.resync} />
           ) : cards ? (
             <ul>
               {cards.map((g) => {
@@ -750,7 +729,7 @@ function ArchiveBrowser({
 function ArchiveScreen({ owner }: { owner: string }) {
   const params = useSearchParams()
   // Held above the keyed browser so that changing a filter keeps the list and past searches.
-  const library = useArchiveLibrary(owner, { demo: DEMO })
+  const library = useArchiveLibrary(owner, { demo: demoArchive })
   const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
   return (
     <ArchiveBrowser

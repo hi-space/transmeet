@@ -22,7 +22,7 @@ const MANAGE_VALUE = '__manage__'
 
 interface Props {
   footerRef?: Ref<HTMLDivElement>
-  relatedMeetingId?: string
+  onShowRelated?: () => void
   summary?: string
   hasMessages?: boolean
   onClose?: () => void
@@ -44,7 +44,7 @@ interface Props {
 export default function SummaryPanel({
   summary,
   footerRef,
-  relatedMeetingId,
+  onShowRelated,
   hasMessages = false,
   onClose,
   onSummarize,
@@ -236,18 +236,17 @@ export default function SummaryPanel({
           )}
         </div>
       )}
-      {summary && relatedMeetingId && !isSummarizing && (
+      {summary && onShowRelated && !isSummarizing && (
         <div ref={footerRef} className="shrink-0 border-t border-subtle bg-panel px-3 py-1">
-          <a
-            href={`/archive/?relatedTo=${encodeURIComponent(relatedMeetingId)}`}
-            target="_blank"
-            rel="noopener"
+          <button
+            type="button"
+            onClick={onShowRelated}
             className="inline-flex min-h-10 items-center gap-2 text-xs font-medium text-ink"
           >
             <Icon name="archive" />
             관련 회의 보기
             <Icon name="arrowRight" />
-          </a>
+          </button>
         </div>
       )}
     </div>

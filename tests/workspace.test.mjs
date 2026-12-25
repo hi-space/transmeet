@@ -5,6 +5,7 @@ import { getVisibleUtilityTab } from '../src/lib/workspace.ts'
 test('automatic summaries keep the tab a mobile reader selected', () => {
   assert.equal(getVisibleUtilityTab(false, 'notes', 'summary'), 'notes')
   assert.equal(getVisibleUtilityTab(false, 'page', 'summary'), 'page')
+  assert.equal(getVisibleUtilityTab(false, 'info', 'summary'), 'info')
 })
 
 test('desktop can show a requested utility alongside the conversation', () => {

@@ -2,9 +2,11 @@
 
 import Tabs from '@/components/ui/Tabs'
 
+import type { WorkspaceTab } from '@/lib/workspace'
+
 interface Props {
-  activeTab: 'voice' | 'notes' | 'summary' | 'page'
-  onTabChange: (tab: 'voice' | 'notes' | 'summary' | 'page') => void
+  activeTab: WorkspaceTab
+  onTabChange: (tab: WorkspaceTab) => void
   hasNewVoice?: boolean
   hasNewNotes?: boolean
   hasNewPage?: boolean
@@ -52,8 +54,9 @@ export default function MobileTabBar({
             badge: hasNewPage,
             panelId: 'meeting-utility-panel',
           },
+          { value: 'info', label: '회의 정보', icon: 'calendar', panelId: 'meeting-utility-panel' },
         ]}
-        className="[&_.ui-tab]:min-h-11 [&_.ui-tab]:gap-1 [&_.ui-tab]:px-1.5 [&_.ui-tab_svg]:hidden min-[380px]:[&_.ui-tab_svg]:block"
+        className="[&_.ui-tab]:min-h-11 [&_.ui-tab]:flex-auto [&_.ui-tab]:gap-1 [&_.ui-tab]:whitespace-nowrap [&_.ui-tab]:px-1 [&_.ui-tab_svg]:hidden min-[480px]:[&_.ui-tab_svg]:block"
       />
     </div>
   )

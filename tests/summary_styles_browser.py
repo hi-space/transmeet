@@ -7,7 +7,7 @@ TRANSMEET_TEST_URL=http://127.0.0.1:3186 python tests/summary_styles_browser.py
 import asyncio
 import json
 import os
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -64,6 +64,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
     page = await context.new_page()
     errors, rest_summaries, saves = [], [], []
     fail_save = False
+    schedule_read_fails = name == "schedule"
     details_gate = asyncio.Event()
     if name != "loading":
         details_gate.set()
@@ -110,9 +111,22 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         request = route.request
         path = urlparse(request.url).path.removeprefix("/__ui_api")
         status = 200
-        if path == "/me/notion/pages":
+        if path == "/archive":
+            query = parse_qs(urlparse(request.url).query)
+            if "stamps" in query:
+                result = {"stamps": {key: "v1" for key in records}}
+            else:
+                result = {"entries": {key: {"stamp": "v1", "doc": {
+                    "meetingId": key, "title": records[key]["title"], "createdAt": records[key]["createdAt"],
+                    "topics": [{"key": "budget", "label": "검증 예산"}], "overview": "",
+                    "evidence": [], "remainingVocabulary": "", "vocabularyTruncated": False,
+                }} for key in query["ids"][0].split(",")}}
+        elif path == "/me/notion/pages":
             result = {"items": [{"id": schedule["id"], "kind": "page", "title": schedule["title"], "url": schedule["url"]}]}
         elif path.endswith("/notion/schedule"):
+            if request.method == "GET" and schedule_read_fails:
+                await route.fulfill(status=503, content_type="application/json", body='{"error":"Unavailable"}')
+                return
             if request.method == "POST":
                 body = request.post_data_json
                 assert body["findPast"] and body["timeZone"]
@@ -211,25 +225,31 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(header).to_contain_text("일정을 찾는 중")
             await event({"type": "schedule_lookup", "status": "error"})
             await expect(header).to_contain_text("조회를 완료하지 못했어요")
-            await header.get_by_role("button", name="다시 찾기").click()
+            await expect(page.get_by_role("tabpanel", name="요약")).to_be_visible()
+            await header.get_by_role("button").click()
+            panel = page.get_by_role("region", name="Notion 회의 일정")
+            await panel.get_by_role("button", name="다시 찾기").click()
             assert await page.evaluate("window.__summaryRequests.some(r => r.action === 'retryRecordingSchedule' && r.meetingId === 'meeting-1')")
             await event({"type": "schedule_updated", "schedule": {"connected": True, "candidates": [], "revision": "r0"}})
             await expect(header).to_contain_text("이 시간에 맞는 일정을 찾지 못했어요")
             schedule_state.update(revision="r1")
             await event({"type": "schedule_updated", "schedule": schedule_state})
-            await expect(header.get_by_role("button", name="고객 킥오프", exact=False)).to_be_visible()
+            await expect(panel.get_by_role("button", name="고객 킥오프", exact=False)).to_be_visible()
+            await page.get_by_role("tab", name="내 메모", exact=True).click()
             schedule_state.update(revision="r2", selected=schedule)
             await event({"type": "schedule_updated", "schedule": schedule_state})
-            await expect(header.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(header.get_by_role("button")).to_contain_text("고객 킥오프")
+            await expect(page.get_by_role("tabpanel", name="내 메모")).to_be_visible()
             await expect(header.get_by_text("참석 예정자 · 박서연")).to_have_count(0)
-            await header.get_by_role("button", name="일정 상세 보기").click()
-            await expect(header).to_contain_text("참석 예정자 · 박서연")
-            await expect(header).to_contain_text("초대 목적 · 일정 협의")
-            await expect(header).to_contain_text("일정 시간")
+            await header.get_by_role("button").click()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(panel).to_contain_text("참석 예정자 · 박서연")
+            await expect(panel).to_contain_text("초대 목적 · 일정 협의")
+            await expect(panel).to_contain_text("일정 시간")
             assert not await summary_requests()
         elif name == "schedule":
             panel = page.get_by_role("region", name="Notion 회의 일정")
-            footer = page.get_by_role("link", name="관련 회의 보기")
+            footer = page.get_by_role("button", name="관련 회의 보기")
             for width in (390, 1280):
                 await page.set_viewport_size({"width": width, "height": 820})
                 if width == 390:
@@ -242,18 +262,29 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 assert await scroll.evaluate("el => el.scrollTop > 0")
                 after = await footer.bounding_box()
                 assert abs(before["y"] - after["y"]) < 2
-                await footer.click(trial=True)
-            await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+                await footer.click()
+                related = page.get_by_role("region", name="관련 회의", exact=True)
+                await expect(related).to_be_focused()
+                await expect(related.get_by_role("link", name=records["meeting-2"]["title"])).to_have_attribute("href", "/?meeting=meeting-2&from=archive")
+                await expect(related).to_contain_text("함께 다룬 주제 · 검증 예산")
+                await expect(page.get_by_role("tab", name="회의 정보", exact=True)).to_have_attribute("aria-selected", "true")
+                await page.get_by_role("tab", name="요약", exact=True).click()
+            await page.get_by_role("tab", name="회의 정보", exact=True).click()
+            await expect(panel).to_contain_text("일정 조회를 완료하지 못했어요")
+            schedule_read_fails = False
+            await panel.get_by_role("button", name="다시 찾기", exact=True).click()
+            await expect(panel).to_contain_text("연결된 일정이 없어요")
+            await panel.get_by_role("button", name="녹음 시각으로 일정 찾기", exact=True).click()
             await expect(panel).to_contain_text("첫 발언 시각 기준")
 
             await panel.get_by_role("button", name="고객 킥오프", exact=False).click()
             await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
-            await expect(generated).to_contain_text("회의 요약")
-            await panel.get_by_role("button", name="일정 상세 보기", exact=True).click()
+            await expect(page.get_by_role("tabpanel", name="회의 정보")).to_be_visible()
+            await page.wait_for_function("window.__summaryRequests.some(x => x.action === 'summarize')")
             await panel.get_by_role("button", name="일정 연결 해제", exact=True).click()
-            await expect(panel.get_by_role("button", name="일정 찾기", exact=True)).to_be_visible()
+            await expect(panel.get_by_role("button", name="녹음 시각으로 일정 찾기", exact=True)).to_be_visible()
             await page.wait_for_function("window.__summaryRequests.filter(x=>x.action === 'summarize').length === 2")
-            await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+            await panel.get_by_role("button", name="녹음 시각으로 일정 찾기", exact=True).click()
             await panel.get_by_role("button", name="페이지 제목·링크로 찾기").click()
             await panel.get_by_label("Notion 페이지 검색").fill("킥오프")
             await panel.get_by_role("list", name="Notion 페이지").get_by_role("button", name="고객 킥오프", exact=True).click()
@@ -400,6 +431,8 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             assert not await summary_requests()
 
         if name == "schedule":
+            await page.get_by_role("tab", name="요약", exact=True).click()
+            await expect(generated).to_be_visible()
             await page.evaluate("""() => {
               const ws = window.__testSockets.findLast(s => s.readyState === 1);
               const emit = (generation, phase, value) => ws.emit({type:'summary_stream', meetingId:'meeting-1',

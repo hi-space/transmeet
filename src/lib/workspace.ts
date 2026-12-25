@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'voice' | 'notes' | 'summary' | 'page'
+export type WorkspaceTab = 'voice' | 'notes' | 'summary' | 'page' | 'info'
 export type UtilityTab = Exclude<WorkspaceTab, 'voice'>
 
 /**

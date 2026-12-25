@@ -13,7 +13,10 @@ import Header from '@/components/Header'
 import { MOCK_MEETINGS } from '@/lib/demoMeetings'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
-import MeetingSchedulePanel, { type ScheduleLookupStatus } from '@/components/MeetingSchedulePanel'
+import MeetingSchedulePanel, {
+  RecordingScheduleStatus,
+  type ScheduleLookupStatus,
+} from '@/components/MeetingSchedulePanel'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ControlPanel from '@/components/ControlPanel'
 import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
@@ -30,7 +33,7 @@ import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
 import MeetingContentStatus from '@/components/MeetingContentStatus'
 import EditableTitle from '@/components/EditableTitle'
-import MeetingContext from '@/components/MeetingContext'
+import MeetingInfoPanel, { type InfoJump } from '@/components/MeetingInfoPanel'
 import Icon from '@/components/ui/Icon'
 import Tabs from '@/components/ui/Tabs'
 import Dialog from '@/components/ui/Dialog'
@@ -62,7 +65,7 @@ import {
 } from '@/lib/websocket'
 import type { MeetingTags } from '@/lib/meetingTags'
 import { api, toMeeting, parseSummary } from '@/lib/api'
-import { getVisibleUtilityTab } from '@/lib/workspace'
+import { getVisibleUtilityTab, type UtilityTab, type WorkspaceTab } from '@/lib/workspace'
 import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
 import { normalizeSummaryStyle, type SummaryCustom, type SummaryStyle } from '@/lib/summaryStyles'
 import {
@@ -188,6 +191,7 @@ export default function Home() {
   const [activeMeetingId, setActiveMeetingId] = useState(HAS_API ? '' : MOCK_MEETINGS[0].id)
   const [scheduleRecord, setScheduleRecord] = useState<{ id: string; value: MeetingSchedule }>()
   const [lookup, setLookup] = useState<{ id: string; status: ScheduleLookupStatus }>()
+  const [scheduleReadError, setScheduleReadError] = useState('')
   const [scheduleVersion, setScheduleVersion] = useState(0)
   const reloadSchedule = useCallback(() => setScheduleVersion((version) => version + 1), [])
   const scheduleRequest = useRef<AbortController>()
@@ -204,8 +208,9 @@ export default function Home() {
     setSettingsOpen(true)
   }, [])
   const [quickTranslateOpen, setQuickTranslateOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'voice' | 'notes' | 'summary' | 'page'>('voice')
-  const [rightPanel, setRightPanel] = useState<'notes' | 'summary' | 'page'>('summary')
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('voice')
+  const [rightPanel, setRightPanel] = useState<UtilityTab>('summary')
+  const [infoJump, setInfoJump] = useState<InfoJump | null>(null)
   // pageGen 은 현재 미팅의 생성 상태, 원본은 미팅별 Map — 다른 미팅을 보다 돌아와도 "생성 중"이 이어진다
   const [pageGen, setPageGen] = useState<PageGenState>(PAGE_GEN_IDLE)
   const pageGenByMeetingRef = useRef<Map<string, PageGenState>>(new Map())
@@ -839,6 +844,7 @@ export default function Home() {
         if (msg.type === 'schedule_lookup') setLookup({ id: msg.meetingId, status: msg.status })
         else if (msg.schedule && typeof msg.schedule.connected === 'boolean') {
           scheduleRequest.current?.abort()
+          setScheduleReadError('')
           setScheduleRecord({ id: msg.meetingId, value: msg.schedule })
           setLookup({ id: msg.meetingId, status: 'ready' })
         } else {
@@ -3013,7 +3019,13 @@ export default function Home() {
       refreshRecordingSchedule(activeMeetingId, scheduleRevision)
   }, [wsStatus, activeMeetingId, scheduleLoaded, scheduleRevision, refreshRecordingSchedule])
   const lookupStatus =
-    lookup?.id === activeMeetingId ? lookup.status : meetingSchedule?.revision ? 'ready' : 'waiting'
+    scheduleReadError && scheduleReadError === activeMeetingId
+      ? 'error'
+      : isRecording && lookup?.id === activeMeetingId
+        ? lookup.status
+        : meetingSchedule?.revision
+          ? 'ready'
+          : 'waiting'
   useEffect(() => {
     if (!isRecording || !HAS_API || (lookupStatus !== 'waiting' && lookupStatus !== 'searching'))
       return
@@ -3031,10 +3043,12 @@ export default function Home() {
     api.notion
       .schedule(activeMeetingId, controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setScheduleRecord({ id: activeMeetingId, value })
+        if (controller.signal.aborted) return
+        setScheduleReadError('')
+        setScheduleRecord({ id: activeMeetingId, value })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setLookup({ id: activeMeetingId, status: 'error' })
+        if (!controller.signal.aborted) setScheduleReadError(activeMeetingId)
       })
     return () => controller.abort()
   }, [activeMeetingId, scheduleVersion, summaryInProgress, wsStatus, user])
@@ -3074,7 +3088,8 @@ export default function Home() {
   const changeTranslationTarget = (translationTarget: TranslationTarget) =>
     updateSettings({ translationTarget })
 
-  const changeTab = (tab: 'voice' | 'notes' | 'summary' | 'page') => {
+  const changeTab = (tab: WorkspaceTab) => {
+    setInfoJump(null)
     setActiveTab(tab)
     if (tab === 'voice') setHasNewVoice(false)
     else {
@@ -3083,6 +3098,11 @@ export default function Home() {
       if (tab === 'notes') setHasNewNotes(false)
       if (tab === 'page') setHasNewPage(false)
     }
+  }
+
+  const openMeetingInfo = (section: InfoJump['section']) => {
+    changeTab('info')
+    setInfoJump({ meetingId: activeMeetingId, section })
   }
 
   const toggleConversation = () => {
@@ -3133,7 +3153,7 @@ export default function Home() {
       : null
   const voiceCount = spokenMessages(activeMeeting?.messages ?? []).length
   const noteCount = (activeMeeting?.messages.length ?? 0) - voiceCount
-  const panelLabels = { notes: '내 메모', summary: '요약', page: '회의 페이지' }
+  const panelLabels = { notes: '내 메모', summary: '요약', page: '회의 페이지', info: '회의 정보' }
   const visibleUtilityTab = getVisibleUtilityTab(desktopLayout, activeTab, rightPanel)
   // 메모 탭은 대화 목록을 그리므로 대화를, 요약·페이지 탭은 회의 정보만 기다린다.
   const utilityLoadState =
@@ -3141,6 +3161,7 @@ export default function Home() {
   const saveMeetingSchedule = (id: string, value: MeetingSchedule) => {
     if (activeMeetingIdRef.current !== id) return
     scheduleRequest.current?.abort()
+    setScheduleReadError('')
     setScheduleRecord({ id, value })
     setLookup({ id, status: 'ready' })
     if (
@@ -3148,7 +3169,7 @@ export default function Home() {
       voiceCount &&
       value.selected?.id !== meetingSchedule?.selected?.id
     )
-      void handleSummarize(true)
+      void handleSummarize()
   }
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
@@ -3213,22 +3234,12 @@ export default function Home() {
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="flex min-w-0 flex-1 items-center gap-1">
                   {activeMeeting ? (
-                    <>
-                      <EditableTitle
-                        key={activeMeeting.id}
-                        title={activeMeeting.title}
-                        onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
-                        className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
-                      />
-                      <MeetingContext
-                        key={`context-${activeMeeting.id}`}
-                        owner={user?.getUsername() ?? 'local'}
-                        meeting={activeMeeting}
-                        meetings={meetings}
-                        onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
-                        onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
-                      />
-                    </>
+                    <EditableTitle
+                      key={activeMeeting.id}
+                      title={activeMeeting.title}
+                      onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
+                      className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
+                    />
                   ) : (
                     <h1 className="meeting-title truncate text-sm font-semibold text-ink">
                       새 회의
@@ -3298,40 +3309,20 @@ export default function Home() {
                     aria-label="회의 도구 펼치기"
                   >
                     <Icon name="panelRight" />
-                    메모 · 요약
+                    회의 도구
                   </button>
                 )}
               </div>
             </div>
-            {activeMeetingId &&
-            (isRecording ||
-              (HAS_API &&
-                (activeMeeting?.hasAudio ||
-                  activeMeeting?.summary ||
-                  activeMeeting?.messageCount ||
-                  voiceCount ||
-                  meetingSchedule?.connected))) ? (
-              <MeetingSchedulePanel
-                key={activeMeetingId + (isRecording ? '-live' : '-past')}
-                meetingId={activeMeetingId}
-                messages={activeMeeting?.messages ?? []}
-                recording={isRecording}
-                generating={summaryInProgress}
+            {activeMeetingId && isRecording && (
+              <RecordingScheduleStatus
                 schedule={meetingSchedule}
                 status={lookupStatus}
                 offline={recordingOffline}
                 demo={!HAS_API}
-                onSaved={saveMeetingSchedule}
-                onReload={reloadSchedule}
-                onSettings={() => openSettings('general')}
-                onRetry={() => {
-                  setLookup({
-                    id: activeMeetingId,
-                    status: retryRecordingSchedule(activeMeetingId) ? 'searching' : 'error',
-                  })
-                }}
+                onOpen={() => openMeetingInfo('schedule')}
               />
-            ) : null}
+            )}
             {desktopLayout && (activeMeeting?.brief || isBriefRefreshing) && (
               <div
                 role="status"
@@ -3473,6 +3464,7 @@ export default function Home() {
                           label: '회의 페이지',
                           badge: hasNewPage || pageGen.status === 'generating',
                         },
+                        { value: 'info', label: '회의 정보' },
                       ]}
                     />
                     {conversationVisible && (
@@ -3539,7 +3531,9 @@ export default function Home() {
                       <SummaryPanel
                         key={activeMeetingId}
                         footerRef={summaryFooterRef}
-                        relatedMeetingId={activeMeetingId}
+                        onShowRelated={
+                          activeMeetingId ? () => openMeetingInfo('related') : undefined
+                        }
                         summary={activeMeeting?.summary}
                         hasMessages={voiceCount > 0}
                         summaryStyle={activeMeeting?.summaryStyle}
@@ -3555,6 +3549,49 @@ export default function Home() {
                         onSummarize={() => handleSummarize(true)}
                         isSummarizing={isSummarizing || isEnding(activeMeetingEnd)}
                       />
+                    ) : visibleUtilityTab === 'info' ? (
+                      activeMeeting ? (
+                        (desktopLayout || activeTab === 'info') && (
+                          <MeetingInfoPanel
+                            key={activeMeeting.id}
+                            owner={user?.getUsername() ?? 'local'}
+                            meeting={activeMeeting}
+                            meetings={meetings}
+                            jump={infoJump}
+                            summarizing={summaryInProgress}
+                            onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
+                            onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
+                          >
+                            <MeetingSchedulePanel
+                              key={isRecording ? 'live' : 'past'}
+                              meetingId={activeMeeting.id}
+                              messages={activeMeeting.messages}
+                              messagesLoading={activeMeetingLoadState === 'loading'}
+                              recording={isRecording}
+                              generating={summaryInProgress}
+                              schedule={meetingSchedule}
+                              status={lookupStatus}
+                              offline={recordingOffline}
+                              demo={!HAS_API}
+                              onSaved={saveMeetingSchedule}
+                              onReload={reloadSchedule}
+                              onSettings={() => openSettings('general')}
+                              onRetry={() =>
+                                setLookup({
+                                  id: activeMeeting.id,
+                                  status: retryRecordingSchedule(activeMeeting.id)
+                                    ? 'searching'
+                                    : 'error',
+                                })
+                              }
+                            />
+                          </MeetingInfoPanel>
+                        )
+                      ) : (
+                        <p className="p-4 text-sm text-muted">
+                          회의를 선택하면 회의 정보를 볼 수 있어요.
+                        </p>
+                      )
                     ) : (
                       <MeetingPagePanel
                         key={activeMeetingId}

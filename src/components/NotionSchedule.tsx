@@ -56,6 +56,7 @@ export default function NotionSchedule({
         ...choice,
         revision: schedule.revision,
       })
+      if (alive.current) setPicking(false)
       onSaved(meetingId, next)
     } catch (cause) {
       if (alive.current) {

@@ -87,12 +87,24 @@ async def scenario(browser, width, dark):
     await page.route("**/__ui_api/**", api)
     await page.goto(BASE)
     trigger = page.get_by_role("button", name="태그 편집", exact=True)
-    await expect(trigger).to_be_visible(timeout=60000)
+    info = page.get_by_role("tab", name="회의 정보", exact=True)
+    await expect(info).to_be_visible(timeout=60000)
+    assert archive == [], "Opening the recorder must not download the archive"
+    await expect(trigger).to_have_count(0)
+    if width < 1024:
+        labels = page.get_by_role("tablist", name="회의 화면").get_by_role("tab")
+        assert await labels.evaluate_all("""els => els.every(el => {
+          const label = el.querySelector('span');
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          return range.getClientRects().length === 1 && label.scrollWidth <= label.clientWidth + 1;
+        })""")
+    await info.click()
+    await expect(trigger).to_be_visible()
     dialog = page.get_by_role("dialog", name="태그 편집")
     options = dialog.get_by_role("option")
     box = page.get_by_role("combobox", name="그룹 이름")
-    past = page.get_by_role("dialog", name="지난 회의")
-    assert archive == [], "Opening the recorder must not download the archive"
+    past = page.get_by_role("region", name="지난 회의")
 
     # Existing groups, newest first. The keyboard alone is enough.
     await trigger.click()
@@ -130,8 +142,7 @@ async def scenario(browser, width, dark):
     await page.screenshot(path=str(ARTIFACTS / f"past-{width}.png"))
     await past.get_by_text("킥오프", exact=True).click()
     await expect(past.get_by_text("장비 목록을 확정함")).to_be_visible()
-    await page.keyboard.press("Escape")
-    await expect(past).to_have_count(0)
+    await expect(past.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
 
     # Escape changes nothing. A new name is added, then removal restores the automatic title.
     await trigger.click()
@@ -140,7 +151,7 @@ async def scenario(browser, width, dark):
     await trigger.click()
     await box.fill("푸른로봇")
     await options.last.click()
-    await expect(page.get_by_role("button", name="지난 회의", exact=False)).to_have_count(0)
+    await expect(past).to_contain_text("같은 그룹의 지난 회의가 없어요.")
     await trigger.click()
     await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)
@@ -158,6 +169,7 @@ async def main():
         try:
             await scenario(browser, 1280, False)
             await scenario(browser, 375, True)
+            await scenario(browser, 320, False)
         finally:
             await browser.close()
 

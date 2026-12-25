@@ -15,6 +15,7 @@ interface Props {
   /** 버튼에 보일 내용 */
   children: React.ReactNode
   align?: 'left' | 'right'
+  inline?: boolean
   group: string
   /** 지금까지 쓴 그룹 이름, 최근 순 */
   knownGroups: string[]
@@ -36,6 +37,7 @@ const heading = 'mb-1 text-xs font-semibold text-muted'
 export default function TagEditor({
   children,
   align = 'left',
+  inline = false,
   group,
   knownGroups,
   topics,
@@ -129,7 +131,11 @@ export default function TagEditor({
         <div
           role="dialog"
           aria-label="태그 편집"
-          className={`ui-surface fixed inset-x-3 top-auto z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`}
+          className={
+            inline
+              ? 'mt-2 space-y-3 rounded-lg border border-subtle p-3'
+              : `ui-surface fixed inset-x-3 top-auto z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`
+          }
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
             event.preventDefault()
