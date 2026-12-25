@@ -795,7 +795,7 @@
 }
 
 :root[data-preset='paper'] [data-voice-size='compact'] .voice-message-inner {
-  padding: 1.125rem 0.5rem;
+  padding: 0.75rem 0.5rem;
 }
 
 :root[data-preset='paper'] [data-voice-size='compact'] :is(.voice-original, .voice-translation) {
@@ -855,7 +855,7 @@
 }
 
 :root[data-preset='midnight'] [data-voice-size='compact'] .voice-message-inner {
-  padding: 1rem 1.125rem;
+  padding: 0.75rem 1.125rem;
 }
 
 :root[data-preset='midnight'] [data-voice-size='compact'] .voice-original {
@@ -945,7 +945,7 @@
 }
 
 :root[data-preset='navy'] [data-voice-size='compact'] .voice-message-inner {
-  padding-block: 1.125rem;
+  padding-block: 0.75rem;
 }
 
 /* 줄로만 나누는 두 테마는 발언 안쪽 여백이 위 간격을 맡는다. 맨 위에서 두 여백이 겹치지 않게 한다. */

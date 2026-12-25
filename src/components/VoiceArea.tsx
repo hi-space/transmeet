@@ -313,7 +313,8 @@ export default function VoiceArea({
                       </span>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
+                  {/* 버튼이 시간 줄보다 커도 줄 높이를 늘리지 않게 한다. 터치 화면의 버튼은 44px 이다. */}
+                  <div className="-my-1.5 flex shrink-0 items-center gap-0.5 [@media(pointer:coarse)]:-my-3.5">
                     {onTranslateMessage && message.original && (
                       <button
                         type="button"
