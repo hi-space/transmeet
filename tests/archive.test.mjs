@@ -5,6 +5,8 @@ import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
 const { readArchive, refreshArchive, syncArchive } = loadTypeScript('src/lib/archiveLibrary.ts')
 const {
+  archiveFacets,
+  archiveOverview,
   archiveView,
   libraryDocument,
   buildArchiveDocument,
@@ -445,4 +447,90 @@ test('concurrent deletion during first index build cannot recreate searchable me
   onWrite(() => meetings.delete('a'))
   assert.deepEqual(JSON.parse((await call()).body).results, [])
   assert.equal(cache.size, 0)
+})
+
+const tagged = (id, title, labels, createdAt = '2026-12-01T09:00:00Z', decisions) => ({
+  ...buildArchiveDocument(
+    { meetingId: id, title, createdAt },
+    [],
+    labels.map((label) => ({ key: label.toLowerCase(), label }))
+  ),
+  ...(decisions && { digest: { topics: [], decisions } }),
+})
+
+test('groups and tags are counted under each other without shrinking either list', () => {
+  const docs = [
+    tagged('a', '[한빛 전자] 가', ['RAG', '평가'], '2026-12-03T09:00:00Z'),
+    tagged('b', '[한빛전자] 나', ['RAG'], '2026-12-02T09:00:00Z'),
+    tagged('c', '[누리은행] 다', ['평가'], '2026-12-01T09:00:00Z'),
+    tagged('d', '라', ['보안'], '2026-11-01T09:00:00Z'),
+  ]
+  const { all } = archiveView(docs, {})
+  const plain = archiveFacets(docs, all, {})
+  const both = archiveFacets(docs, all, { group: '한빛전자', topic: '평가' })
+  const counts = (facets) => facets.map((f) => [f.label, f.count])
+  assert.deepEqual(counts(plain.groups), [
+    ['한빛 전자', 2],
+    ['누리은행', 1],
+  ])
+  assert.deepEqual(counts(both.groups), [
+    ['한빛 전자', 1],
+    ['누리은행', 1],
+  ])
+  assert.deepEqual(
+    both.topics.map((t) => t.key),
+    plain.topics.map((t) => t.key)
+  )
+  assert.deepEqual(Object.fromEntries(counts(both.topics)), { RAG: 2, 평가: 1, 보안: 0 })
+  assert.deepEqual([both.groupTotal, both.topicTotal], [2, 2])
+})
+
+test('a group filter leaves the ranking of related meetings to the whole archive', () => {
+  const docs = [
+    tagged('a', '[한빛] 가', ['RAG', '평가']),
+    tagged('b', '[누리] 나', ['RAG', '평가']),
+    tagged('c', '[한빛] 다', ['평가']),
+  ]
+  const { all } = archiveView(docs, { relatedTo: 'a' })
+  assert.deepEqual(
+    all.map((r) => r.meetingId),
+    ['b', 'c']
+  )
+  assert.deepEqual(
+    archiveFacets(docs, all, {}).groups.map((g) => g.count),
+    [1, 1]
+  )
+})
+
+test('the overview gathers recent decisions, subjects and six months', () => {
+  const docs = [
+    tagged('old', '[한빛] 가', ['RAG'], '2026-07-01T09:00:00Z', ['오래된 결정']),
+    tagged('bad', '날짜 없음', ['RAG'], '', ['날짜 없는 결정']),
+    tagged('new', '[한빛] 나', ['내부', 'RAG', '평가'], '2026-12-20T09:00:00Z', ['1', '2', '3']),
+    tagged('mid', '[누리] 다', ['평가'], '2026-11-20T09:00:00Z', ['4']),
+  ]
+  const { topics } = archiveFacets(docs, archiveView(docs, {}).all, {})
+  const view = archiveOverview(docs, topics, new Date(2026, 11, 25))
+  assert.deepEqual(
+    view.decisions.map((d) => d.text),
+    ['1', '2', '4', '오래된 결정', '날짜 없는 결정']
+  )
+  assert.deepEqual(
+    view.topics.map((t) => [t.label, t.count]),
+    [
+      ['RAG', 3],
+      ['평가', 2],
+    ]
+  )
+  assert.deepEqual(
+    view.months.map((m) => [m.label, m.count]),
+    [
+      ['7월', 1],
+      ['8월', 0],
+      ['9월', 0],
+      ['10월', 0],
+      ['11월', 1],
+      ['12월', 1],
+    ]
+  )
 })

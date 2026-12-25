@@ -1,49 +1,42 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import AuthScreen from '@/components/AuthScreen'
 import BrandLogo from '@/components/BrandLogo'
-import MeetingDigestCard from '@/components/MeetingDigestCard'
 import TagEditor from '@/components/TagEditor'
 import TagManager from '@/components/TagManager'
+import ArchiveFilters from '@/components/archive/ArchiveFilters'
+import ArchiveMeetingCard from '@/components/archive/ArchiveMeetingCard'
+import ArchiveOverview, { SelectedMeeting } from '@/components/archive/ArchiveOverview'
 import Icon from '@/components/ui/Icon'
 import { useAuth } from '@/context/AuthContext'
 import { api, apiErrorMessage } from '@/lib/api'
 import {
-  archiveMeetingUrl,
+  archiveFacets,
+  archiveOverview,
+  archiveUrl,
   archiveView,
   dropWeakMatches,
   groupByName,
-  groupByTopic,
-  matchedParts,
-  queryTerms,
+  inGroup,
   relatedCounts,
   searchArchive,
   topicLabels,
   topicUses,
   type ArchiveDocument,
+  type ArchiveFilter,
   type ArchivePage,
-  type ArchiveQuery,
   type ArchiveResult,
 } from '@/lib/archive'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
-import type { MeetingTags } from '@/lib/meetingTags'
-import { groupKey, splitTitle, withGroup } from '@/lib/meetingTitle'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { demoArchive, demoDocuments } from '@/lib/demoArchive'
+import type { MeetingTags } from '@/lib/meetingTags'
+import { splitTitle, withGroup } from '@/lib/meetingTitle'
 
-interface ArchiveFilter extends ArchiveQuery {
-  group?: string
-  /** 빈 값: 그룹별 · topics: 태그별 · list: 전체 회의 목록 · tags: 태그 관리 */
-  view?: string
-}
-
-function archiveUrl(query: ArchiveFilter) {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
-  return params.size ? '/archive/?' + params : '/archive/'
-}
+const DEMO = demoArchive
 
 interface SearchResult {
   rows: ArchiveResult[]
@@ -78,157 +71,6 @@ async function searchAll(
   }
 }
 
-const day = new Intl.DateTimeFormat('ko-KR', {
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-})
-const month = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' })
-const time = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
-function formatDate(value: string, formatter: Intl.DateTimeFormat) {
-  const ms = Date.parse(value)
-  return Number.isFinite(ms) ? formatter.format(ms) : ''
-}
-
-function Quote({ text, terms }: { text: string; terms: string[] }) {
-  let parts = matchedParts(text, terms)
-  // The words of a name may be spread over the utterance. Its longest word locates them best.
-  if (!parts.some((part) => part.match)) {
-    const words = terms.map((t) => t.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a)))
-    parts = matchedParts(text, words)
-  }
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.match ? (
-          <strong key={i} className="font-semibold text-accent-700 dark:text-accent-300">
-            {part.text}
-          </strong>
-        ) : (
-          part.text
-        )
-      )}
-    </>
-  )
-}
-
-const chip = (active: boolean) =>
-  `rounded-md px-2 py-1 text-xs ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'bg-subtle text-muted hover:text-ink'}`
-
-function MeetingRow({
-  item,
-  doc,
-  query,
-  related,
-  editor,
-}: {
-  item: ArchiveResult
-  doc?: ArchiveDocument
-  query: ArchiveFilter
-  related?: number
-  editor?: React.ReactNode
-}) {
-  const matched = item.topics.filter((t) => item.matchedTopics.includes(t.key))
-  const { group } = splitTitle(item.title)
-  const topics = item.topics.filter(
-    (t) => groupKey(t.label) !== groupKey(group) && !(query.relatedTo && matched.includes(t))
-  )
-  const terms = [
-    ...queryTerms(query.q || ''),
-    ...matched.flatMap((t) => [t.label, ...(t.aliases ?? [])]),
-  ]
-  return (
-    <li className="border-b border-subtle py-3">
-      <div className="flex items-baseline justify-between gap-4">
-        <h3 className="min-w-0 break-words text-[0.9375rem] font-semibold leading-snug text-ink">
-          <a href={archiveMeetingUrl(item.meetingId)} className="hover:underline">
-            {item.title}
-          </a>
-        </h3>
-        <time dateTime={item.createdAt} className="shrink-0 text-xs tabular-nums text-muted">
-          {formatDate(item.createdAt, day) || '날짜 없음'}
-        </time>
-      </div>
-      {query.relatedTo && matched.length > 0 && (
-        <p className="mt-1.5 text-xs font-medium text-accent-700 dark:text-accent-300">
-          함께 다룬 주제 · {matched.map((t) => t.label).join(', ')}
-        </p>
-      )}
-      {item.semanticSimilarity !== undefined && (
-        <p className="mt-1.5 text-xs font-medium text-accent-700 dark:text-accent-300">
-          질문과 의미가 가까운 발언
-        </p>
-      )}
-      {item.overview && (
-        <p className="mt-1 line-clamp-2 break-words text-sm leading-normal text-muted">
-          {item.overview}
-        </p>
-      )}
-      {(group || topics.length > 0 || editor || related !== 0) && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {group && (
-            <Link
-              prefetch={false}
-              className={`${chip(groupKey(query.group ?? '') === groupKey(group))} font-medium !text-ink`}
-              href={archiveUrl({ group })}
-            >
-              {group}
-            </Link>
-          )}
-          {topics.slice(0, 6).map((t) => (
-            <Link
-              key={t.key}
-              prefetch={false}
-              aria-current={query.topic === t.key ? 'true' : undefined}
-              className={chip(query.topic === t.key)}
-              href={archiveUrl({ ...query, topic: t.key })}
-            >
-              {t.label}
-            </Link>
-          ))}
-          {editor}
-          {related !== 0 && (
-            <Link
-              prefetch={false}
-              href={archiveUrl({ relatedTo: item.meetingId })}
-              className="ml-auto inline-flex shrink-0 items-center gap-1 py-1.5 text-xs text-muted hover:underline"
-            >
-              관련 회의{related ? ` ${related}` : ''}
-              <Icon name="arrowRight" className="h-3.5 w-3.5" />
-            </Link>
-          )}
-        </div>
-      )}
-      {item.evidence.length > 0 && (
-        <ul className="mt-2 space-y-1.5 border-l-2 border-accent-300 pl-3">
-          {item.evidence.map((e) => (
-            <li key={e.messageId}>
-              <a
-                href={archiveMeetingUrl(item.meetingId, e.messageId)}
-                className="group block rounded-sm text-sm leading-normal text-ink"
-                aria-label={`근거 발언 열기 · ${e.quote}`}
-              >
-                <span className="mr-2 text-xs tabular-nums text-muted">
-                  {formatDate(e.timestamp, time)}
-                </span>
-                <span className="break-words group-hover:underline">
-                  <Quote text={e.quote} terms={terms} />
-                </span>
-                {/* Korean speech is stored with itself as its Korean translation. */}
-                {e.translation && e.translation.trim() !== e.quote.trim() && (
-                  <span className="mt-0.5 block break-words text-xs text-muted">
-                    <Quote text={e.translation} terms={terms} />
-                  </span>
-                )}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  )
-}
-
 function ArchiveBrowser({
   q = '',
   topic = '',
@@ -248,8 +90,9 @@ function ArchiveBrowser({
   const [searching, setSearching] = useState(!!q)
   const [searchError, setSearchError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [allTopics, setAllTopics] = useState(false)
-  const [topicFilter, setTopicFilter] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const wide = useMediaQuery('(min-width: 1280px)')
+  const resultsRef = useRef<HTMLElement>(null)
   const [sort, setSort] = useState<'score' | 'date'>('score')
   useEffect(() => {
     if (!q) return
@@ -288,28 +131,25 @@ function ArchiveBrowser({
     () => Object.values(library.entries).flatMap((e) => (e.doc ? [e.doc] : [])),
     [library.entries]
   )
-  // Related meetings are ranked against the whole archive, so tags do not narrow them.
-  const tagged = useMemo(
-    () =>
-      relatedTo
-        ? docs
-        : docs.filter((doc) => !group || groupKey(splitTitle(doc.title).group) === groupKey(group)),
-    [docs, relatedTo, group]
-  )
+  // Everything is ranked against the whole archive first. The group narrows the outcome.
   const view = useMemo(
-    () => archiveView(tagged, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
-    [tagged, topic, relatedTo, q, found]
+    () => archiveView(docs, { topic, relatedTo }, q ? (found?.rows ?? []) : undefined),
+    [docs, topic, relatedTo, q, found]
   )
   const byId = useMemo(() => new Map(docs.map((doc) => [doc.meetingId, doc])), [docs])
   const allGroups = useMemo(() => groupByName(docs), [docs])
-  const groups = useMemo(() => groupByName(tagged), [tagged])
   const knownTopics = useMemo(() => topicLabels(docs), [docs])
   const missing = !!relatedTo && library.loaded && !library.syncing && !view.source
   // Without its source meeting a related search would list everything.
-  const items = useMemo(() => (relatedTo && !view.source ? [] : view.items), [relatedTo, view])
-  const groupKeys = new Set(allGroups.map((g) => g.key))
-  const topics =
-    relatedTo && !view.source ? [] : view.topics.filter((t) => !groupKeys.has(groupKey(t.label)))
+  const unknown = !!relatedTo && !view.source
+  const items = useMemo(
+    () => (unknown ? [] : view.items.filter((row) => !group || inGroup(row, group))),
+    [unknown, view, group]
+  )
+  const facets = useMemo(
+    () => archiveFacets(docs, unknown ? [] : view.all, { group, topic }),
+    [docs, unknown, view, group, topic]
+  )
   const source = view.source?.title ?? ''
   const { topicsPending } = library
   // A saved list is shown at once and refreshed quietly.
@@ -326,50 +166,37 @@ function ArchiveBrowser({
     [library.loaded, docs]
   )
   const ranked = !!(q || relatedTo)
-  const byDate = !ranked || sort === 'date'
-  const sections = useMemo(() => {
-    if (!byDate) return [{ label: '', rows: items }]
-    const result: { label: string; rows: ArchiveResult[] }[] = []
-    const rows = [...items].sort(
-      (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
-    )
-    for (const row of rows) {
-      const label = formatDate(row.createdAt, month) || '날짜 없음'
-      if (result.at(-1)?.label !== label) result.push({ label, rows: [] })
-      result.at(-1)!.rows.push(row)
-    }
-    return result
-  }, [items, byDate])
-
-  // A topic seen once leads nowhere new. Offer recurring topics first.
-  const recurring = topics.filter((t) => t.count > 1)
-  const leading = (recurring.length ? recurring : topics).slice(0, 10)
-  const active = topics.find((t) => t.key === topic)
-  if (active && !leading.includes(active)) leading.push(active)
-  const hiddenTopics = topics.length - leading.length
-  const shownTopics = allTopics
-    ? topics.filter((t) => t.label.toLowerCase().includes(topicFilter.trim().toLowerCase()))
-    : leading
+  const rows = useMemo(
+    () =>
+      ranked && sort === 'score'
+        ? items
+        : [...items].sort(
+            (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+          ),
+    [items, ranked, sort]
+  )
+  const shownDocs = useMemo(
+    () => items.flatMap((row) => byId.get(row.meetingId) ?? []),
+    [items, byId]
+  )
+  const overview = useMemo(
+    () => archiveOverview(shownDocs, facets.topics, new Date()),
+    [shownDocs, facets]
+  )
+  // A filter may take the selected card away.
+  const selected = items.some((row) => row.meetingId === selectedId)
+    ? byId.get(selectedId)
+    : undefined
+  const similar = useMemo(
+    () => (selected ? archiveView(docs, { relatedTo: selected.meetingId }).items : []),
+    [docs, selected]
+  )
+  useEffect(() => {
+    resultsRef.current?.scrollTo({ top: 0 })
+  }, [topic, relatedTo, group, viewMode])
 
   const filtered = !!(q || topic || relatedTo || group)
   const managing = viewMode === 'tags' && !filtered
-  // Without named sections there is nothing to list first.
-  const landing = viewMode || (allGroups.length ? '' : 'list')
-  // A topic seen once has no history yet. The side list still leads to it.
-  const topicGroups = useMemo(() => {
-    const all = groupByTopic(tagged)
-    const recurring = all.filter((g) => g.docs.length > 1)
-    return recurring.length ? recurring : all
-  }, [tagged])
-  const cards =
-    filtered || managing || landing === 'list'
-      ? undefined
-      : landing === 'topics'
-        ? topicGroups.map((g) => ({ ...g, href: { topic: g.key, view: 'topics' } }))
-        : groups.map((g) => ({ ...g, href: { group: g.name } }))
-  // One group or topic is a history to read rather than a list to scan.
-  const showHistory =
-    !q && !relatedTo && (topic ? viewMode === 'topics' || !!group : !!group && viewMode !== 'list')
   const tagUses = useMemo(
     () => ({
       groups: allGroups.map((g) => ({ name: g.name, count: g.docs.length })),
@@ -377,9 +204,7 @@ function ArchiveBrowser({
     }),
     [allGroups, docs]
   )
-  const shown = managing
-    ? tagUses.groups.length + tagUses.topics.length
-    : (cards?.length ?? items.length)
+  const shown = managing ? tagUses.groups.length + tagUses.topics.length : items.length
 
   const [saveError, setSaveError] = useState('')
   // Shown until the archive has them, so quick edits build on each other.
@@ -419,187 +244,109 @@ function ArchiveBrowser({
     )
   }
 
-  const topicLabel = topics.find((t) => t.key === topic)?.label || topic
+  const topicLabel = facets.topics.find((t) => t.key === topic)?.label || topic
+  const conditions = [
+    ...(q ? [{ name: '검색', label: `‘${q}’`, without: { q: '' } }] : []),
+    ...(relatedTo
+      ? [
+          {
+            name: '관련 회의',
+            label: `기준 회의 · ${source || '조회 중'}`,
+            without: { relatedTo: '' },
+          },
+        ]
+      : []),
+    ...(group ? [{ name: '그룹', label: group, without: { group: '' } }] : []),
+    ...(topic ? [{ name: '태그', label: topicLabel, without: { topic: '' } }] : []),
+  ]
+  const detail = selected && (
+    <SelectedMeeting
+      doc={selected}
+      related={similar}
+      byId={byId}
+      sameGroup={docs.filter(
+        (doc) =>
+          doc.meetingId !== selected.meetingId && inGroup(doc, splitTitle(selected.title).group)
+      )}
+    />
+  )
   return (
-    <main className="mx-auto max-w-[90rem] px-5 pb-10 pt-4 sm:px-10 sm:pt-5">
-      <div className="grid items-center gap-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6">
-        <h1 className="text-xl font-semibold tracking-tight text-ink">회의 보관함</h1>
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas font-sans">
+      <header className="app-header relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-panel px-3 py-2 lg:h-14 lg:px-4 lg:py-0">
+        <BrandLogo />
+        <h1 className="text-sm font-semibold text-ink">회의 보관함</h1>
         <form
           role="search"
-          className="flex min-w-0 items-center gap-2 rounded-lg border border-subtle bg-panel py-1 pl-3 pr-1 focus-within:ring-2 focus-within:ring-accent-500"
+          className="flex min-w-0 items-center gap-2 rounded-lg border border-subtle bg-subtle py-0.5 pl-3 pr-1 focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-500/20 max-sm:order-last max-sm:w-full sm:mx-auto sm:max-w-2xl sm:flex-1"
           onSubmit={(e) => {
             e.preventDefault()
             if (input.trim() === q) refresh()
-            else router.push(archiveUrl({ ...query, q: input.trim() }))
+            else router.push(archiveUrl({ ...query, view: '', q: input.trim() }))
           }}
         >
-          <Icon name="search" className="h-4 w-4 text-muted" />
+          <Icon name="search" className="h-4 w-4 shrink-0 text-muted" />
           <input
             aria-label="보관함 검색"
             type="search"
             maxLength={320}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="그룹, 태그, 질문 검색"
-            className="min-w-0 flex-1 bg-transparent py-1 text-sm text-ink outline-none"
+            placeholder="회의 내용, 그룹, 태그, 질문 검색"
+            className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
           />
           <button className="ui-button ui-button-primary min-h-8 px-4 py-1 text-xs">검색</button>
         </form>
-      </div>
-      <div className="mt-4 grid min-w-0 gap-4 sm:mt-5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-6">
-        <div className="min-w-0 space-y-3 sm:sticky sm:top-4 sm:max-h-[calc(100dvh-2rem)] sm:space-y-4 sm:self-start sm:overflow-y-auto">
-          {allGroups.length > 0 && (
-            <nav aria-label="그룹별 회의">
-              <h2 className="mb-1 text-xs font-semibold text-muted">그룹</h2>
-              <div className="flex gap-1 overflow-x-auto pb-1 sm:max-h-72 sm:flex-col sm:gap-0 sm:overflow-y-auto">
-                {allGroups.map((g) => {
-                  const active = groupKey(group) === g.key
-                  return (
-                    <Link
-                      key={g.key}
-                      href={archiveUrl({ group: active ? '' : g.name })}
-                      prefetch={false}
-                      aria-current={active ? 'true' : undefined}
-                      className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1 text-sm ${active ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
-                    >
-                      <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{g.name}</span>
-                      <span className="shrink-0 text-xs tabular-nums">{g.docs.length}</span>
-                    </Link>
-                  )
-                })}
-              </div>
-            </nav>
-          )}
-          <nav aria-label="태그별 회의">
-            <h2 className="mb-1 text-xs font-semibold text-muted">태그</h2>
-            {allTopics && (
-              <input
-                type="search"
-                aria-label="태그로 찾기"
-                placeholder="태그로 찾기"
-                value={topicFilter}
-                onChange={(e) => setTopicFilter(e.target.value)}
-                className="ui-input mb-2 w-full py-1.5 text-sm"
-              />
-            )}
-            <div
-              className={`flex items-start gap-1 sm:flex-col sm:items-stretch sm:gap-0 ${allTopics ? 'max-h-96 flex-wrap overflow-y-auto sm:max-h-[60vh] sm:flex-nowrap' : 'overflow-x-auto pb-1 sm:overflow-visible sm:pb-0'}`}
-            >
-              {[{ key: '', label: '전체 태그', count: 0 }, ...shownTopics].map((t) => (
-                <Link
-                  key={t.key}
-                  href={archiveUrl({ ...query, topic: t.key })}
-                  prefetch={false}
-                  aria-current={topic === t.key ? 'true' : undefined}
-                  className={`flex shrink-0 items-baseline justify-between gap-2 rounded-md px-2.5 py-1 text-sm ${topic === t.key ? 'bg-accent-100 font-medium text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'text-muted hover:bg-subtle hover:text-ink'}`}
-                >
-                  <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{t.label}</span>
-                  {!!t.count && <span className="shrink-0 text-xs tabular-nums">{t.count}</span>}
-                </Link>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-3 px-2.5">
-              {hiddenTopics > 0 && (
-                <button
-                  type="button"
-                  className="py-1.5 text-xs text-muted hover:underline"
-                  aria-expanded={allTopics}
-                  onClick={() => {
-                    setAllTopics(!allTopics)
-                    setTopicFilter('')
-                  }}
-                >
-                  {allTopics ? '태그 접기' : `태그 ${hiddenTopics}개 더 보기`}
-                </button>
-              )}
-              {!demoArchive && (
-                <Link
-                  href={archiveUrl({ view: 'tags' })}
-                  prefetch={false}
-                  aria-current={managing ? 'page' : undefined}
-                  className="py-1.5 text-xs text-muted underline hover:text-ink"
-                >
-                  태그 관리
-                </Link>
-              )}
-            </div>
-          </nav>
-        </div>
+        <a href="/?from=archive" className="ui-button ui-button-secondary max-sm:ml-auto">
+          <Icon name="mic" />
+          녹음 화면
+        </a>
+      </header>
+      <main className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:content-stretch sm:overflow-hidden sm:p-3 xl:grid-cols-[14rem_minmax(0,1fr)_21rem]">
+        <ArchiveFilters facets={facets} query={query} canManage={!DEMO} />
         <section
+          ref={resultsRef}
           aria-label="검색 결과"
-          className="min-w-0 sm:min-h-[calc(100dvh-11.25rem)] sm:border-l sm:border-subtle sm:pl-6"
+          className={`min-w-0 scrollbar-thin sm:overflow-y-auto sm:px-px ${managing ? 'ui-surface p-4 sm:p-5 xl:col-span-2' : ''}`}
         >
-          {relatedTo && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-md bg-subtle px-3 py-2 text-xs text-ink">
-              <span>기준 회의 · {source || '조회 중'}</span>
-              <Link
-                href={archiveUrl({ q, topic, group, view: viewMode })}
-                aria-label="관련 회의 조건 해제"
-              >
-                <Icon name="close" />
-              </Link>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-subtle pb-2">
-            <h2 className="min-w-0 break-words text-base font-semibold text-ink">
-              {[group, topicLabel].filter(Boolean).join(' · ') ||
-                (relatedTo
-                  ? '관련 회의'
-                  : q
-                    ? '검색 결과'
-                    : managing
-                      ? '태그 관리'
-                      : !cards
-                        ? '전체 회의'
-                        : landing === 'topics'
-                          ? '태그별 회의'
-                          : '그룹별 회의')}
-              <span className="ml-2 text-sm font-normal tabular-nums text-muted">{shown}</span>
-              {(q || topic || relatedTo || group || managing) && (
-                <Link
-                  href={archiveUrl({})}
-                  className="ml-3 text-xs font-normal text-muted hover:underline"
-                >
-                  전체 보기
-                </Link>
-              )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-3">
+            <h2 className="min-w-0 break-words text-lg font-bold leading-snug text-ink">
+              {managing
+                ? '태그 관리'
+                : [group, topicLabel].filter(Boolean).join(' · ') ||
+                  (relatedTo ? '관련 회의' : q ? '검색 결과' : '전체 회의')}{' '}
+              <span className="ml-1 text-sm font-normal tabular-nums text-muted">
+                {shown}
+                {!managing && '건'}
+              </span>
             </h2>
-            <div className="flex items-center gap-2">
-              {ranked && (
-                <select
-                  aria-label="정렬"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as typeof sort)}
-                  className="ui-input !w-auto shrink-0 py-1 text-xs"
-                >
-                  <option value="score">관련순</option>
-                  <option value="date">최신순</option>
-                </select>
-              )}
-              {!managing && !q && !topic && !relatedTo && !group && docs.length > 0 && (
-                <nav
-                  aria-label="보관함 보기"
-                  className="inline-flex shrink-0 gap-0.5 whitespace-nowrap rounded-lg border border-subtle bg-subtle p-0.5"
-                >
-                  {[
-                    ...(allGroups.length ? [{ value: '', label: '그룹별' }] : []),
-                    { value: 'topics', label: '태그별' },
-                    { value: 'list', label: '전체 회의' },
-                  ].map((v) => (
-                    <Link
-                      key={v.label}
-                      href={archiveUrl({ view: v.value })}
-                      scroll={false}
-                      prefetch={false}
-                      aria-current={v.value === landing ? 'page' : undefined}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium ${v.value === landing ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'}`}
-                    >
-                      {v.label}
-                    </Link>
-                  ))}
-                </nav>
-              )}
-            </div>
+            {conditions.map(({ name, label, without }) => (
+              <Link
+                key={name}
+                prefetch={false}
+                href={archiveUrl({ ...query, ...without })}
+                aria-label={`${name} 조건 해제 · ${label}`}
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-accent-100 px-2.5 py-1 text-[0.8125rem] font-medium text-accent-900 hover:bg-accent-200 dark:bg-accent-900 dark:text-accent-100 dark:hover:bg-accent-800"
+              >
+                <span className="truncate">{label}</span>
+                <Icon name="close" className="h-3 w-3 shrink-0" />
+              </Link>
+            ))}
+            {(filtered || managing) && (
+              <Link href={archiveUrl({})} className="text-[0.8125rem] text-muted hover:underline">
+                전체 보기
+              </Link>
+            )}
+            {ranked && (
+              <select
+                aria-label="정렬"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as typeof sort)}
+                className="ui-input ml-auto !w-auto shrink-0 py-1 text-xs"
+              >
+                <option value="score">관련순</option>
+                <option value="date">최신순</option>
+              </select>
+            )}
           </div>
           {saveError && (
             <p role="alert" className="mt-4 text-sm text-ink">
@@ -654,90 +401,73 @@ function ArchiveBrowser({
           )}
           {managing ? (
             library.loaded &&
-            !demoArchive && <TagManager docs={docs} {...tagUses} resync={library.resync} />
-          ) : cards ? (
-            <ul>
-              {cards.map((g) => {
-                const [latest] = g.docs
-                const { digest } = latest
-                const line = digest?.decisions[0] ?? digest?.topics[0]?.point ?? latest.overview
+            !DEMO && <TagManager docs={docs} {...tagUses} resync={library.resync} />
+          ) : (
+            <div className="space-y-3 pb-1">
+              {!wide && !selected && !busy && items.length > 0 && (
+                <details className="ui-surface px-4 py-3">
+                  <summary className="text-sm font-semibold text-ink">한눈에 보기</summary>
+                  <div className="pt-4">
+                    <ArchiveOverview docs={shownDocs} overview={overview} query={query} />
+                  </div>
+                </details>
+              )}
+              {rows.map((item) => {
+                const on = selected?.meetingId === item.meetingId
                 return (
-                  <li key={g.key} className="border-b border-subtle">
-                    <Link
-                      prefetch={false}
-                      href={archiveUrl(g.href)}
-                      className="group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-0.5 py-2.5 lg:grid-cols-[12rem_minmax(0,1fr)_auto]"
-                    >
-                      <span className="min-w-0 break-words text-[0.9375rem] font-semibold text-ink group-hover:underline">
-                        {g.name}
-                        <span className="ml-2 inline-block whitespace-nowrap text-xs font-normal tabular-nums text-muted">
-                          회의 {g.docs.length}건
-                        </span>
-                      </span>
-                      <span className="text-xs tabular-nums text-muted lg:order-last">
-                        {formatDate(latest.createdAt, day)}
-                      </span>
-                      <span className="col-span-2 min-w-0 break-words text-sm lg:col-span-1">
-                        <span className="block text-ink">
-                          {splitTitle(latest.title).rest || latest.title}
-                        </span>
-                        {line && <span className="line-clamp-2 text-muted">{line}</span>}
-                      </span>
-                    </Link>
-                  </li>
+                  <ArchiveMeetingCard
+                    key={item.meetingId}
+                    item={item}
+                    doc={byId.get(item.meetingId)}
+                    query={query}
+                    related={related?.get(item.meetingId)}
+                    selected={on}
+                    onSelect={() => setSelectedId(on ? '' : item.meetingId)}
+                    editor={editor(byId.get(item.meetingId))}
+                  >
+                    {on && !wide && detail}
+                  </ArchiveMeetingCard>
                 )
               })}
-            </ul>
-          ) : showHistory ? (
-            sections
-              .flatMap(({ rows }) => rows)
-              .flatMap((row) => byId.get(row.meetingId) ?? [])
-              .map((doc) => (
-                <MeetingDigestCard
-                  key={doc.meetingId}
-                  doc={doc}
-                  defaultOpen
-                  showGroup={!group}
-                  actions={editor(doc)}
-                />
-              ))
-          ) : (
-            sections.map(({ label, rows }) => (
-              <section key={label} aria-label={label || undefined}>
-                {label && <h3 className="pt-3 text-xs font-semibold text-muted">{label}</h3>}
-                <ul>
-                  {rows.map((item) => (
-                    <MeetingRow
-                      key={item.meetingId}
-                      item={item}
-                      doc={byId.get(item.meetingId)}
-                      editor={editor(byId.get(item.meetingId))}
-                      query={query}
-                      related={related?.get(item.meetingId)}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))
+            </div>
           )}
         </section>
-      </div>
-    </main>
+        {wide && !managing && (
+          <aside
+            aria-label="한눈에 보기"
+            className="ui-surface min-w-0 overflow-y-auto break-keep p-4 scrollbar-thin"
+          >
+            {selected ? (
+              <>
+                {detail}
+                <button
+                  type="button"
+                  onClick={() => setSelectedId('')}
+                  className="ui-button ui-button-secondary mt-6"
+                >
+                  전체 현황 보기
+                </button>
+              </>
+            ) : (
+              !busy && <ArchiveOverview docs={shownDocs} overview={overview} query={query} />
+            )}
+          </aside>
+        )}
+      </main>
+    </div>
   )
 }
 
 function ArchiveScreen({ owner }: { owner: string }) {
   const params = useSearchParams()
-  // Held above the keyed browser so that changing a filter keeps the list and past searches.
+  // Held above the keyed browser so that a new search keeps the list and past searches.
   const library = useArchiveLibrary(owner, { demo: demoArchive })
   const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
   return (
     <ArchiveBrowser
-      key={JSON.stringify(
-        ['q', 'topic', 'relatedTo', 'group', 'view'].map((name) => params.get(name))
-      )}
+      key={params.get('q')?.trim() || ''}
       group={params.get('group')?.trim() || ''}
-      view={['list', 'topics', 'tags'].find((v) => v === params.get('view')) ?? ''}
+      view={params.get('view') === 'tags' ? 'tags' : ''}
       q={params.get('q')?.trim() || ''}
       topic={params.get('topic') || ''}
       relatedTo={params.get('relatedTo') || ''}
@@ -758,20 +488,7 @@ function ArchiveRoute() {
       )
     if (!user) return <AuthScreen onAuth={setUser} />
   }
-  return (
-    <div className="h-dvh overflow-y-auto bg-panel">
-      <header className="border-b border-subtle">
-        <div className="mx-auto flex h-14 max-w-[90rem] items-center justify-between gap-4 px-5 sm:px-10">
-          <BrandLogo />
-          <a href="/?from=archive" className="ui-button ui-button-secondary text-xs">
-            <Icon name="mic" />
-            녹음 화면
-          </a>
-        </div>
-      </header>
-      <ArchiveScreen key={user?.getUsername() ?? ''} owner={user?.getUsername() ?? 'local'} />
-    </div>
-  )
+  return <ArchiveScreen key={user?.getUsername() ?? ''} owner={user?.getUsername() ?? 'local'} />
 }
 
 export default function Archive() {

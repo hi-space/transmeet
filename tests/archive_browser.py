@@ -1,7 +1,8 @@
 """Run against a local Next server with NEXT_PUBLIC_API_ENDPOINT=<base>/__ui_api and Cognito/WS disabled."""
 import asyncio
 import os
-from urllib.parse import parse_qs, urlparse
+import re
+from urllib.parse import parse_qs, quote, urlparse
 
 from playwright.async_api import async_playwright, expect
 
@@ -87,29 +88,28 @@ async def scenario(browser, width):
     try:
         await page.goto(BASE + "/archive/")
         await expect(page.get_by_role("heading", name="회의 보관함")).to_be_visible()
-        await expect(page.get_by_role("heading", name="그룹별 회의")).to_be_visible()
-        await expect(page.get_by_role("region", name="검색 결과").get_by_role("link", name="한빛전자")).to_be_visible()
+        results = page.get_by_role("region", name="검색 결과")
+        await expect(page.get_by_role("heading", name="전체 회의")).to_be_visible()
+        await expect(results.get_by_role("article")).to_have_count(2)
         assert sum(path == "/archive" for _, path, _ in calls) == 2, "First visit: one stamp check, one download"
         archive_calls = sum(path == "/archive" for _, path, _ in calls)
-        # Customers come first. One customer reads as a history of topics and decisions.
-        results = page.get_by_role("region", name="검색 결과")
-        await expect(page.get_by_role("heading", name="그룹별 회의")).to_be_visible()
-        await page.screenshot(path=f"{ARTIFACTS}/customers-{width}.png")
-        await results.get_by_role("link", name="한빛전자").click()
-        await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_be_visible()
-        await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
-        await page.screenshot(path=f"{ARTIFACTS}/history-{width}.png")
-        await page.get_by_role("button", name="더 보기", exact=False).click()
+        # Every meeting is a card with its topics and decisions.
+        await expect(results.get_by_text("현장 적용이 늦어 기간이 모자란다는 의견")).to_be_visible()
+        await expect(results.get_by_role("article").get_by_text("파일럿을 2주 연장하기로 함")).to_be_visible()
+        await page.screenshot(path=f"{ARTIFACTS}/cards-{width}.png")
+        groups = page.get_by_role("navigation", name="그룹별 회의")
+        await groups.get_by_role("link", name="한빛전자").click()
+        await expect(page.get_by_role("heading", name="한빛전자 2건")).to_be_visible()
         await page.get_by_role("navigation", name="태그별 회의").get_by_role("link", name="내부").click()
-        await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
-        await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_have_count(0)
+        await expect(page.get_by_role("heading", name="한빛전자 · 내부 1건")).to_be_visible()
+        await expect(results.get_by_role("article").get_by_text("검토 기준을 정함")).to_be_visible()
+        await expect(results.get_by_role("article").get_by_text("파일럿을 2주 연장하기로 함")).to_have_count(0)
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await page.get_by_role("link", name="전체 보기").click()
-        await page.get_by_role("link", name="전체 회의", exact=True).click()
         await expect(page.get_by_role("heading", name="연장 승인")).to_be_visible()
         assert sum(path == "/archive" for _, path, _ in calls) == archive_calls, "Browsing needs no request"
         # Quick edits build on each other, then the list shows what was saved.
-        row = page.get_by_role("listitem").filter(has=page.get_by_role("heading", name="연장 승인"))
+        row = page.get_by_role("article", name="연장 승인")
         await row.get_by_role("button", name="태그 편집").click()
         editor = page.get_by_role("dialog", name="태그 편집")
         bounds = await editor.bounding_box()
@@ -125,12 +125,9 @@ async def scenario(browser, width):
         assert tags[-1] == {"topics": ["파일럿", "행사", "예산"]}, tags
         await page.keyboard.press("Escape")
         await page.screenshot(path=f"{ARTIFACTS}/list-{width}.png")
-        # The same history can be gathered by topic instead.
-        await page.get_by_role("link", name="태그별", exact=True).click()
-        await results.get_by_role("link", name="파일럿 회의 2건", exact=False).click()
-        await expect(results.get_by_text("파일럿을 2주 연장하기로 함")).to_be_visible()
-        await expect(results.get_by_text("검토 기준을 정함")).to_be_visible()
-        await expect(results.get_by_text("[한빛전자] 파일럿 검토")).to_be_visible()
+        # An address saved before the redesign still opens.
+        await page.goto(BASE + "/archive/?topic=" + quote("파일럿") + "&view=topics")
+        await expect(page.get_by_role("heading", name="파일럿 2건")).to_be_visible()
         # Renaming a tag changes every meeting that carries it. Deleting asks first.
         await page.get_by_role("link", name="태그 관리", exact=True).click()
         # A name merged by mistake can be split off again.
@@ -151,7 +148,6 @@ async def scenario(browser, width):
         assert rules == [[{"from": "예산", "to": ""}]], rules
         assert tags[-1] == {"topics": ["파일럿", "행사"]}, tags
         await page.get_by_role("link", name="전체 보기").click()
-        await page.get_by_role("link", name="전체 회의", exact=True).click()
         await row.get_by_role("button", name="태그 편집").click()
         await editor.get_by_label("태그 추가").fill("예산")
         await editor.get_by_label("태그 추가").press("Enter")
@@ -205,13 +201,79 @@ async def scenario(browser, width):
         await ctx.close()
 
 
+def meeting(id, title, created, tags, decisions=()):
+    return {"meetingId": id, "title": title, "createdAt": created, "overview": "개요", "evidence": [],
+            "topics": [{"key": t, "label": t} for t in tags], "remainingVocabulary": "", "vocabularyTruncated": False,
+            "digest": {"topics": [], "decisions": list(decisions)}}
+
+
+async def filters(browser, width):
+    """Groups and tags are chosen independently, and a card shows what resembles it."""
+    docs = {d["meetingId"]: d for d in (
+        meeting("a", "[한빛전자] 구조 검토", "2026-12-20T03:00:00Z", ["평가", "보안"], ["평가부터 시작함"]),
+        meeting("b", "[누리은행] 검색 개선", "2026-12-18T03:00:00Z", ["평가"], ["표를 통째로 색인함"]),
+        meeting("c", "[한빛전자] 비용 점검", "2026-11-18T03:00:00Z", ["비용"], ["야간 용량을 줄임"]),
+        meeting("d", "그룹 없는 회의", "", [], []),
+    )}
+    ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
+    page = await ctx.new_page()
+
+    async def api(route):
+        params = parse_qs(urlparse(route.request.url).query)
+        await route.fulfill(json={"stamps": {i: "v" for i in docs}} if "stamps" in params
+                            else {"entries": {i: {"stamp": "v", "doc": docs[i]} for i in params.get("ids", [""])[0].split(",") if i}})
+
+    await ctx.route("**/__ui_api/**", api)
+    try:
+        await page.goto(BASE + "/archive/")
+        groups = page.get_by_role("navigation", name="그룹별 회의")
+        tags = page.get_by_role("navigation", name="태그별 회의")
+        cards = page.get_by_role("region", name="검색 결과").get_by_role("article")
+        await expect(cards).to_have_count(4)
+        await tags.get_by_role("link", name="평가 2").click()
+        await expect(cards).to_have_count(2)
+        # The other list keeps every name. Only its counts follow.
+        await expect(groups.get_by_role("link")).to_have_text(["전체2", "한빛전자1", "누리은행1"])
+        await groups.get_by_role("link", name="한빛전자").click()
+        await expect(cards).to_have_count(1)
+        await expect(tags.get_by_role("link", name="비용 1")).to_be_visible()
+        await groups.get_by_role("link", name="누리은행").click()
+        await expect(page.get_by_role("heading", name="누리은행 · 평가 1건")).to_be_visible()
+        await expect(tags.get_by_role("link", name="평가")).to_have_attribute("aria-current", "true")
+        await tags.get_by_role("link", name="비용 0").click()
+        await expect(page.get_by_text("검색 조건에 맞는 회의가 없습니다.")).to_be_visible()
+        await page.get_by_role("link", name="그룹 조건 해제", exact=False).click()
+        await expect(page.get_by_role("heading", name="비용 1건")).to_be_visible()
+        await page.get_by_role("link", name="전체 보기").click()
+        # Similar meetings come from every group, decisions from the same one.
+        card = page.get_by_role("article", name="구조 검토")
+        await card.get_by_role("button", name="비슷한 회의 1").click()
+        similar = page.get_by_role("region", name="비슷한 회의")
+        await expect(similar.get_by_role("link")).to_have_attribute("href", re.compile("meeting=b"))
+        await expect(similar).to_contain_text("결정: 표를 통째로 색인함")
+        await expect(page.get_by_role("region", name="같은 그룹의 결정")).to_contain_text("야간 용량을 줄임")
+        await page.screenshot(path=f"{ARTIFACTS}/selected-{width}.png")
+        # Filtering the chosen card away returns to the overview.
+        await groups.get_by_role("link", name="누리은행").click()
+        await expect(cards).to_have_count(1)
+        await expect(similar).to_have_count(0)
+        if width < 1280:
+            await page.get_by_text("한눈에 보기", exact=True).click()
+        recent = page.get_by_role("region", name="최근 결정")
+        await expect(recent.get_by_role("link")).to_have_count(1)
+        await expect(recent).to_contain_text("표를 통째로 색인함")
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print(f"OK {width}px: independent filters, similar meetings, overview")
+    finally:
+        await ctx.close()
+
+
 async def main():
     os.makedirs(ARTIFACTS, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         try:
-            for width in (1280, 390):
-                await scenario(browser, width)
+            await asyncio.gather(*(run(browser, width) for run in (scenario, filters) for width in (1280, 390)))
         finally:
             await browser.close()
 

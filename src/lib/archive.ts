@@ -71,6 +71,18 @@ export interface ArchiveQuery {
   relatedTo?: string
 }
 
+export interface ArchiveFilter extends ArchiveQuery {
+  group?: string
+  /** tags: 태그 관리. 나머지 값은 예전 주소라 회의 목록으로 연다. */
+  view?: string
+}
+
+export function archiveUrl(query: ArchiveFilter) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  return params.size ? '/archive/?' + params : '/archive/'
+}
+
 interface SourceMessage {
   id: string
   timestamp: string
@@ -547,6 +559,7 @@ export function archiveView(
   for (const { key, label } of all.flatMap((row) => row.topics))
     topics.set(key, { key, label, count: (topics.get(key)?.count ?? 0) + 1 })
   return {
+    all,
     items: (topic ? rowsFor(topic) : all).sort(compareArchiveResults),
     topics: Array.from(topics.values()).sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
@@ -621,4 +634,77 @@ export function archiveMeetingUrl(meetingId: string, messageId?: string) {
   const params = new URLSearchParams({ meeting: meetingId, from: 'archive' })
   if (messageId) params.set('message', messageId)
   return '/?' + params.toString()
+}
+
+export const inGroup = (row: { title: string }, group: string) =>
+  groupKey(splitTitle(row.title).group) === groupKey(group)
+
+export interface ArchiveFacet {
+  key: string
+  label: string
+  count: number
+}
+
+/** 그룹과 태그는 서로 독립이다. 목록은 전체 회의에서, 건수는 반대쪽 조건만 적용해 센다. */
+export function archiveFacets(
+  docs: ArchiveDocument[],
+  rows: Pick<ArchiveResult, 'title' | 'topics'>[],
+  { group, topic }: { group?: string; topic?: string }
+) {
+  const forGroups = topic ? rows.filter((r) => r.topics.some((t) => t.key === topic)) : rows
+  const forTopics = group ? rows.filter((r) => inGroup(r, group)) : rows
+  const facet = ({ key, name }: MeetingGroup, count: number): ArchiveFacet => ({
+    key,
+    label: name,
+    count,
+  })
+  return {
+    groups: groupByName(docs).map((g) =>
+      facet(g, forGroups.filter((r) => inGroup(r, g.name)).length)
+    ),
+    topics: groupByTopic(docs).map((t) =>
+      facet(t, forTopics.filter((r) => r.topics.some(({ key }) => key === t.key)).length)
+    ),
+    groupTotal: forGroups.length,
+    topicTotal: forTopics.length,
+  }
+}
+
+const OVERVIEW_DECISIONS = 5
+const OVERVIEW_TOPICS = 6
+const OVERVIEW_MONTHS = 6
+
+const byNewest = (a: { createdAt: string }, b: { createdAt: string }) =>
+  (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+
+/** 최근 결정. 한 회의가 자리를 다 차지하지 않게 회의마다 두 개까지만 뽑는다. */
+export const recentDecisions = (docs: ArchiveDocument[]) =>
+  [...docs]
+    .sort(byNewest)
+    .flatMap((doc) => (doc.digest?.decisions ?? []).slice(0, 2).map((text) => ({ text, doc })))
+    .slice(0, OVERVIEW_DECISIONS)
+
+/** 지금 거른 회의를 한눈에 보는 값 */
+export function archiveOverview(docs: ArchiveDocument[], topics: ArchiveFacet[], now: Date) {
+  const monthOf = (date: Date) => date.getFullYear() * 12 + date.getMonth()
+  const last = monthOf(now)
+  return {
+    decisions: recentDecisions(docs),
+    topics: topics
+      .filter((t) => !isKindTag(t.label))
+      .map((t) => ({
+        ...t,
+        count: docs.filter((doc) => doc.topics.some(({ key }) => key === t.key)).length,
+      }))
+      .filter((t) => t.count)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, OVERVIEW_TOPICS),
+    months: Array.from({ length: OVERVIEW_MONTHS }, (_, i) => {
+      const month = last - OVERVIEW_MONTHS + 1 + i
+      return {
+        label: `${(month % 12) + 1}월`,
+        count: docs.filter((doc) => monthOf(new Date(doc.createdAt)) === month).length,
+      }
+    }),
+  }
 }
