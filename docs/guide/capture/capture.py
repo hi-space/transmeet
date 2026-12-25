@@ -118,6 +118,8 @@ class Mock:
             body = {"templates": D.TEMPLATES}
         elif path.startswith("/me/email"):
             body = {"email": EMAIL, "status": "verified"}
+        elif path == "/me/notion" or path.endswith("/notion/schedule"):
+            body = {"connected": False, "candidates": []}
         elif path == "/tts":
             body = {"audioData": "", "translatedText": "", "format": "mp3"}
         else:
@@ -397,7 +399,7 @@ async def s_main(browser):
     await open_main_meeting(page)
     await annotate(page, [
         ('aside[aria-label="회의 목록"]', "1", "tr"),
-        ('header [aria-label="음성 언어"]', "2", "bl"),
+        ('header [aria-label="음성 언어"]', "2", "br"),
         ('header button[aria-label="빠른 번역"]', "3", "bl"),
         ('header button[aria-label="설정"]', "4", "bl"),
         ('#meeting-voice-panel', "5"),
@@ -591,7 +593,7 @@ async def s_dark(browser):
 
 
 async def s_mobile(browser):
-    for name, tab in [("23a-mobile-voice", None), ("23b-mobile-summary", "요약")]:
+    for name, tab in [("23a-mobile-voice", "대화"), ("23b-mobile-summary", "요약")]:
         page = await new_page(browser, Mock(), width=390, height=844, mobile=True)
         await open_app(page)
         await page.click('header button[aria-label="회의 목록 열기"]')
@@ -604,7 +606,7 @@ async def s_mobile(browser):
             await page.locator('[role="tab"]', has_text=tab).first.click()
             await page.wait_for_timeout(600)
         await shot(page, name)
-        if not tab:
+        if name == "23a-mobile-voice":
             await page.click('header button[title="언어 및 화면 설정"]')
             await page.wait_for_timeout(500)
             await shot(page, "23d-mobile-quick-settings")

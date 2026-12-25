@@ -301,7 +301,7 @@ async def run_capture(base, only=None):
                         result = {"meetingId": "guide-new", "title": "새 회의",
                                   "createdAt": f"{DAY}T09:30:00Z", "messages": [], "messageCount": 0}
                         state["records"]["guide-new"] = result
-                    elif path.startswith("/meetings/") and method == "GET":
+                    elif path.startswith("/meetings/") and not path.endswith("/notion/schedule") and method == "GET":
                         result = state["records"][path.split("/")[2]]
                     elif path.endswith("/summary-style") and method == "PUT":
                         body = route.request.post_data_json
@@ -316,6 +316,10 @@ async def run_capture(base, only=None):
                         if method == "POST":
                             state["delivery"] = "pending"
                         result = {"email": "guide@example.com", "status": state["delivery"]}
+                    elif path == "/me/notion" or path.endswith("/notion/schedule"):
+                        result = {"connected": False, "candidates": []}
+                    elif path.startswith("/meetings/") and path.endswith("/messages") and method == "POST":
+                        result = {}
                     elif path == "/tts":
                         # A short silent WAV is enough for the preview's enabled playback state.
                         wav = b"RIFF" + (36 + 1600).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
