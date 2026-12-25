@@ -230,6 +230,11 @@ async def filters(browser, width):
         tags = page.get_by_role("navigation", name="태그별 회의")
         cards = page.get_by_role("region", name="검색 결과").get_by_role("article")
         await expect(cards).to_have_count(4)
+        await expect(page.get_by_role("link", name="녹음 화면")).to_have_count(0)
+        await page.get_by_role("link", name="TransMeet 회의 화면으로 이동").click()
+        await page.wait_for_url(lambda url: urlparse(url).path == "/")
+        await page.goto(BASE + "/archive/")
+        await expect(cards).to_have_count(4)
         await tags.get_by_role("link", name="평가 2").click()
         await expect(cards).to_have_count(2)
         # The other list keeps every name. Only its counts follow.

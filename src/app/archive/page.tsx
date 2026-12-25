@@ -273,7 +273,13 @@ function ArchiveBrowser({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas font-sans">
       <header className="app-header relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-panel px-3 py-2 lg:h-14 lg:px-4 lg:py-0">
-        <BrandLogo />
+        <a
+          href="/?from=archive"
+          aria-label="TransMeet 회의 화면으로 이동"
+          className="inline-flex shrink-0 rounded-md py-1"
+        >
+          <BrandLogo />
+        </a>
         <h1 className="text-sm font-semibold text-ink">회의 보관함</h1>
         <form
           role="search"
@@ -296,10 +302,6 @@ function ArchiveBrowser({
           />
           <button className="ui-button ui-button-primary min-h-8 px-4 py-1 text-xs">검색</button>
         </form>
-        <a href="/?from=archive" className="ui-button ui-button-secondary max-sm:ml-auto">
-          <Icon name="mic" />
-          녹음 화면
-        </a>
       </header>
       <main className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:content-stretch sm:overflow-hidden sm:p-3 xl:grid-cols-[14rem_minmax(0,1fr)_21rem]">
         <ArchiveFilters facets={facets} query={query} canManage={!DEMO} />
