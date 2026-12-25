@@ -630,13 +630,19 @@ export default function Home() {
   )
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const requested = params.get('meeting')
+    const fromArchive = params.get('from') === 'archive'
+    const messageId = params.get('message')
+    const linkedTab = params.get('tab') === 'info' ? 'info' : 'summary'
     if (!HAS_API) {
-      const params = new URLSearchParams(window.location.search)
-      const id = params.get('meeting')
-      if (id && MOCK_MEETINGS.some((m) => m.id === id)) {
-        setActiveMeetingId(id)
-        const messageId = params.get('message')
-        if (messageId) setArchiveJump({ meetingId: id, messageId })
+      if (requested && MOCK_MEETINGS.some((m) => m.id === requested)) {
+        setActiveMeetingId(requested)
+        if (messageId) setArchiveJump({ meetingId: requested, messageId })
+        else if (fromArchive && linkedTab === 'info') {
+          setRightPanel('info')
+          setActiveTab('info')
+        }
       }
       return
     }
@@ -647,9 +653,6 @@ export default function Home() {
     didInitRef.current = true
 
     async function init() {
-      const params = new URLSearchParams(window.location.search)
-      const requested = params.get('meeting')
-      const fromArchive = params.get('from') === 'archive'
       let linked = requested
       // WebKit can recreate the page while the native microphone keeps its original meeting.
       if (iosRecordingChannel()) {
@@ -672,13 +675,12 @@ export default function Home() {
           if (linked && list.some((m) => m.id === linked)) {
             setActiveMeetingId((current) => current || linked)
             loadMeetingMessages(linked)
-            const messageId = params.get('message')
             if (fromArchive && requested === linked) {
               if (messageId) setArchiveJump({ meetingId: linked, messageId })
               else {
-                setRightPanel('summary')
+                setRightPanel(linkedTab)
                 setSummaryOpen(true)
-                setActiveTab('summary')
+                setActiveTab(linkedTab)
               }
             }
           } else if (fromArchive && requested) {
@@ -3022,8 +3024,8 @@ export default function Home() {
         setRecordingNotice('현재 녹음을 마친 뒤 다른 회의로 이동해 주세요.')
         return
       }
-      // 회의를 열면 늘 요약부터 보여 준다. 녹음 중인 회의를 다시 누른 경우에는 보던 화면을 지킨다.
-      if (!isRecording || id !== activeMeetingIdRef.current) {
+      // 모바일은 보던 탭을 유지하고, 데스크톱은 옆 패널에 선택한 회의의 요약을 연다.
+      if (desktopLayout && (!isRecording || id !== activeMeetingIdRef.current)) {
         setRightPanel('summary')
         setSummaryOpen(true)
         setActiveTab('summary')
@@ -3032,7 +3034,7 @@ export default function Home() {
       setSidebarOpen(false)
       if (HAS_API) loadMeetingMessages(id)
     },
-    [isRecording, loadMeetingMessages]
+    [desktopLayout, isRecording, loadMeetingMessages]
   )
 
   useEffect(() => {
@@ -3614,6 +3616,7 @@ export default function Home() {
                         (desktopLayout || activeTab === 'info') && (
                           <MeetingInfoPanel
                             key={activeMeeting.id}
+                            mobile={!desktopLayout}
                             owner={user?.getUsername() ?? 'local'}
                             meeting={activeMeeting}
                             meetings={meetings}

@@ -73,7 +73,7 @@ export function MeetingStatus({ endState, audioPrep }: StatusProps) {
   if (!message || dismissed) return null
 
   return (
-    <div className="ui-surface pointer-events-auto flex max-w-[min(24rem,calc(100vw-4rem))] items-start gap-2 p-3 shadow-lg">
+    <div className="ui-surface pointer-events-auto flex max-w-[min(24rem,calc(100vw-4rem))] items-center gap-2 p-3 shadow-lg">
       <p
         role={isError ? 'alert' : 'status'}
         className={`min-w-0 break-words text-xs leading-relaxed ${

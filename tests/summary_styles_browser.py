@@ -211,7 +211,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             raise AssertionError(f"Unexpected API: {request.method} {path}")
         await route.fulfill(status=status, content_type="application/json", body=json.dumps(result))
 
-    await page.route("**/__ui_api/**", route_api)
+    await context.route("**/__ui_api/**", route_api)
     await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
     selector = page.get_by_role("combobox", name="요약 방식")
     generated = page.get_by_label("생성된 요약 방식", exact=True)
@@ -328,7 +328,9 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                     await page.set_viewport_size({"width": 390, "height": 820})
                     await page.get_by_role("button", name="회의 목록 열기").click()
                     await page.get_by_role("navigation", name="회의 기록").get_by_text(records["meeting-2"]["title"], exact=True).click()
-                await info.click()
+                    await expect(info).to_have_attribute("aria-selected", "true")
+                else:
+                    await info.click()
                 await expect(panel).to_contain_text("연결된 일정이 없어요")
                 await panel.get_by_role("button", name="일정 찾기", exact=True).click()
                 await dialog.get_by_role("button", name=invite["title"], exact=False).click()
@@ -380,7 +382,16 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 await footer.click()
                 related = page.get_by_role("region", name="관련 회의", exact=True)
                 await expect(related).to_be_focused()
-                await expect(related.get_by_role("link", name=records["meeting-2"]["title"])).to_have_attribute("href", "/?meeting=meeting-2&from=archive")
+                link = related.get_by_role("link", name=records["meeting-2"]["title"])
+                if width == 390:
+                    async with page.expect_popup() as opened:
+                        await link.click()
+                    linked = await opened.value
+                    await expect(linked.locator(".meeting-title")).to_have_text(records["meeting-2"]["title"])
+                    await expect(linked.get_by_role("tab", name="회의 정보", exact=True)).to_have_attribute("aria-selected", "true")
+                    await linked.close()
+                else:
+                    await expect(link).to_have_attribute("href", "/?meeting=meeting-2&from=archive")
                 await expect(related).to_contain_text("함께 다룬 주제 · 검증 예산")
                 await expect(page.get_by_role("tab", name="회의 정보", exact=True)).to_have_attribute("aria-selected", "true")
                 await page.get_by_role("tab", name="요약", exact=True).click()

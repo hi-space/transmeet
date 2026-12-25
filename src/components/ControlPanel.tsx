@@ -145,7 +145,7 @@ export default function ControlPanel({
     const first = menuRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')
     if (first) first.focus({ preventScroll: true })
     else menuRef.current?.focus({ preventScroll: true })
-    const dismiss = (event: PointerEvent) => {
+    const dismiss = (event: PointerEvent | FocusEvent) => {
       if (event.target instanceof Node && !containerRef.current?.contains(event.target))
         closeMenu(false)
     }
@@ -155,9 +155,11 @@ export default function ControlPanel({
       closeMenu(true)
     }
     document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
     document.addEventListener('keydown', escape)
     return () => {
       document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
       document.removeEventListener('keydown', escape)
     }
   }, [expanded, closeMenu])
@@ -205,9 +207,6 @@ export default function ControlPanel({
         right: `calc(max(1rem, env(safe-area-inset-right)) + ${anchorInset.right}px)`,
         bottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${anchorInset.bottom + bottomInset}px)`,
         maxWidth: anchorInset.width ? `calc(${anchorInset.width}px - 2rem)` : 'calc(100% - 2rem)',
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) closeMenu(false)
       }}
     >
       <div className={expanded || confirmingEnd ? 'hidden' : 'contents pointer-events-auto'}>

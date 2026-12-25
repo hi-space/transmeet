@@ -68,9 +68,22 @@ def token(access=False):
     ])
 
 
+async def check_mobile_menu_close(page):
+    toggle = page.get_by_role("button", name="녹음 작업 더보기", exact=True)
+    menu = page.get_by_role("group", name="녹음 작업", exact=True)
+    await toggle.tap()
+    await expect(menu).to_be_visible()
+    # A touch can blur the menu item before the toggle receives its click.
+    await toggle.evaluate("""button => button.addEventListener('pointerdown',
+        () => document.activeElement.blur(), {once: true})""")
+    await toggle.tap()
+    await expect(menu).to_have_count(0)
+    await expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
 async def scenario(browser, name, *, width, paused_end=False, disconnected=False, dark=False, narrow=False):
     context = await browser.new_context(
-        viewport={"width": width, "height": 900},
+        viewport={"width": width, "height": 900}, has_touch=width < 1024,
         permissions=["microphone"], color_scheme="dark" if dark else "light",
     )
     # Block registration in the app frame. Playwright's global worker blocker
@@ -183,6 +196,8 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
         await page.wait_for_function("window.__recordingSockets.some(s => s.readyState === 1)")
         start = page.get_by_role("button", name="녹음 시작", exact=True)
         await expect(start).to_be_enabled()
+        if width < 1024:
+            await check_mobile_menu_close(page)
         await start.click()
         pause = page.get_by_role("button", name="녹음 일시정지", exact=True)
         end = page.get_by_role("button", name="회의 종료", exact=True)

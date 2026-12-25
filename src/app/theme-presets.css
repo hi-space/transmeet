@@ -775,6 +775,10 @@
   border-radius: var(--record-radius);
 }
 
+:root:is([data-preset='paper'], [data-preset='navy']) .voice-message + .voice-message {
+  margin-top: 0;
+}
+
 :root[data-preset='paper'] .voice-scroll {
   --message-radius: 0;
   background: rgb(var(--surface-panel));

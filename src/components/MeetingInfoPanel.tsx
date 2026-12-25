@@ -16,6 +16,7 @@ import type { Meeting } from '@/types/meeting'
 export type InfoJump = { meetingId: string; section: 'schedule' | 'related' }
 
 interface Props {
+  mobile: boolean
   onExport: (mode: Exclude<ExportMode, 'all'>) => void
   owner: string
   meeting: Meeting
@@ -31,6 +32,7 @@ const archiveLink = 'meeting-info-control'
 const empty = 'text-xs leading-relaxed text-muted'
 
 export default function MeetingInfoPanel({
+  mobile,
   owner,
   meeting,
   meetings,
@@ -89,6 +91,7 @@ export default function MeetingInfoPanel({
 
   const latest = past[0]
   const lastDecision = latest?.digest?.decisions[0] || latest?.overview
+  const meetingUrl = (id: string) => archiveMeetingUrl(id) + (mobile ? '&tab=info' : '')
   return (
     <div className="flex min-h-0 flex-1 flex-col text-ink">
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas px-3 pb-24 pt-3">
@@ -159,7 +162,7 @@ export default function MeetingInfoPanel({
             {latest ? (
               <>
                 <a
-                  href={archiveMeetingUrl(latest.meetingId)}
+                  href={meetingUrl(latest.meetingId)}
                   target="_blank"
                   rel="noopener"
                   className="block truncate text-sm font-medium hover:underline"
@@ -225,7 +228,7 @@ export default function MeetingInfoPanel({
                   <li key={item.meetingId}>
                     <a
                       aria-label={item.title}
-                      href={archiveMeetingUrl(item.meetingId)}
+                      href={meetingUrl(item.meetingId)}
                       target="_blank"
                       rel="noopener"
                       className="group flex min-h-10 items-center justify-between gap-2 rounded-md hover:bg-subtle"
