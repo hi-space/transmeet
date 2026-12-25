@@ -123,7 +123,11 @@ export default function TagEditor({
           if (!open) onOpen?.()
           setOpen(!open)
         }}
-        className="ui-button min-h-8 gap-1 px-2 py-1 text-xs text-muted"
+        className={
+          inline
+            ? 'ui-button ui-button-secondary min-h-10'
+            : 'ui-button min-h-8 gap-1 px-2 py-1 text-xs text-muted'
+        }
       >
         {children}
       </button>

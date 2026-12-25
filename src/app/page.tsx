@@ -51,7 +51,7 @@ import { iosRecordingChannel, iosRecordingCommand } from '@/lib/iosRecording'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { IMPORT_ACCEPT, useFileImport } from '@/hooks/useFileImport'
 import FileImportStatus from '@/components/FileImportStatus'
-import ExportDialog from '@/components/ExportDialog'
+import ExportDialog, { type ExportMode } from '@/components/ExportDialog'
 import HeldAudioStatus from '@/components/HeldAudioStatus'
 import { useSettings } from '@/hooks/useSettings'
 import { useSummaryResize } from '@/hooks/useSummaryResize'
@@ -1759,7 +1759,7 @@ export default function Home() {
     if (!sendImportAction({ action: 'clearMessages', meetingId: activeMeetingId }))
       setRecordingNotice('서버에 연결되지 않아 대화를 지우지 못했습니다.')
   }, [activeMeetingId, sendImportAction])
-  const [exportOpen, setExportOpen] = useState(false)
+  const [exportMode, setExportMode] = useState<ExportMode | null>(null)
   const activeImports = Object.values(fileImport.imports).filter(
     (item) => item.meetingId === activeMeetingId
   )
@@ -3100,6 +3100,11 @@ export default function Home() {
     }
   }
 
+  const onNotionConnectionChange = () => {
+    reloadSchedule()
+    if (isRecording) retryRecordingSchedule(activeMeetingId)
+  }
+
   const openMeetingInfo = (section: InfoJump['section']) => {
     changeTab('info')
     setInfoJump({ meetingId: activeMeetingId, section })
@@ -3558,6 +3563,7 @@ export default function Home() {
                             meeting={activeMeeting}
                             meetings={meetings}
                             jump={infoJump}
+                            onExport={setExportMode}
                             summarizing={summaryInProgress}
                             onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
                             onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
@@ -3678,7 +3684,7 @@ export default function Home() {
                   wsConnected={wsStatus === 'connected'}
                   audioPrep={activeAudioPrep}
                   onDownloadAudio={handleDownloadAudio}
-                  onExport={() => setExportOpen(true)}
+                  onExport={() => setExportMode('all')}
                   onImportFile={() => importInputRef.current?.click()}
                   onClearMessages={
                     (activeMeeting?.messages.length ?? 0) > 0 ||
@@ -3802,8 +3808,17 @@ export default function Home() {
           <MeetingSidebar {...sidebarProps} />
         </Dialog>
       )}
-      {exportOpen && activeMeeting && (
-        <ExportDialog meeting={activeMeeting} onClose={() => setExportOpen(false)} />
+      {exportMode && activeMeeting && (
+        <ExportDialog
+          key={activeMeeting.id}
+          meeting={activeMeeting}
+          mode={exportMode}
+          onNotionConnectionChange={onNotionConnectionChange}
+          onClose={() => {
+            setExportMode(null)
+            if (exportMode !== 'markdown') reloadSchedule()
+          }}
+        />
       )}
       {clearConfirmOpen && (
         <Dialog labelledBy="clear-messages-title" onClose={() => setClearConfirmOpen(false)}>
@@ -3844,10 +3859,7 @@ export default function Home() {
           onSttSelect={handleSttSelect}
           onPrepareStt={() => prepareSelectedStt()}
           onClose={() => setSettingsOpen(false)}
-          onNotionChange={() => {
-            reloadSchedule()
-            if (isRecording) retryRecordingSchedule(activeMeetingId)
-          }}
+          onNotionChange={onNotionConnectionChange}
           initialTab={settingsTab}
           summaryTemplates={HAS_API ? summaryTemplates : undefined}
         />

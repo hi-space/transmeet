@@ -18,13 +18,17 @@ import Dialog from '@/components/ui/Dialog'
 import Icon from '@/components/ui/Icon'
 import Switch from '@/components/ui/Switch'
 
+export type ExportMode = 'all' | 'notion' | 'markdown'
+
 interface Props {
+  mode: ExportMode
+  onNotionConnectionChange: () => void
   meeting: Meeting
   onClose: () => void
 }
 
 /** 요약·회의록·대화를 Markdown 파일이나 Notion 에 저장한다. */
-export default function ExportDialog({ meeting, onClose }: Props) {
+export default function ExportDialog({ meeting, mode, onNotionConnectionChange, onClose }: Props) {
   const pageUrl = meeting.page?.fullUrl ?? meeting.page?.url // 간결판이 아니라 전체 내용을 저장한다
   const [includeTranscript, setIncludeTranscript] = useState(false)
   // 저장 창은 클릭 직후에만 열 수 있어(사용자 제스처) 페이지는 미리 받아 둔다
@@ -93,7 +97,7 @@ export default function ExportDialog({ meeting, onClose }: Props) {
     <Dialog labelledBy="export-title" onClose={onClose}>
       <div className="ui-panel-header">
         <h2 id="export-title" className="text-sm font-semibold text-ink">
-          회의록 내보내기
+          {mode === 'notion' ? 'Notion에 저장' : '회의록 내보내기'}
         </h2>
         <button type="button" className="ui-icon-button" aria-label="닫기" onClick={onClose}>
           <Icon name="close" />
@@ -127,19 +131,22 @@ export default function ExportDialog({ meeting, onClose }: Props) {
             {error}
           </p>
         )}
-        <button
-          type="button"
-          className="ui-button ui-button-primary min-h-11 w-full"
-          disabled={saving || pageLoading || empty}
-          onClick={save}
-        >
-          <Icon name="download" className="h-4 w-4" />
-          Markdown 파일로 저장
-        </button>
-        {process.env.NEXT_PUBLIC_API_ENDPOINT && (
+        {mode !== 'notion' && (
+          <button
+            type="button"
+            className="ui-button ui-button-primary min-h-11 w-full"
+            disabled={saving || pageLoading || empty}
+            onClick={save}
+          >
+            <Icon name="download" className="h-4 w-4" />
+            Markdown 파일로 저장
+          </button>
+        )}
+        {mode !== 'markdown' && process.env.NEXT_PUBLIC_API_ENDPOINT && (
           <NotionExport
             key={meeting.id}
             meetingId={meeting.id}
+            onConnectionChange={onNotionConnectionChange}
             scheduleExcerpt={excerpt}
             disabled={pageLoading || empty}
             content={() => ({

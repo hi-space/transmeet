@@ -365,6 +365,33 @@
     color: rgb(var(--tab-active-ink));
     background: rgb(var(--tab-active-bg));
   }
+  .meeting-info-nav {
+    @apply grid grid-cols-4 gap-0 rounded-none bg-transparent px-2 py-0;
+  }
+
+  .meeting-info-nav .ui-tab {
+    @apply relative min-h-11 flex-col gap-1 whitespace-nowrap rounded-none px-0 pb-2 pt-1;
+  }
+
+  .meeting-info-nav .ui-tab[aria-selected='true'],
+  .dark .meeting-info-nav .ui-tab[aria-selected='true'] {
+    @apply bg-transparent shadow-none;
+    color: rgb(var(--ink));
+  }
+
+  .meeting-info-nav .ui-tab[aria-selected='true']::after {
+    content: '';
+    @apply absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary dark:bg-accent-400;
+  }
+
+  .meeting-info-sheet {
+    @apply mx-auto w-full max-w-2xl border border-subtle bg-panel p-4;
+    border-radius: var(--panel-radius);
+  }
+
+  .meeting-info-title {
+    @apply break-words text-base font-semibold tracking-tight text-ink;
+  }
 
   .ui-badge {
     @apply inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[0.6875rem] font-medium;

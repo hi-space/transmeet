@@ -124,13 +124,34 @@ async def check(browser, width):
 
     await page.route("**/__ui_api/**", api)
     await context.route("https://api.notion.com/**", consent)
-    await page.goto(BASE + "/?meeting=m1", wait_until="domcontentloaded", timeout=60_000)
-    await expect(page.get_by_text("First words.", exact=True)).to_be_visible(timeout=30_000)
+    await page.goto(BASE + "/?meeting=m1&from=archive", wait_until="domcontentloaded", timeout=60_000)
+    await expect(page.get_by_role("tabpanel", name="요약", exact=True)).to_contain_text("출시 연기")
+
+    # The recorder shortcut still offers both formats.
+    await page.get_by_role("button", name="녹음 작업 더보기").click()
+    await page.get_by_role("button", name="회의록 내보내기").click()
+    dialog = page.get_by_role("dialog")
+    await expect(dialog.get_by_role("button", name="Markdown 파일로 저장")).to_be_visible()
+    await expect(dialog.get_by_text("토큰으로 연결")).to_be_visible()
+    await dialog.get_by_role("button", name="닫기").click()
+
+    await page.get_by_role("tab", name="회의 정보", exact=True).click()
+    toolbar = page.get_by_role("group", name="회의록 저장 및 내보내기")
+    await toolbar.get_by_role("button", name="회의록 내보내기").click()
+    await expect(dialog.get_by_text("토큰으로 연결")).to_have_count(0)
+    await page.evaluate("window.showSaveFilePicker = undefined")
+    async with page.expect_download() as download_event:
+        await dialog.get_by_role("button", name="Markdown 파일로 저장").click()
+    download = await download_event.value
+    assert download.suggested_filename.endswith(".md")
+    assert "출시 연기" in (await download.path()).read_text()
+    await expect(dialog).to_have_count(0)
 
     async def open_export():
-        await page.get_by_role("button", name="녹음 작업 더보기").click()
-        await page.get_by_role("button", name="회의록 내보내기").click()
-        return page.get_by_role("dialog")
+        await toolbar.get_by_role("button", name="Notion에 저장").click()
+        notion = page.get_by_role("dialog", name="Notion에 저장")
+        await expect(notion.get_by_role("button", name="Markdown 파일로 저장")).to_have_count(0)
+        return notion
 
     dialog = await open_export()
     await dialog.get_by_text("토큰으로 연결").click()

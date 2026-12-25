@@ -29,6 +29,7 @@ function describeParent({ title, place }: NotionDestination): string {
 const POLL_MS = 2_000
 
 interface Props {
+  onConnectionChange: () => void
   meetingId: string
   scheduleExcerpt: string
   disabled: boolean
@@ -55,7 +56,13 @@ function Option({
 }
 
 /** 내보내기 창의 Notion 저장. 쓰기는 서버가 이어서 하므로 창을 닫아도 계속된다. */
-export default function NotionExport({ meetingId, scheduleExcerpt, disabled, content }: Props) {
+export default function NotionExport({
+  meetingId,
+  scheduleExcerpt,
+  disabled,
+  content,
+  onConnectionChange,
+}: Props) {
   const [connection, setConnection] = useState<NotionConnection>()
   const [record, setRecord] = useState<NotionRecord>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -205,7 +212,13 @@ export default function NotionExport({ meetingId, scheduleExcerpt, disabled, con
   }
   if (!connection.connected) {
     return setup || connection.oauth ? (
-      <NotionSetting initial={connection} onChange={setConnection} />
+      <NotionSetting
+        initial={connection}
+        onChange={(next) => {
+          setConnection(next)
+          onConnectionChange()
+        }}
+      />
     ) : (
       <button
         type="button"

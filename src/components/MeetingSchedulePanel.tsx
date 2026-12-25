@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Icon from '@/components/ui/Icon'
-import NotionSchedule from '@/components/NotionSchedule'
+import NotionSchedule, { scheduleTime } from '@/components/NotionSchedule'
 import { api, apiErrorMessage } from '@/lib/api'
 import { spokenMessages } from '@/lib/notes'
 import { scheduleExcerpt } from '@/lib/scheduleExcerpt'
@@ -108,21 +108,52 @@ export default function MeetingSchedulePanel(props: Props) {
 
   const message = searching ? '당시 녹음 시각으로 일정을 찾는 중…' : lookupMessage(props)
   return (
-    <section aria-label="Notion 회의 일정" className="space-y-2">
-      <h2 className="text-sm font-semibold text-ink">Notion 일정</h2>
+    <section aria-label="Notion 회의 일정" className="space-y-4">
+      <h2 className="meeting-info-title">Notion 일정</h2>
       {selected && (
-        <a
-          href={selected.url}
-          target="_blank"
-          rel="noreferrer"
-          className="block break-words text-sm font-medium text-ink underline"
-          aria-label={'연결된 일정 · ' + selected.title}
-        >
-          {selected.title}
-        </a>
+        <div className="rounded-lg border-l-2 border-primary bg-subtle px-3 py-3">
+          <a
+            href={selected.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={'연결된 일정 · ' + selected.title}
+            className="group flex items-start justify-between gap-2 text-sm font-semibold leading-5 text-ink"
+          >
+            <span className="min-w-0 break-words group-hover:underline">{selected.title}</span>
+            <Icon
+              name="arrowUpRight"
+              className="mt-0.5 h-3.5 w-3.5 text-accent-700 dark:text-accent-300"
+            />
+          </a>
+          {(selected.startsAt || selected.invitees.length > 0 || selected.purpose) && (
+            <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-xs leading-relaxed">
+              {selected.startsAt && (
+                <>
+                  <dt className="text-muted">일정 시간</dt>
+                  <dd>{scheduleTime(selected.startsAt, selected.endsAt)}</dd>
+                </>
+              )}
+              {selected.invitees.length > 0 && (
+                <>
+                  <dt className="text-muted">참석 예정자</dt>
+                  <dd className="break-words">{selected.invitees.join(', ')}</dd>
+                </>
+              )}
+              {selected.purpose && (
+                <>
+                  <dt className="text-muted">초대 목적</dt>
+                  <dd className="whitespace-pre-line break-words">{selected.purpose}</dd>
+                </>
+              )}
+            </dl>
+          )}
+        </div>
       )}
       {message && (
-        <p role="status" className="text-xs text-muted">
+        <p
+          role="status"
+          className="rounded-lg bg-subtle px-3 py-2.5 text-xs leading-relaxed text-muted"
+        >
           {message}
         </p>
       )}
@@ -151,10 +182,11 @@ export default function MeetingSchedulePanel(props: Props) {
                 <div className="space-y-1.5 text-xs text-muted">
                   <button
                     type="button"
-                    className="ui-button ui-button-secondary"
+                    className="ui-button ui-button-tinted min-h-10"
                     disabled={searching || props.messagesLoading}
                     onClick={() => void findPast()}
                   >
+                    <Icon name="search" className="h-3.5 w-3.5" />
                     {past || selected ? '녹음 시각으로 다시 찾기' : '녹음 시각으로 일정 찾기'}
                   </button>
                   {past && (

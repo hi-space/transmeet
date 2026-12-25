@@ -5,7 +5,7 @@ import { api, apiErrorMessage } from '@/lib/api'
 import NotionPicker from '@/components/NotionPicker'
 import type { MeetingSchedule } from '@/types/schedule'
 
-function scheduleTime(start: string, end?: string) {
+export function scheduleTime(start: string, end?: string) {
   const format = new Intl.DateTimeFormat('ko-KR', {
     month: 'short',
     day: 'numeric',
@@ -68,20 +68,11 @@ export default function NotionSchedule({
     }
   }
   return (
-    <fieldset disabled={saving || disabled} className="mt-1 space-y-1.5 text-xs">
-      {selected && (
-        <div className="space-y-0.5 break-words text-muted">
-          {selected.startsAt && (
-            <p>일정 시간 · {scheduleTime(selected.startsAt, selected.endsAt)}</p>
-          )}
-          {selected.invitees.length > 0 && <p>참석 예정자 · {selected.invitees.join(', ')}</p>}
-          {selected.purpose && <p>초대 목적 · {selected.purpose}</p>}
-        </div>
-      )}
+    <fieldset disabled={saving || disabled} className="space-y-2 text-xs">
       {candidates
         .filter((c) => c.id !== selected?.id)
         .map((candidate) => (
-          <div key={candidate.id} className="flex items-center gap-2">
+          <div key={candidate.id} className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() =>
@@ -89,43 +80,51 @@ export default function NotionSchedule({
                   preview ? { url: candidate.url, entryId: candidate.id } : { id: candidate.id }
                 )
               }
-              className="ui-button min-w-0 flex-1 justify-start px-2 py-1 text-left"
+              className="ui-button ui-button-secondary min-h-10 min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
             >
-              {candidate.title}
-              {candidate.startsAt && ' · ' + scheduleTime(candidate.startsAt, candidate.endsAt)}
+              <span className="max-w-full break-words font-semibold">{candidate.title}</span>
+              {candidate.startsAt && (
+                <span className="text-muted">
+                  {scheduleTime(candidate.startsAt, candidate.endsAt)}
+                </span>
+              )}
             </button>
             <a
               href={candidate.url}
               target="_blank"
               rel="noreferrer"
-              className="text-muted underline"
+              className="ui-button min-h-10 px-2 text-muted underline"
               aria-label={candidate.title + ' 원본 열기'}
             >
               원본
             </a>
           </div>
         ))}
-      {picking ? (
-        <NotionPicker
-          forSchedule
-          oauth={false}
-          onCancel={() => setPicking(false)}
-          onPick={(url) => choose({ url })}
-        />
-      ) : (
-        <button
-          className="ui-button ui-button-tinted"
-          type="button"
-          onClick={() => setPicking(true)}
-        >
-          페이지 제목·링크로 찾기
-        </button>
-      )}
-      {selected && (
-        <button type="button" className="ui-button" onClick={() => void choose({ id: null })}>
-          일정 연결 해제
-        </button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {picking ? (
+          <div className="w-full min-w-0">
+            <NotionPicker
+              forSchedule
+              oauth={false}
+              onCancel={() => setPicking(false)}
+              onPick={(url) => choose({ url })}
+            />
+          </div>
+        ) : (
+          <button
+            className="ui-button ui-button-secondary min-h-10"
+            type="button"
+            onClick={() => setPicking(true)}
+          >
+            페이지 제목·링크로 찾기
+          </button>
+        )}
+        {selected && (
+          <button type="button" className="ui-button" onClick={() => void choose({ id: null })}>
+            일정 연결 해제
+          </button>
+        )}
+      </div>
       {error && (
         <p role="alert" className="text-red-600 dark:text-red-400">
           {error}

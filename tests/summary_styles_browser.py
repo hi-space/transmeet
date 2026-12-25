@@ -240,12 +240,28 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await event({"type": "schedule_updated", "schedule": schedule_state})
             await expect(header.get_by_role("button")).to_contain_text("고객 킥오프")
             await expect(page.get_by_role("tabpanel", name="내 메모")).to_be_visible()
-            await expect(header.get_by_text("참석 예정자 · 박서연")).to_have_count(0)
+            await expect(header.get_by_text("박서연")).to_have_count(0)
             await header.get_by_role("button").click()
             await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
-            await expect(panel).to_contain_text("참석 예정자 · 박서연")
-            await expect(panel).to_contain_text("초대 목적 · 일정 협의")
+            await expect(panel.locator("dt").filter(has_text="참석 예정자").locator("+ dd")).to_have_text("박서연")
+            await expect(panel.locator("dt").filter(has_text="초대 목적").locator("+ dd")).to_have_text("일정 협의")
             await expect(panel).to_contain_text("일정 시간")
+            # A long invitation scrolls within the sheet, leaving every menu and export action in place.
+            long_invite = {**schedule, "purpose": "\n".join(f"초대 안건 {i}" for i in range(80))}
+            await event({"type": "schedule_updated", "schedule": {**schedule_state, "selected": long_invite}})
+            for width in (390, 1280):
+                await page.set_viewport_size({"width": width, "height": 820})
+                details = page.get_by_role("tabpanel", name="일정", exact=True)
+                await expect(details).to_contain_text("초대 안건 79")
+                nav = page.get_by_role("tablist", name="회의 정보 항목")
+                save = page.get_by_role("button", name="Notion에 저장", exact=True)
+                before = [await nav.bounding_box(), await save.bounding_box()]
+                assert await details.evaluate("el => { el.scrollTop = el.scrollHeight; return el.scrollTop > 0 }")
+                assert before == [await nav.bounding_box(), await save.bounding_box()]
+                await nav.get_by_role("tab", name="관련 회의").click()
+                await header.get_by_role("button").click()
+                await expect(details).to_be_focused()
+                assert await details.evaluate("el => el.scrollTop === 0")
             assert not await summary_requests()
         elif name == "schedule":
             panel = page.get_by_role("region", name="Notion 회의 일정")
@@ -264,7 +280,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 assert abs(before["y"] - after["y"]) < 2
                 await footer.click()
                 related = page.get_by_role("region", name="관련 회의", exact=True)
-                await expect(related).to_be_focused()
+                await expect(page.get_by_role("tabpanel", name="관련 회의", exact=True)).to_be_focused()
                 await expect(related.get_by_role("link", name=records["meeting-2"]["title"])).to_have_attribute("href", "/?meeting=meeting-2&from=archive")
                 await expect(related).to_contain_text("함께 다룬 주제 · 검증 예산")
                 await expect(page.get_by_role("tab", name="회의 정보", exact=True)).to_have_attribute("aria-selected", "true")
@@ -275,6 +291,10 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await panel.get_by_role("button", name="다시 찾기", exact=True).click()
             await expect(panel).to_contain_text("연결된 일정이 없어요")
             await panel.get_by_role("button", name="녹음 시각으로 일정 찾기", exact=True).click()
+            await expect(panel).to_contain_text("첫 발언 시각 기준")
+            nav = page.get_by_role("tablist", name="회의 정보 항목")
+            await nav.get_by_role("tab", name="태그").click()
+            await nav.get_by_role("tab", name="일정", exact=True).click()
             await expect(panel).to_contain_text("첫 발언 시각 기준")
 
             await panel.get_by_role("button", name="고객 킥오프", exact=False).click()

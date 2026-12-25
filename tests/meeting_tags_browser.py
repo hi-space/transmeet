@@ -25,10 +25,10 @@ async def until(read, wanted):
 
 async def scenario(browser, width, dark):
     context = await browser.new_context(viewport={"width": width, "height": 800})
-    settings = json.dumps({"theme": "dark" if dark else "light"})
+    theme = json.dumps({"mode": "dark" if dark else "light"})
     await context.add_init_script(
         "delete Navigator.prototype.serviceWorker;"
-        f"localStorage.setItem('transmeet-settings', JSON.stringify({settings}));"
+        f"localStorage.setItem('transmeet-theme', JSON.stringify({theme}));"
     )
     page = await context.new_page()
     errors = []
@@ -100,6 +100,14 @@ async def scenario(browser, width, dark):
           return range.getClientRects().length === 1 && label.scrollWidth <= label.clientWidth + 1;
         })""")
     await info.click()
+    assert await page.locator("html").evaluate("el => el.classList.contains('dark')") == dark
+    nav = page.get_by_role("tablist", name="회의 정보 항목")
+    toolbar = page.get_by_role("group", name="회의록 저장 및 내보내기")
+    start = await nav.bounding_box()
+    toolbar_start = await toolbar.bounding_box()
+    assert archive == [], "Schedule view must not download the archive"
+    await nav.get_by_role("tab", name="일정", exact=True).press("ArrowRight")
+    await expect(nav.get_by_role("tab", name="태그")).to_be_focused()
     await expect(trigger).to_be_visible()
     dialog = page.get_by_role("dialog", name="태그 편집")
     options = dialog.get_by_role("option")
@@ -129,10 +137,11 @@ async def scenario(browser, width, dark):
     await until(lambda: tags[-1] if tags else None, {"topics": ["내부", "상담 챗봇"]})
     await page.screenshot(path=str(ARTIFACTS / f"tags-{width}.png"))
 
-    # A one-letter typo offers the existing name first. Choosing it opens the last meetings.
+    # A one-letter typo offers the existing name first. The past section then shows that group.
     await box.fill("새봄물상건설")
     await expect(options).to_have_text(["새봄물산건설", "‘새봄물상건설’ 새로 추가"])
     await box.press("Enter")
+    await nav.get_by_role("tab", name="지난 회의").click()
     await expect(past).to_be_visible()
     await expect(past.get_by_text("관로 데이터를 먼저 모으기로 함")).to_be_visible()
     await expect(past.get_by_text("장비 목록을 확정함")).to_be_hidden()
@@ -144,6 +153,10 @@ async def scenario(browser, width, dark):
     await expect(past.get_by_text("장비 목록을 확정함")).to_be_visible()
     await expect(past.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
 
+    assert await nav.bounding_box() == start
+    assert await toolbar.bounding_box() == toolbar_start
+    await nav.get_by_role("tab", name="태그").click()
+
     # Escape changes nothing. A new name is added, then removal restores the automatic title.
     await trigger.click()
     await box.press("Escape")
@@ -151,7 +164,9 @@ async def scenario(browser, width, dark):
     await trigger.click()
     await box.fill("푸른로봇")
     await options.last.click()
+    await nav.get_by_role("tab", name="지난 회의").click()
     await expect(past).to_contain_text("같은 그룹의 지난 회의가 없어요.")
+    await nav.get_by_role("tab", name="태그").click()
     await trigger.click()
     await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)
