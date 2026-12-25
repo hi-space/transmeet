@@ -455,7 +455,7 @@ function setup() {
     const key = 'u1|meeting#m1'
     const selected = { id, url, title: '고객 회의', startsAt: '', purpose: '', invitees: [], source: { kind: 'page', id: PAGE } }
     store.set(key, { ...store.get(key), userId: 'u1', sk: 'meeting#m1',
-      schedule: { connectionId, revision: 'r', selectedId: id, candidates: id ? [selected] : [], manual: true } })
+      schedule: { connectionId, revision: 'r', selectedId: id, titleApplied: !!id, candidates: id ? [selected] : [], manual: true } })
   }
   const work = async () => {
     const original = console.error
@@ -511,6 +511,24 @@ test('disconnecting while a location is being checked does not bring the token b
   app.server.intercept = () => void app.store.delete('u1|connection')
   assert.equal((await app.call('PUT', MEETING, { targetUrl: link(PAGE) })).status, 409)
   assert.equal(app.store.size, 0)
+})
+
+test('the default export content belongs to the user and survives a Notion reconnect', async () => {
+  const app = setup()
+  const read = async (user = 'u1') =>
+    (await app.call('GET', ME, undefined, user, undefined, { exportPreference: '1' })).body.exportContent
+  assert.equal(await read(), undefined)
+  app.store.set('u1|export-content', { userId: 'u1', sk: 'export-content', exportContent: 'both' })
+  assert.equal(await read(), undefined)
+  for (const exportContent of ['summary', 'minutes']) {
+    assert.equal((await app.call('PUT', ME, { exportContent })).status, 204)
+    assert.equal(await read(), exportContent)
+  }
+  assert.equal((await app.call('PUT', ME, { exportContent: 'both' })).status, 400)
+  assert.equal(await read('u2'), undefined)
+  await app.call('PUT', ME, { token: TOKEN })
+  await app.call('DELETE', ME)
+  assert.equal(await read(), 'minutes')
 })
 
 test('a meeting becomes one toggle at the end of the page with the transcript nested', async () => {

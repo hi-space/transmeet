@@ -591,6 +591,8 @@ export class TransmeetStack extends cdk.Stack {
     });
     summarizeFn.addEnvironment('NOTION_FUNCTION', NOTION_FUNCTION);
     notionFn.grantInvoke(summarizeFn);
+    meetingsFn.addEnvironment('NOTION_FUNCTION', NOTION_FUNCTION);
+    notionFn.grantInvoke(meetingsFn);
     const notionIntegration = new apigateway.LambdaIntegration(notionFn);
     const meNotionResource = meResource.addResource('notion');
     for (const method of ['GET', 'PUT', 'DELETE']) {

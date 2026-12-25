@@ -164,10 +164,13 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 assert body["revision"] == state["revision"]
                 if "id" in body and body["id"] is None:
                     state.pop("selected", None)
+                    state.pop("meetingTitle", None)
                 else:
                     assert body.get("url") == invite["url"]
                     assert body.get("entryId", invite["id"]) == invite["id"]
                     state["selected"] = invite
+                    state["meetingTitle"] = invite["title"]
+                    records[path.split("/")[2]]["title"] = invite["title"]
                 state["revision"] += "x"
             result = state
         elif request.method == "GET" and path == "/meetings":
@@ -265,8 +268,9 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(detail.get_by_role("button", name="고객 킥오프", exact=False)).to_be_visible()
             await detail.get_by_role("button", name="닫기").click()
             await page.get_by_role("tab", name="메모", exact=True).click()
-            schedule_state.update(revision="r2", selected=schedule)
+            schedule_state.update(revision="r2", selected=schedule, meetingTitle=schedule["title"])
             await event({"type": "schedule_updated", "schedule": schedule_state})
+            await expect(page.get_by_role("button", name="고객 킥오프 제목 편집")).to_be_visible()
             await expect(header.get_by_role("button")).to_contain_text("고객 킥오프")
             await expect(page.get_by_role("tabpanel", name="메모")).to_be_visible()
             await expect(header.get_by_text("박서연")).to_have_count(0)
@@ -402,6 +406,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(panel.get_by_role("progressbar", name="선택한 Notion 페이지에서 일정 정보를 읽고 연결하는 중…")).to_be_visible()
             select_gate.set()
             await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(page.get_by_role("button", name="고객 킥오프 제목 편집")).to_be_visible()
             await expect(panel.get_by_role("progressbar")).to_have_count(0)
             await panel.get_by_role("button", name="상세", exact=True).click()
             await expect(detail.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()

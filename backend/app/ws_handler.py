@@ -1780,9 +1780,10 @@ async def _generate_title_if_default(
                 TableName=config.MEETINGS_TABLE,
                 Key={"meetingId": {"S": meeting_id}},
                 UpdateExpression="SET title = :t, #updatedAt = :u",
-                ConditionExpression=MEETING_EXISTS,
+                ConditionExpression=MEETING_EXISTS + " AND (attribute_not_exists(title) OR title = :before) AND attribute_not_exists(notionScheduleTitle)",
                 ExpressionAttributeNames={"#updatedAt": "updatedAt"},
                 ExpressionAttributeValues={
+                    ":before": {"S": current_title},
                     ":t": {"S": title},
                     ":u": {"S": _iso_now()},
                 },
@@ -1790,7 +1791,7 @@ async def _generate_title_if_default(
         return title
     except Exception as e:
         if _is_condition_failed(e):
-            logger.warning("[title] Skipped save — meeting does not exist: meeting_id=%s", meeting_id)
+            logger.warning("[title] Skipped save after meeting changed or was deleted: meeting_id=%s", meeting_id)
             return None
         logger.exception("[title] auto-generate failed for meeting_id=%s", meeting_id)
         return None
@@ -1837,7 +1838,7 @@ async def _stream_summary(
         async with dynamodb_client() as ddb:
             meta = await ddb.get_item(
                 TableName=config.MEETINGS_TABLE, Key={"meetingId": {"S": meeting_id}},
-                ProjectionExpression="title, summaryStyle, userId, manualScheduleRevision", ConsistentRead=True,
+                ProjectionExpression="title, summaryStyle, userId, manualScheduleRevision, notionScheduleTitle", ConsistentRead=True,
             )
             messages = inline_messages or await message_store.load_messages(ddb, meeting_id)
         item = meta.get("Item", {})
@@ -1872,6 +1873,11 @@ async def _stream_summary(
             await asyncio.wait(list(_pending_uploads[meeting_id]), timeout=1)
         revision = item.get("manualScheduleRevision")
         schedule = await resolve_schedule(meeting_id, item.get("userId", {}).get("S", ""), transcript, live, time_zone)
+        linked_title = (schedule or {}).get("meetingTitle")
+        if not linked_title and "notionScheduleTitle" in item:
+            linked_title = item.get("title", {}).get("S")
+        if linked_title:
+            current_title = linked_title
         header = schedule_header(schedule)
         user_prompt = build_summary_prompt(current_title, transcript, style, custom, schedule)
         summary_model_id = config.SUMMARY_MODEL_ID or model_id
@@ -1960,7 +1966,9 @@ async def _stream_summary(
                             "error": "미팅이 삭제되어 요약을 저장하지 못했습니다"})
                 return None
 
-        new_title = prepared_title or await _generate_title_if_default(meeting_id, current_title, lines)
+        new_title = linked_title or prepared_title
+        if not new_title and not (schedule or {}).get("title"):
+            new_title = await _generate_title_if_default(meeting_id, current_title, lines)
 
         done_payload: Dict[str, Any] = {
             "type": "summary_stream", "phase": "done", "meetingId": meeting_id,
@@ -1984,16 +1992,16 @@ async def _stream_summary(
 
 # ─── 녹음 다운로드 · 미팅 종료 ────────────────────────────────────────────────
 
-async def _meeting_meta(meeting_id: str) -> tuple[str, str]:
-    """(제목, 생성 시각)."""
+async def _meeting_meta(meeting_id: str) -> tuple[str, str, bool]:
+    """(제목, 생성 시각, Notion 일정 제목 적용 여부)."""
     async with dynamodb_client() as ddb:
         result = await ddb.get_item(
             TableName=config.MEETINGS_TABLE,
             Key={"meetingId": {"S": meeting_id}},
-            ProjectionExpression="title, createdAt",
+            ProjectionExpression="title, createdAt, notionScheduleTitle", ConsistentRead=True,
         )
     item = result.get("Item", {})
-    return item.get("title", {}).get("S", ""), item.get("createdAt", {}).get("S", "")
+    return item.get("title", {}).get("S", ""), item.get("createdAt", {}).get("S", ""), "notionScheduleTitle" in item
 
 
 def _audio_filename(title: str) -> str:
@@ -2016,7 +2024,7 @@ async def _merged_audio_url(meeting_id: str, title: str, expires: int) -> Option
 
 
 async def _prepare_audio(send, meeting_id: str) -> None:
-    title, _ = await _meeting_meta(meeting_id)
+    title, _, _ = await _meeting_meta(meeting_id)
     url = await _merged_audio_url(meeting_id, title, DOWNLOAD_URL_EXPIRES)
     if url:
         await send({"type": "audio_ready", "meetingId": meeting_id, "url": url})
@@ -2081,7 +2089,7 @@ async def _send_end_email(state: ConnectionState, meeting_id: str, summary: Opti
     if not await _claim_email_send(meeting_id):
         return "already_sent"
     try:
-        title, created_at = await _meeting_meta(meeting_id)
+        title, created_at, _ = await _meeting_meta(meeting_id)
         audio_url = await _merged_audio_url(meeting_id, title, mailer.EMAIL_AUDIO_URL_EXPIRES)
         mail = mailer.build_meeting_email(
             title=title,
@@ -2143,9 +2151,9 @@ async def _end_meeting(
 
         # 새 회의의 날짜형 제목이 페이지에 고정되지 않도록 짧은 제목 생성만 먼저 한다.
         # 요약에도 결과를 넘겨 같은 제목을 사용하고, 제목 생성 실패는 페이지를 막지 않는다.
-        title, _ = await _meeting_meta(meeting_id)
+        title, _, has_schedule_title = await _meeting_meta(meeting_id)
         prepared_title = None
-        if needs_title(title):
+        if not has_schedule_title and needs_title(title):
             try:
                 async with dynamodb_client() as ddb:
                     messages = await message_store.load_messages(ddb, meeting_id)

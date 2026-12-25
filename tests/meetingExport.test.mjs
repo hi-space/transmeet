@@ -76,6 +76,18 @@ test('the transcript is left out unless requested', () => {
   assert.doesNotMatch(text, /## 회의록/)
 })
 
+test('Notion includes the published minutes link and sends only the selected bodies', () => {
+  const exportContent = (content, page = meeting.page) => buildMeetingMarkdown({
+    meeting: { ...meeting, page }, pageMarkdown: '회의록 본문', omitTitle: true, includeTranscript: false, content,
+  })
+  assert.match(exportContent('summary'), /출시 연기/)
+  assert.ok(exportContent('summary').includes(meeting.page.url))
+  assert.doesNotMatch(exportContent('summary'), /## 회의록|회의록 본문/)
+  assert.doesNotMatch(exportContent('summary', null), /회의록|example\.com/)
+  assert.match(exportContent('minutes'), /회의록 본문/)
+  assert.doesNotMatch(exportContent('minutes'), /요약|출시 연기/)
+})
+
 test('headings already deep enough are kept', () => {
   assert.equal(nestHeadings('### a\n#### b'), '### a\n#### b')
   assert.equal(nestHeadings('본문 #태그'), '본문 #태그')

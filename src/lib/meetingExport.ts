@@ -1,4 +1,5 @@
 import type { Meeting, Message } from '@/types/meeting'
+import type { NotionExportContent } from '@/types/notion'
 
 /** 회의 하나를 Markdown 문서로 만든다. 요약·회의록·대화가 같은 형식으로 들어간다. */
 export interface MeetingExportOptions {
@@ -7,6 +8,7 @@ export interface MeetingExportOptions {
   includeTranscript: boolean
   /** 제목을 따로 쓰는 곳(Notion 토글·페이지 제목)에 넣을 때 */
   omitTitle?: boolean
+  content?: NotionExportContent
 }
 
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -71,17 +73,20 @@ export function buildMeetingMarkdown({
   pageMarkdown,
   includeTranscript,
   omitTitle,
+  content,
 }: MeetingExportOptions): string {
   const started = dateParts(meeting.startedAt)
   const title = meeting.title.trim() || '제목 없는 회의'
   const info = [
     started && `- 일시: ${started.date} ${started.time}`,
-    meeting.page && `- 회의록: ${meeting.page.url}`,
+    meeting.page?.url && `- 회의록: ${meeting.page.url}`,
   ].filter(Boolean)
   const sections: string[] = omitTitle ? [] : [`# ${title}`]
   if (info.length) sections.push(info.join('\n'))
-  if (meeting.summary?.trim()) sections.push(`## 요약\n\n${nestHeadings(meeting.summary)}`)
-  if (pageMarkdown?.trim()) sections.push(`## 회의록\n\n${nestHeadings(pageMarkdown)}`)
+  if (content !== 'minutes' && meeting.summary?.trim())
+    sections.push(`## 요약\n\n${nestHeadings(meeting.summary)}`)
+  if (content !== 'summary' && pageMarkdown?.trim())
+    sections.push(`## 회의록\n\n${nestHeadings(pageMarkdown)}`)
   if (includeTranscript) {
     const transcript = transcriptMarkdown(meeting.messages)
     if (transcript) sections.push(`## 대화\n\n${transcript}`)

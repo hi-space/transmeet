@@ -13,7 +13,7 @@ import {
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import type { ResolveSchedule, ScheduleSettings } from './scheduleStore'
-import type { NotionPlace } from '../../../src/types/notion'
+import { isNotionExportContent, type NotionPlace } from '../../../src/types/notion'
 import { callerId, ownsMeeting } from '../shared/owner'
 import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
 import { createNotion, NotionError, type Notion, type NotionPage } from './client'
@@ -38,8 +38,9 @@ import {
 } from './target'
 
 // 회의록을 사용자의 Notion 에 저장한다.
-//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }
+//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }. exportPreference=1 이면 저장할 내용도 반환
 //   PUT    /me/notion             { token?, targetUrl? } → 같은 모양. 둘 다 Notion 에 확인한 뒤 저장한다
+//   PUT    /me/notion             { exportContent } → 204. 사용자별 내보내기 기본값
 //   DELETE /me/notion             → 204
 //   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글
 //   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
@@ -59,6 +60,7 @@ const lambda = new LambdaClient({ region: REGION })
 
 const TABLE = process.env.NOTION_TABLE
 const CONNECTION = 'connection'
+const EXPORT_PREFERENCE = 'export-content'
 const OAUTH_STATE = 'oauth-state'
 const OAUTH_STATE_MS = 10 * 60_000
 const meetingKey = (meetingId: string) => `meeting#${meetingId}`
@@ -893,7 +895,26 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
   }
 
   if (event.resource === '/me/notion') {
-    if (method === 'GET') return respond(200, await publicConnection(await loadConnection(userId)))
+    if (method === 'GET') {
+      const [connection, preference] = await Promise.all([
+        loadConnection(userId).then(publicConnection),
+        event.queryStringParameters?.exportPreference === '1'
+          ? ddb.send(new GetCommand({
+              TableName: TABLE, Key: { userId, sk: EXPORT_PREFERENCE }, ConsistentRead: true,
+            }))
+          : undefined,
+      ])
+      const exportContent = preference?.Item?.exportContent
+      return respond(200, { ...connection, ...(isNotionExportContent(exportContent) && { exportContent }) })
+    }
+    if (method === 'PUT' && 'exportContent' in input) {
+      if (!isNotionExportContent(input.exportContent))
+        throw new UserError(400, '저장할 내용을 선택해 주세요.')
+      await ddb.send(new PutCommand({
+        TableName: TABLE, Item: { userId, sk: EXPORT_PREFERENCE, exportContent: input.exportContent },
+      }))
+      return respond(204)
+    }
     if (method === 'PUT') return respond(200, await saveConnection(userId, input))
     if (method === 'DELETE') {
       await disconnect(userId)
@@ -933,7 +954,7 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
 export async function handler(
   event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule },
   context: Context
-): Promise<APIGatewayProxyResult | void | import('../../../src/types/schedule').ScheduleEntry |
+): Promise<APIGatewayProxyResult | void | (import('../../../src/types/schedule').ScheduleEntry & { meetingTitle?: string }) |
   import('../../../src/types/schedule').MeetingSchedule | null> {
   // API Gateway 이벤트의 최상위 키는 요청자가 정할 수 없어 HTTP 로 작업을 흉내 낼 수 없다
   if ('scheduleWarm' in event) {
@@ -949,7 +970,7 @@ export async function handler(
     if (!store) return live ? { connected: false, candidates: [] } : null
     const schedule = input.mode === 'saved' || input.mode === 'snapshot'
       ? await store.get(input.meetingId) : await store.resolve(input)
-    return live ? schedule : schedule.selected ?? null
+    return live ? schedule : schedule.selected ? { ...schedule.selected, meetingTitle: schedule.meetingTitle } : null
   }
   if ('notionJob' in event) return runExport(event.notionJob, context)
   try {

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { Meeting } from '@/types/meeting'
+import type { NotionExportContent } from '@/types/notion'
 import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
 import {
@@ -31,28 +32,32 @@ interface Props {
 export default function ExportDialog({ meeting, mode, onNotionConnectionChange, onClose }: Props) {
   const pageUrl = meeting.page?.fullUrl ?? meeting.page?.url // 간결판이 아니라 전체 내용을 저장한다
   const [includeTranscript, setIncludeTranscript] = useState(false)
+  const hasSummary = !!meeting.summary?.trim()
+  const [notionPreference, setNotionPreference] = useState<NotionExportContent>()
+  const notionContent = notionPreference ?? (!hasSummary && pageUrl ? 'minutes' : 'summary')
+  const exportPageUrl = mode !== 'notion' || notionContent !== 'summary' ? pageUrl : undefined
   // 저장 창은 클릭 직후에만 열 수 있어(사용자 제스처) 페이지는 미리 받아 둔다
-  const [page, setPage] = useState<{ text?: string; failed?: boolean }>({})
+  const [loadedPage, setPage] = useState<{ url: string; text?: string; failed?: boolean }>()
+  const page = loadedPage?.url === exportPageUrl ? loadedPage : undefined
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setPage({})
-    if (!pageUrl) return
+    if (!exportPageUrl) return
     const controller = new AbortController()
-    fetchPageHtml(pageUrl, controller.signal)
+    fetchPageHtml(exportPageUrl, controller.signal)
       .then((html) => {
-        if (!controller.signal.aborted) setPage({ text: htmlToMarkdown(html) })
+        if (!controller.signal.aborted) setPage({ url: exportPageUrl, text: htmlToMarkdown(html) })
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
         console.error('Failed to load page for export:', cause)
-        setPage({ failed: true })
+        setPage({ url: exportPageUrl, failed: true })
       })
     return () => controller.abort()
-  }, [pageUrl])
+  }, [exportPageUrl])
 
-  const pageLoading = !!pageUrl && page.text === undefined && !page.failed
+  const pageLoading = !!exportPageUrl && page?.text === undefined && !page?.failed
   const excerpt = useMemo(
     () =>
       scheduleExcerpt(
@@ -63,13 +68,38 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
     [meeting.messages]
   )
   const hasTranscript = meeting.messages.length > 0
-  const empty = !meeting.summary?.trim() && !page.text && !(includeTranscript && hasTranscript)
+  const empty = !meeting.summary?.trim() && !page?.text && !(includeTranscript && hasTranscript)
+  function notionContentNotice() {
+    if (!hasSummary && !pageUrl && includeTranscript && hasTranscript) return
+    if (notionContent === 'summary') return hasSummary ? undefined : '아직 생성된 요약이 없어요.'
+    if (!pageUrl) return '아직 생성된 회의록이 없어요.'
+    if (pageLoading) return '회의록을 불러오는 중…'
+    if (!page?.text?.trim()) return '회의록 본문을 불러오지 못했어요. 창을 다시 열어 시도해 주세요.'
+  }
+  const transcriptOption = (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span className="text-ink">대화 전체</span>
+      {hasTranscript ? (
+        <Switch
+          label="대화 전체 포함"
+          checked={includeTranscript}
+          onChange={setIncludeTranscript}
+        />
+      ) : (
+        <span className="text-xs text-muted">없음</span>
+      )}
+    </div>
+  )
 
   const save = async () => {
     setSaving(true)
     setError(null)
     try {
-      const markdown = buildMeetingMarkdown({ meeting, pageMarkdown: page.text, includeTranscript })
+      const markdown = buildMeetingMarkdown({
+        meeting,
+        pageMarkdown: page?.text,
+        includeTranscript,
+      })
       if (await saveMarkdown(exportFileName(meeting), markdown)) onClose()
     } catch (cause) {
       console.error('Failed to export meeting:', cause)
@@ -87,7 +117,7 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
         ? '없음'
         : pageLoading
           ? '불러오는 중…'
-          : page.failed
+          : page?.failed
             ? '불러오지 못해 링크만 포함'
             : '포함',
     },
@@ -104,28 +134,17 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
         </button>
       </div>
       <div className="scrollbar-thin min-h-0 space-y-4 overflow-y-auto p-4">
-        <dl className="space-y-2 text-sm">
-          {rows.map((row) => (
-            <div key={row.label} className="flex items-center justify-between gap-3">
-              <dt className="text-ink">{row.label}</dt>
-              <dd className="text-xs text-muted">{row.state}</dd>
-            </div>
-          ))}
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-ink">대화 전체</dt>
-            <dd>
-              {hasTranscript ? (
-                <Switch
-                  label="대화 전체 포함"
-                  checked={includeTranscript}
-                  onChange={setIncludeTranscript}
-                />
-              ) : (
-                <span className="text-xs text-muted">없음</span>
-              )}
-            </dd>
-          </div>
-        </dl>
+        {mode !== 'notion' && (
+          <dl className="space-y-2 text-sm">
+            {rows.map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-3">
+                <dt className="text-ink">{row.label}</dt>
+                <dd className="text-xs text-muted">{row.state}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {mode !== 'notion' && transcriptOption}
         {error && (
           <p role="alert" className="text-xs text-red-600 dark:text-red-400">
             {error}
@@ -148,18 +167,23 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
             meetingId={meeting.id}
             onConnectionChange={onNotionConnectionChange}
             scheduleExcerpt={excerpt}
-            disabled={pageLoading || empty}
+            selectedContent={notionContent}
+            onContentChange={setNotionPreference}
+            contentNotice={notionContentNotice()}
             content={() => ({
               label: meetingLabel(meeting),
               markdown: buildMeetingMarkdown({
                 meeting,
-                pageMarkdown: page.text,
+                pageMarkdown: page?.text,
                 includeTranscript: false,
                 omitTitle: true,
+                content: notionContent,
               }),
               transcript: includeTranscript ? transcriptMarkdown(meeting.messages) : undefined,
             })}
-          />
+          >
+            {mode === 'notion' && transcriptOption}
+          </NotionExport>
         )}
       </div>
     </Dialog>

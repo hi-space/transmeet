@@ -202,6 +202,15 @@ export default function Home() {
   const [meetings, setMeetings] = useState<Meeting[]>(HAS_API ? [] : MOCK_MEETINGS)
   const [activeMeetingId, setActiveMeetingId] = useState(HAS_API ? '' : MOCK_MEETINGS[0].id)
   const [scheduleRecord, setScheduleRecord] = useState<{ id: string; value: MeetingSchedule }>()
+  const applySchedule = useCallback((id: string, value: MeetingSchedule) => {
+    setScheduleRecord({ id, value })
+    const title = value.meetingTitle
+    if (title) {
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === id && m.title !== title ? { ...m, title } : m))
+      )
+    }
+  }, [])
   const [lookup, setLookup] = useState<{ id: string; status: ScheduleLookupStatus }>()
   const [scheduleReadError, setScheduleReadError] = useState('')
   const [scheduleVersion, setScheduleVersion] = useState(0)
@@ -532,6 +541,7 @@ export default function Home() {
       // 회의 정보(요약·페이지)와 대화를 동시에 받는다. 정보는 몇 KB 라 먼저 도착해
       // 요약·페이지 탭을 바로 띄우고, 수백 KB 인 대화는 도착하면 채운다.
       const runAtOpen = pendingSummaries.current.get(id)
+      const titleAtOpen = meetingsRef.current.find((m) => m.id === id)?.title
       const infoRequest = api.meetings.getInfo(id)
       const messagesRequest = api.meetings.messages(id)
       infoRequest
@@ -553,6 +563,7 @@ export default function Home() {
                 ? current
                 : {
                     ...infoMeeting,
+                    title: current.title === titleAtOpen ? infoMeeting.title : current.title,
                     // 대화와 brief 체크포인트는 대화가 도착한 뒤 아래에서 함께 맞춘다.
                     messages: current.messages,
                     brief: current.brief ?? infoMeeting.brief,
@@ -583,6 +594,7 @@ export default function Home() {
           prev.map((current) => {
             if (current.id !== id) return current
             const preservedMessages = mergeNotesAfterLoad(meeting.messages, current.messages)
+            const title = current.title === titleAtOpen ? meeting.title : current.title
             // A brief may finish while this older meeting snapshot is in flight.
             if (
               current.briefUpdatedAt &&
@@ -597,9 +609,10 @@ export default function Home() {
                   briefLastMessageId: current.briefLastMessageId,
                 }),
                 messages: preservedMessages,
+                title,
               }
             }
-            return { ...meeting, messages: preservedMessages }
+            return { ...meeting, title, messages: preservedMessages }
           })
         )
         setMeetingLoadStates((prev) => {
@@ -882,7 +895,7 @@ export default function Home() {
         else if (msg.schedule && typeof msg.schedule.connected === 'boolean') {
           scheduleRequest.current?.abort()
           setScheduleReadError('')
-          setScheduleRecord({ id: msg.meetingId, value: msg.schedule })
+          applySchedule(msg.meetingId, msg.schedule)
           setLookup({ id: msg.meetingId, status: 'ready' })
         } else {
           reloadSchedule()
@@ -1688,6 +1701,7 @@ export default function Home() {
       settings.translationModel,
       acceptSummaryGeneration,
       finishSummary,
+      applySchedule,
       reloadSchedule,
       setPageGenFor,
       startPageGenFor,
@@ -3088,14 +3102,14 @@ export default function Home() {
     api.notion
       .schedule(activeMeetingId, controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setScheduleRecord({ id: activeMeetingId, value })
+        if (!controller.signal.aborted) applySchedule(activeMeetingId, value)
       })
       .catch(() => {
         if (!controller.signal.aborted) setScheduleReadError(activeMeetingId)
       })
       .finally(release)
     return () => controller.abort()
-  }, [activeMeetingId, scheduleVersion, user])
+  }, [activeMeetingId, scheduleVersion, user, applySchedule])
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
@@ -3211,7 +3225,7 @@ export default function Home() {
     if (activeMeetingIdRef.current !== id) return
     scheduleRequest.current?.abort()
     setScheduleReadError('')
-    setScheduleRecord({ id, value })
+    applySchedule(id, value)
     setLookup({ id, status: 'ready' })
     if (
       activeMeeting?.summary &&

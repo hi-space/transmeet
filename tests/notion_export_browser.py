@@ -23,9 +23,11 @@ if urlparse(BASE).hostname not in ("127.0.0.1", "localhost", "::1"):
 MEETING = {
     "meetingId": "m1", "title": "주간 회의", "createdAt": "2026-12-23T01:00:00Z", "messageCount": 1,
     "summary": "# 결론\n\n- 출시 연기",
+    "page": {"pageId": "minutes", "url": BASE + "/p/short", "fullUrl": BASE + "/p/full", "generatedAt": "2026-12-23T02:00:00Z"},
     "messages": [{"id": "a", "speaker": "speaker1", "originalText": "First words.", "translatedText": "첫 발언입니다.",
                   "detectedLanguage": "en", "targetLanguage": "ko", "timestamp": "2026-12-23T01:00:00Z"}],
 }
+SECOND = {**MEETING, "meetingId": "m2", "title": "다음 회의", "page": None}
 PAGE_ID = "11111111-1111-4111-8111-111111111111"
 PAGE_URL = "https://www.notion.so/" + PAGE_ID.replace("-", "")
 
@@ -37,7 +39,7 @@ async def check(browser, width):
     page.set_default_timeout(10_000)
     errors, saves = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    state = {"connection": {"connected": False, "oauth": True}, "consent": "code=good", "record": {}, "polls": 0}
+    state = {"connection": {"connected": False, "oauth": True}, "exportContent": "both", "consent": "code=good", "record": {}, "polls": 0}
 
     async def api(route):
         path = urlparse(route.request.url).path.removeprefix("/__ui_api")
@@ -52,10 +54,14 @@ async def check(browser, width):
             else:
                 if method == "PUT" and "token" in body:
                     state["connection"] = {"connected": True, "oauth": True, "last4": "1234", "workspace": "우리 팀"}
+                if method == "PUT" and "exportContent" in body:
+                    state["exportContent"] = body["exportContent"]
                 assert "targetUrl" not in body
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
-                result = state["connection"]
+                result = dict(state["connection"])
+                if "exportPreference" in parse_qs(urlparse(route.request.url).query) and "exportContent" in state:
+                    result["exportContent"] = state["exportContent"]
         elif path == "/me/notion/oauth":
             if method == "POST":
                 assert body["origin"] == BASE
@@ -86,7 +92,7 @@ async def check(browser, width):
                 result["selected"] = state["schedule"]
             if method == "POST":
                 assert body["timeZone"] and "First words." in body["scheduleExcerpt"]
-        elif path == "/meetings/m1/notion":
+        elif path in ("/meetings/m1/notion", "/meetings/m2/notion"):
             if method == "PUT":
                 if body["targetUrl"] is None:
                     state["record"].pop("destination", None)
@@ -107,11 +113,11 @@ async def check(browser, width):
                     state["record"]["saved"] = {"id": "s", "url": PAGE_URL + "#s", "kind": "inline", "savedAt": "2026-12-23T02:00:05Z"}
             result = state["record"]
         elif path == "/meetings" and method == "GET":
-            result = [{key: MEETING[key] for key in ("meetingId", "title", "createdAt", "messageCount")}]
-        elif path == "/meetings/m1/messages":
+            result = [{key: meeting[key] for key in ("meetingId", "title", "createdAt", "messageCount")} for meeting in (MEETING, SECOND)]
+        elif path in ("/meetings/m1/messages", "/meetings/m2/messages"):
             result = {"messages": MEETING["messages"]}
         elif path.startswith("/meetings"):
-            result = MEETING
+            result = SECOND if path.startswith("/meetings/m2") else MEETING
         elif path == "/me/summary-templates":
             result = {"templates": []}
         await route.fulfill(status=status, content_type="application/json", body=json.dumps(result))
@@ -125,6 +131,11 @@ async def check(browser, width):
             "location": f"{BASE}/noprecache/notion-callback.html?{state['consent']}&state=s1"})
 
     await page.route("**/__ui_api/**", api)
+    minutes_html = (
+        "<main><p>회의록 고유 본문</p><figure><svg><title>출시 일정표</title>"
+        "<desc>검토 후 출시</desc></svg><figcaption>12월 계획</figcaption></figure></main>"
+    )
+    await page.route("**/p/full", lambda route: route.fulfill(content_type="text/html", body=minutes_html))
     await context.route("https://api.notion.com/**", consent)
     await page.goto(BASE + "/?meeting=m1&from=archive", wait_until="domcontentloaded", timeout=60_000)
     await expect(page.get_by_role("tabpanel", name="요약", exact=True)).to_contain_text("출시 연기")
@@ -146,7 +157,8 @@ async def check(browser, width):
         await dialog.get_by_role("button", name="Markdown 파일로 저장").click()
     download = await download_event.value
     assert download.suggested_filename.endswith(".md")
-    assert "출시 연기" in (await download.path()).read_text()
+    file_text = (await download.path()).read_text()
+    assert "출시 연기" in file_text and "회의록 고유 본문" in file_text
     await expect(dialog).to_have_count(0)
 
     async def open_export():
@@ -197,6 +209,8 @@ async def check(browser, width):
     await pages.get_by_role("button", name="팀 회의록 오늘").click()
     await expect(dialog.get_by_text("‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
 
+    await expect(dialog.get_by_role("radio", name="요약", exact=True)).to_be_checked()
+    await expect(dialog.get_by_role("group", name="저장할 내용").get_by_role("radio")).to_have_count(2)
     await dialog.get_by_role("switch", name="대화 전체 포함").click()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("50%")).to_be_visible()
@@ -204,6 +218,8 @@ async def check(browser, width):
     await expect(dialog.get_by_role("link", name="Notion에서 열기")).to_have_attribute("href", PAGE_URL + "#s")
     assert saves[0]["label"].endswith("주간 회의") and saves[0]["kind"] == "inline"
     assert "# 주간 회의" not in saves[0]["markdown"] and "출시 연기" in saves[0]["markdown"]
+    assert MEETING["page"]["url"] in saves[0]["markdown"]
+    assert "회의록 고유 본문" not in saves[0]["markdown"] and MEETING["page"]["fullUrl"] not in saves[0]["markdown"]
     assert "First words." in saves[0]["transcript"] and "First words." not in saves[0]["markdown"]
     assert "replace" not in saves[0]
     await shot("saved")
@@ -212,14 +228,19 @@ async def check(browser, width):
     await expect(dialog.get_by_text("사이에 새로 적은 줄은 남습니다")).to_be_visible()
     await expect(dialog.get_by_label("새 하위 페이지로 만들기")).to_have_count(0)
     await dialog.get_by_label("토글로 접어서 추가").check()
+    await dialog.get_by_role("radio", name="회의록", exact=True).check()
     await shot("replace")
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[1]["replace"] is True and saves[1]["kind"] == "toggle"
+    assert "회의록 고유 본문" in saves[1]["markdown"] and "출시 연기" not in saves[1]["markdown"]
+    assert "[그림] 출시 일정표 — 검토 후 출시" in saves[1]["markdown"] and "12월 계획" in saves[1]["markdown"]
+    assert "<svg" not in saves[1]["markdown"]
     # 닫았다 열어도 진행 중인 저장을 이어서 보여 준다
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
+    await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_text("찾는 페이지가 없나요?").click()
     await dialog.get_by_label("페이지나 블록 링크로 지정").fill(PAGE_URL + "#x")
@@ -229,6 +250,7 @@ async def check(browser, width):
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[2]["kind"] == "page" and "replace" not in saves[2]
+    assert "회의록 고유 본문" in saves[2]["markdown"] and "출시 연기" not in saves[2]["markdown"]
     overflow = await page.evaluate("document.documentElement.scrollWidth > innerWidth")
     assert not overflow
     await dialog.get_by_role("button", name="닫기").click()
@@ -251,6 +273,23 @@ async def check(browser, width):
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["targetUrl"] == PAGE_URL and "scheduleEntryId" not in saves[-1]
     assert "target" not in state["connection"]
+    await dialog.get_by_role("button", name="닫기").click()
+
+    # Reopen in a different meeting after a reload. Missing minutes must not silently export just the summary.
+    state["record"] = {}
+    await page.goto(BASE + "/?meeting=m2&from=archive", wait_until="domcontentloaded")
+    await expect(page.get_by_role("tabpanel", name="요약", exact=True)).to_contain_text("출시 연기")
+    await page.get_by_role("tab", name="회의 정보", exact=True).click()
+    dialog = await open_export()
+    await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
+    await expect(dialog.get_by_text("아직 생성된 회의록이 없어요.")).to_be_visible()
+    await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_disabled()
+    await dialog.get_by_role("radio", name="요약", exact=True).check()
+    await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_enabled()
+    assert state["exportContent"] == "summary"
+    await dialog.get_by_role("button", name="닫기").click()
+    dialog = await open_export()
+    await expect(dialog.get_by_role("radio", name="요약", exact=True)).to_be_checked()
     await dialog.get_by_role("button", name="닫기").click()
 
     await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()

@@ -208,6 +208,22 @@ async def test_summary_reuses_and_announces_title_prepared_for_automatic_page(mo
     assert all(not update["UpdateExpression"].startswith("SET title") for update in ddb.updates)
 
 
+async def test_schedule_match_takes_priority_over_an_already_prepared_ai_title(monkeypatch):
+    bedrock, ddb = FakeBedrock(["요약"]), FakeDDB()
+    install(monkeypatch, bedrock, ddb)
+    linked = "Meeting 1:1"
+
+    async def match(*_args):
+        return {"title": linked, "meetingTitle": linked, "invitees": [], "purpose": ""}
+
+    monkeypatch.setattr(ws_handler, "resolve_schedule", match)
+    ws = FakeWS()
+    await ws_handler._stream_summary(ws.send_json, "m1", "x", inline_messages=MESSAGES, prepared_title="AI 제목")
+    assert ws.sent[-1]["title"] == linked
+    assert linked in bedrock.calls[0]["messages"][0]["content"][0]["text"]
+    assert bedrock.title_calls == []
+
+
 # ─── Bedrock 일시 장애: 재시도 → 대체 모델 ──────────────────────────────────────
 # 2026-10-10 01:43 UTC 운영 로그: us.anthropic.claude-opus-5-5 ConverseStream 이 ServiceUnavailableException
 # ("Bedrock is unable to process your request") 을 3~4초 만에 반환. 재시도 1회·폴백 없음이라
@@ -413,7 +429,7 @@ async def test_stored_messages_are_read_from_messages_table(monkeypatch):
     await ws_handler._stream_summary(ws_handler._meeting_broadcaster("m1"), "m1", "x")
 
     assert "출시는 금요일" in bedrock.calls[0]["messages"][0]["content"][0]["text"]
-    assert ddb.gets[0]["ProjectionExpression"] == "title, summaryStyle, userId, manualScheduleRevision"
+    assert ddb.gets[0]["ProjectionExpression"] == "title, summaryStyle, userId, manualScheduleRevision, notionScheduleTitle"
 
 
 async def test_summary_and_title_updates_never_recreate_a_deleted_meeting(monkeypatch):
@@ -424,7 +440,10 @@ async def test_summary_and_title_updates_never_recreate_a_deleted_meeting(monkey
 
     assert len(ddb.updates) == 2  # 요약, 자동 제목
     assert ddb.updates[0]["ConditionExpression"] == "attribute_exists(meetingId) AND attribute_not_exists(manualScheduleRevision)"
-    assert ddb.updates[1]["ConditionExpression"] == "attribute_exists(meetingId)"
+    title_guard = ddb.updates[1]["ConditionExpression"]
+    assert "attribute_exists(meetingId)" in title_guard
+    assert "attribute_not_exists(notionScheduleTitle)" in title_guard
+    assert "title = :before" in title_guard
 
 
 async def test_summary_for_deleted_meeting_warns_and_reports_error(monkeypatch, caplog):
@@ -450,8 +469,8 @@ async def test_auto_title_for_deleted_meeting_warns(monkeypatch, caplog):
         title = await ws_handler._generate_title_if_default("m1", "2026. 10. 28. 오전 9:05:06", ["[me] 안녕"])
 
     assert title is None
-    assert ddb.updates[0]["ConditionExpression"] == "attribute_exists(meetingId)"
-    assert any(r.levelno == logging.WARNING and "meeting does not exist" in r.getMessage() for r in caplog.records)
+    assert "attribute_exists(meetingId)" in ddb.updates[0]["ConditionExpression"]
+    assert any(r.levelno == logging.WARNING and "changed or was deleted" in r.getMessage() for r in caplog.records)
     assert not any(r.levelno >= logging.ERROR for r in caplog.records)
 
 

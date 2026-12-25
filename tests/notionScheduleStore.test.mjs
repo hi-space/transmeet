@@ -30,8 +30,9 @@ test('capture windows use web/native part starts and byte lengths and preserve p
   assert.deepEqual(recordingWindows([], []), [])
 })
 
-function session({ singleEvent = false, beforeDiscovery, storedWindows = [] } = {}) {
-  let saved, learned
+function session({ singleEvent = false, beforeDiscovery, storedWindows = [], initialSchedule, title = 'AI 제목' } = {}) {
+  let saved = initialSchedule, learned
+  const meeting = { title }
   const calls = []
   const store = loadTypeScript('infra/lambda/notion/scheduleStore.ts', {
     crypto, '@aws-sdk/lib-dynamodb': { GetCommand, UpdateCommand, TransactWriteCommand },
@@ -52,6 +53,7 @@ function session({ singleEvent = false, beforeDiscovery, storedWindows = [] } = 
     },
   }).scheduleStore
   const ddb = { async send(cmd) {
+    if (cmd instanceof GetCommand && cmd.input.Key.meetingId) return { Item: { ...meeting } }
     if (cmd instanceof GetCommand) return { Item: { schedule: saved, scheduleId: 'w1' } }
     if (cmd instanceof TransactWriteCommand) {
       const [owner, connection, update] = cmd.input.TransactItems
@@ -63,12 +65,22 @@ function session({ singleEvent = false, beforeDiscovery, storedWindows = [] } = 
         throw Object.assign(new Error('stale revision'), { name: 'TransactionCanceledException' })
       }
       saved = data[':next']
+      if (owner.Update) {
+        const values = owner.Update.ExpressionAttributeValues
+        if (values[':title']) {
+          assert.equal(values[':before'], meeting.title)
+          assert.match(owner.Update.ConditionExpression, /title = :before/)
+          meeting.title = values[':title']
+          meeting.notionScheduleTitle = values[':source']
+        }
+        if (owner.Update.UpdateExpression.includes('REMOVE notionScheduleTitle')) delete meeting.notionScheduleTitle
+      }
     }
     return {}
   } }
   return {
     get: (id = 'w1') => store(ddb, 'owner', { scheduleId: id }, async () => ({})),
-    calls, learned: () => learned,
+    calls, meeting, learned: () => learned,
   }
 }
 
@@ -125,6 +137,34 @@ test('ambiguous starts skip reconnect scans and remain eligible for transcript m
   assert.equal(s.calls.length, 1)
   assert.equal((await store.resolve({ ...input, mode: undefined, transcript: '출시일 논의' })).selected.id, a.id)
   assert.equal(s.calls.length, 2)
+})
+
+test('only confirmed events replace the stored title, including corrections after recording', async () => {
+  const s = session({ title: '[영업] AI 제목' }), store = s.get()
+  const input = { meetingId: 'm', live: [window], transcript: '' }
+  const pending = await store.resolve({ ...input, mode: 'recordingStart' })
+  assert.equal(pending.meetingTitle, undefined)
+  assert.equal(s.meeting.title, '[영업] AI 제목')
+  const matched = await store.resolve({ ...input, transcript: '출시' })
+  assert.equal(matched.meetingTitle, '[영업] 제품 회의')
+  assert.equal(s.meeting.title, matched.meetingTitle)
+  const corrected = await store.choose('m', { revision: matched.revision, id: b.id })
+  assert.equal(s.meeting.title, '[영업] 고객 회의')
+  assert.equal(s.meeting.notionScheduleTitle, b.title)
+  await store.choose('m', { revision: corrected.revision, id: null })
+  assert.equal(s.meeting.notionScheduleTitle, undefined)
+  assert.equal(s.meeting.title, corrected.meetingTitle)
+})
+
+test('a previously linked meeting adopts its schedule title once, allowing later edits', async () => {
+  const s = session({ initialSchedule: { connectionId: 'w1', revision: 'old', selectedId: a.id, candidates: [a], manual: true } })
+  const store = s.get()
+  assert.equal((await store.get('m')).meetingTitle, a.title)
+  assert.equal(s.meeting.title, a.title)
+  s.meeting.title = '직접 편집한 제목'
+  assert.equal((await store.resolve({ meetingId: 'm', transcript: '' })).meetingTitle, s.meeting.title)
+  assert.equal((await store.get('m')).revision, 'old')
+  assert.equal(s.calls.length, 0)
 })
 
 test('a transcript match survives a concurrent unresolved recording-start write', async () => {

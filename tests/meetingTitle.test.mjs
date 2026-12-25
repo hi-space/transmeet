@@ -26,16 +26,17 @@ class BatchWriteCommand extends Command {}
 
 const generatedTitle = '제품 출시 일정 확정'
 
-function setup({ deleted = false, topic = generatedTitle } = {}) {
+function setup({ deleted = false, topic = generatedTitle, schedule } = {}) {
   process.env.MESSAGES_TABLE = 'transmeet-messages'
   let item
+  let itemDeleted = false
   let storedMessages = []
   const updates = []
   const queries = []
   const modelRequests = []
   const ddb = {
     async send(command) {
-      if (command instanceof GetCommand) return { Item: item }
+      if (command instanceof GetCommand) return { Item: itemDeleted ? undefined : item }
       if (command instanceof QueryCommand) {
         assert.equal(command.input.TableName, 'transmeet-messages')
         queries.push(command.input)
@@ -51,12 +52,17 @@ function setup({ deleted = false, topic = generatedTitle } = {}) {
       updates.push(command.input)
       // 회의가 그사이 지워졌으면 attribute_exists(meetingId) 조건이 실패한다
       if (deleted && command.input.ConditionExpression?.includes('attribute_exists(meetingId)')) {
+        itemDeleted = true
         throw Object.assign(new Error('The conditional request failed'), { name: 'ConditionalCheckFailedException' })
       }
       return {}
     },
   }
   const dependencies = {
+    '../shared/scheduleContext': {
+      resolveSchedule: async (_user, _meeting, _transcript, _zone, mode) =>
+        mode === 'snapshot' ? { connected: true, selected: schedule, meetingTitle: schedule?.meetingTitle } : schedule,
+    },
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
     '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
     '../../../src/lib/meetingTags': loadTypeScript('src/lib/meetingTags.ts'),
@@ -166,7 +172,7 @@ for (const { name, title, expectedTitle } of [
     for (const update of session.updates) {
       assert.equal(update.ConditionExpression, update.UpdateExpression.startsWith('SET summary')
         ? 'attribute_exists(meetingId) AND attribute_not_exists(manualScheduleRevision)'
-        : 'attribute_exists(meetingId)')
+        : 'attribute_exists(meetingId) AND (attribute_not_exists(title) OR title = :before) AND attribute_not_exists(notionScheduleTitle)')
     }
   })
 }
@@ -185,7 +191,7 @@ test('POST /meetings/{id}/title samples the whole meeting and keeps the customer
   assert.ok(prompt.startsWith('<label>[한빛전자]</label>'))
   assert.ok(prompt.includes('발언-0-끝') && prompt.includes('발언-2999-끝'))
   assert.ok(prompt.length < 17000)
-  assert.equal(session.updates.at(-1).ConditionExpression, 'attribute_exists(meetingId)')
+  assert.match(session.updates.at(-1).ConditionExpression, /attribute_exists\(meetingId\).*title = :before.*attribute_not_exists\(notionScheduleTitle\)/)
   assert.deepEqual(request.additionalModelRequestFields, { thinking: { type: 'disabled' } })
 })
 
@@ -210,8 +216,28 @@ test('title generation and summary return 404 when the meeting was deleted meanw
   const titled = await session.generateTitle(stored)
   assert.equal(titled.statusCode, 404)
 
-  const summarized = await session.summarize()
+  const summarySession = setup({ deleted: true })
+  await summarySession.create()
+  const summarized = await summarySession.summarize()
   assert.equal(summarized.statusCode, 404)
   // 제목 생성 저장 한 번, 요약 저장 한 번. 요약 저장이 실패하면 자동 제목은 만들지 않는다
-  assert.deepEqual(session.updates.map((u) => u.UpdateExpression.split(' ')[1]), ['title', 'summary'])
+  assert.deepEqual([...session.updates, ...summarySession.updates].map((u) => u.UpdateExpression.split(' ')[1]), ['title', 'summary'])
+})
+
+test('a confirmed schedule supplies the title before speech and during REST summaries', async (t) => {
+  const previous = process.env.NOTION_FUNCTION
+  process.env.NOTION_FUNCTION = 'notion'
+  t.after(() => {
+    if (previous === undefined) delete process.env.NOTION_FUNCTION
+    else process.env.NOTION_FUNCTION = previous
+  })
+  const schedule = { title: 'Meeting planning', meetingTitle: '[팀] Meeting planning', invitees: [], purpose: '' }
+  const session = setup({ schedule })
+  await session.create()
+  assert.equal(JSON.parse((await session.generateTitle([])).body).title, schedule.meetingTitle)
+  assert.equal(session.queries.length, 0)
+  assert.equal(session.modelRequests.length, 0)
+  assert.equal(JSON.parse((await session.summarize()).body).title, schedule.meetingTitle)
+  assert.equal(session.modelRequests.length, 1)
+  assert.ok(session.modelRequests[0].messages[0].content[0].text.includes(schedule.meetingTitle))
 })

@@ -324,7 +324,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           return respond(201, note)
         }
         if (resource.endsWith('/title')) {
-          // POST /meetings/{id}/title — generate title with Bedrock
+          // A saved schedule can supply the title even before the first spoken message.
           if (!meetingId) {
             return respond(400, { error: 'Missing meeting id' })
           }
@@ -333,12 +333,19 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
             new GetCommand({
               TableName: process.env.MEETINGS_TABLE,
               Key: { meetingId },
+              ConsistentRead: true,
             })
           )
 
           if (!result.Item) {
             return respond(404, { error: 'Meeting not found' })
           }
+
+          const schedule = process.env.NOTION_FUNCTION
+            ? await (await import('../shared/scheduleContext')).resolveSchedule(userId, meetingId, '', undefined, 'snapshot')
+            : undefined
+          if (schedule?.meetingTitle || (!schedule && result.Item.notionScheduleTitle))
+            return respond(200, { meetingId, title: schedule?.meetingTitle ?? result.Item.title })
 
           const messages = spokenMessages(await loadMessages(ddb, meetingId))
           if (messages.length === 0) {
@@ -365,17 +372,24 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
               new UpdateCommand({
                 TableName: process.env.MEETINGS_TABLE,
                 Key: { meetingId },
-                UpdateExpression: 'SET title = :t, updatedAt = :u',
-                ConditionExpression: MEETING_EXISTS,
+                UpdateExpression: 'SET title = :t, updatedAt = :u REMOVE notionScheduleTitle',
+                ConditionExpression: MEETING_EXISTS + ' AND (attribute_not_exists(title) OR title = :before) AND ' +
+                  (result.Item.notionScheduleTitle ? 'notionScheduleTitle = :source' : 'attribute_not_exists(notionScheduleTitle)'),
                 ExpressionAttributeValues: {
+                  ':before': currentTitle,
+                  ...(result.Item.notionScheduleTitle && { ':source': result.Item.notionScheduleTitle }),
                   ':t': title,
                   ':u': new Date().toISOString(),
                 },
               })
             )
           } catch (err) {
-            // 제목을 만드는 사이 미팅이 지워졌다
-            if (isConditionFailed(err)) return respond(404, { error: 'Meeting not found' })
+            if (isConditionFailed(err)) {
+              const { Item } = await ddb.send(new GetCommand({
+                TableName: process.env.MEETINGS_TABLE, Key: { meetingId }, ConsistentRead: true,
+              }))
+              return Item?.userId === userId ? respond(200, { meetingId, title: Item.title }) : respond(404, { error: 'Meeting not found' })
+            }
             throw err
           }
 

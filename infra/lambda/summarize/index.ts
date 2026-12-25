@@ -61,9 +61,10 @@ async function maybeGenerateTitle(args: {
         TableName: process.env.MEETINGS_TABLE,
         Key: { meetingId },
         UpdateExpression: 'SET title = :t, updatedAt = :u',
-        ConditionExpression: MEETING_EXISTS,
+        ConditionExpression: MEETING_EXISTS + ' AND (attribute_not_exists(title) OR title = :before) AND attribute_not_exists(notionScheduleTitle)',
         ExpressionAttributeValues: {
           ':t': title,
+          ':before': currentTitle,
           ':u': new Date().toISOString(),
         },
       })
@@ -71,7 +72,7 @@ async function maybeGenerateTitle(args: {
     return title;
   } catch (err) {
     if (isConditionFailed(err)) {
-      console.warn('Auto-title skipped — meeting does not exist:', meetingId);
+      console.info('Auto-title skipped after meeting changed:', meetingId);
       return null;
     }
     console.error('Auto-title generation failed:', err);
@@ -220,11 +221,10 @@ export const handler = async (
 
     const modelId =
       process.env.SUMMARIZE_MODEL_ID ?? process.env.BEDROCK_MODEL_ID ?? '';
-    const title = (result.Item.title as string | undefined) ?? '';
-
     const schedule = process.env.NOTION_FUNCTION
       ? await (await import('../shared/scheduleContext')).resolveSchedule(userId, meetingId, transcript, body.timeZone)
       : undefined;
+    const title = schedule?.meetingTitle ?? result.Item.title ?? '';
     const bedrockRes = await bedrock.send(
       new ConverseCommand({
         modelId,
@@ -280,11 +280,10 @@ export const handler = async (
       throw err;
     }
 
-    const newTitle = await maybeGenerateTitle({
-      meetingId,
-      currentTitle: (result.Item.title as string | undefined) ?? '',
-      messages,
-    });
+    let newTitle: string | null | undefined = schedule?.meetingTitle;
+    if (!schedule?.title && !result.Item.notionScheduleTitle) {
+      newTitle = await maybeGenerateTitle({ meetingId, currentTitle: title, messages });
+    }
 
     return {
       statusCode: 200,

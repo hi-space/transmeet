@@ -1,13 +1,28 @@
 import { scheduleExcerpt } from '../../../src/lib/scheduleExcerpt'
-import type { ScheduleEntry } from '../../../src/types/schedule'
+import type { MeetingSchedule, ScheduleEntry } from '../../../src/types/schedule'
 
-export async function resolveSchedule(
+type ResolvedEntry = ScheduleEntry & { meetingTitle?: string }
+export function resolveSchedule(
+  userId: string,
+  meetingId: string,
+  transcript: string,
+  timeZone: string | undefined,
+  mode: 'snapshot'
+): Promise<MeetingSchedule | undefined>
+export function resolveSchedule(
   userId: string,
   meetingId: string,
   transcript: string,
   timeZone?: string,
   mode?: 'saved'
-): Promise<ScheduleEntry | undefined> {
+): Promise<ResolvedEntry | undefined>
+export async function resolveSchedule(
+  userId: string,
+  meetingId: string,
+  transcript: string,
+  timeZone?: string,
+  mode?: 'saved' | 'snapshot'
+): Promise<ResolvedEntry | MeetingSchedule | undefined> {
   if (!process.env.NOTION_FUNCTION) return
   try {
     const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda')

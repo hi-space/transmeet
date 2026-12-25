@@ -11,6 +11,7 @@ import type {
   ScheduleEntry,
 } from '../../../src/types/schedule'
 import type { Notion } from './client'
+import { splitTitle } from '../../../src/lib/meetingTitle'
 import {
   confirmSource,
   discoverSchedule,
@@ -34,6 +35,7 @@ interface Saved {
   revision: string
   candidates: ScheduleCandidate[]
   selectedId?: string
+  titleApplied?: boolean
   manual?: boolean
   checkedAt?: number
   fingerprint?: string
@@ -62,10 +64,11 @@ function entry({
   return { id, title, startsAt, endsAt, invitees, purpose, url }
 }
 
-function view(saved?: Saved): MeetingSchedule {
+function view(saved?: Saved, meetingTitle?: string): MeetingSchedule {
   const candidates = saved?.candidates.map(entry) ?? []
   return {
     connected: true,
+    ...(meetingTitle && { meetingTitle }),
     ...(saved?.incomplete && { incomplete: true }),
     revision: saved?.revision,
     candidates,
@@ -119,66 +122,148 @@ export function scheduleStore(
     preferred?: ScheduleSource
   ) {
     // A pending auto match may never overwrite a manual correction or migrate it to a new connection.
+    const selected = next.candidates.find((c) => c.id === next.selectedId)
+    const sourceTitle = selected?.title.trim()
+    const applyTitle =
+      !!sourceTitle &&
+      (!previous?.titleApplied ||
+        previous.selectedId !== next.selectedId ||
+        previous.candidates.find((c) => c.id === previous.selectedId)?.title !== selected?.title)
+    next.titleApplied = !!sourceTitle
     const identity = {
       TableName: table,
       Key: connection,
       ConditionExpression: 'scheduleId = :cid',
       ExpressionAttributeValues: { ':cid': connectionId },
     }
-    await ddb.send(
-      new TransactWriteCommand({
-        TransactItems: [
-          next.manual
-            ? {
+    const meetingKey = { TableName: process.env.MEETINGS_TABLE, Key: { meetingId } }
+    const owner = {
+      ...meetingKey,
+      ConditionExpression: 'userId = :u',
+      ExpressionAttributeValues: { ':u': userId },
+    }
+    for (let attempt = 0; ; attempt++) {
+      const currentTitle = sourceTitle ? await readTitle(meetingId) : undefined
+      const group = splitTitle(currentTitle ?? '').group
+      const title =
+        applyTitle && group && !splitTitle(sourceTitle).group
+          ? `[${group}] ${sourceTitle}`
+          : sourceTitle
+      const sets: string[] = []
+      const values: Record<string, string> = { ':u': userId }
+      let condition = owner.ConditionExpression
+      if (applyTitle && title) {
+        sets.push('title = :title', 'updatedAt = :now', 'notionScheduleTitle = :source')
+        Object.assign(values, {
+          ':title': title,
+          ':now': new Date().toISOString(),
+          ':source': sourceTitle,
+        })
+        if (currentTitle !== undefined) values[':before'] = currentTitle
+        condition +=
+          currentTitle === undefined ? ' AND attribute_not_exists(title)' : ' AND title = :before'
+      }
+      if (next.manual) {
+        sets.push('manualScheduleRevision = :rev')
+        values[':rev'] = next.revision
+      }
+      const update = [
+        sets.length ? 'SET ' + sets.join(', ') : '',
+        !sourceTitle && (previous?.selectedId || next.manual) ? 'REMOVE notionScheduleTitle' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+      try {
+        await ddb.send(
+          new TransactWriteCommand({
+            TransactItems: [
+              update
+                ? {
+                    Update: {
+                      ...meetingKey,
+                      UpdateExpression: update,
+                      ConditionExpression: condition,
+                      ExpressionAttributeValues: values,
+                    },
+                  }
+                : { ConditionCheck: owner },
+              preferred
+                ? {
+                    Update: {
+                      ...identity,
+                      UpdateExpression: 'SET preferredSource = :source',
+                      ExpressionAttributeValues: {
+                        ...identity.ExpressionAttributeValues,
+                        ':source': confirmSource(preferred),
+                      },
+                    },
+                  }
+                : { ConditionCheck: identity },
+              {
                 Update: {
-                  TableName: process.env.MEETINGS_TABLE,
-                  Key: { meetingId },
-                  UpdateExpression: 'SET manualScheduleRevision = :rev',
-                  ConditionExpression: 'userId = :u',
-                  ExpressionAttributeValues: { ':u': userId, ':rev': next.revision },
-                },
-              }
-            : {
-                ConditionCheck: {
-                  TableName: process.env.MEETINGS_TABLE,
-                  Key: { meetingId },
-                  ConditionExpression: 'userId = :u',
-                  ExpressionAttributeValues: { ':u': userId },
-                },
-              },
-          preferred
-            ? {
-                Update: {
-                  ...identity,
-                  UpdateExpression: 'SET preferredSource = :source',
+                  TableName: table,
+                  Key: key(meetingId),
+                  UpdateExpression: 'SET #sched = :next',
+                  ExpressionAttributeNames: {
+                    '#sched': 'schedule',
+                    ...(previous ? { '#rev': 'revision' } : {}),
+                  },
+                  ConditionExpression: previous
+                    ? '#sched.#rev = :old' +
+                      (previous.revision === next.revision
+                        ? ' AND attribute_not_exists(#sched.titleApplied)'
+                        : '')
+                    : 'attribute_not_exists(#sched) OR #sched.connectionId <> :cid',
                   ExpressionAttributeValues: {
-                    ...identity.ExpressionAttributeValues,
-                    ':source': confirmSource(preferred),
+                    ':next': next,
+                    ...(previous ? { ':old': previous.revision } : { ':cid': connectionId }),
                   },
                 },
-              }
-            : { ConditionCheck: identity },
-          {
-            Update: {
-              TableName: table,
-              Key: key(meetingId),
-              UpdateExpression: 'SET #sched = :next',
-              ExpressionAttributeNames: {
-                '#sched': 'schedule',
-                ...(previous ? { '#rev': 'revision' } : {}),
               },
-              ConditionExpression: previous
-                ? '#sched.#rev = :old'
-                : 'attribute_not_exists(#sched) OR #sched.connectionId <> :cid',
-              ExpressionAttributeValues: {
-                ':next': next,
-                ...(previous ? { ':old': previous.revision } : { ':cid': connectionId }),
-              },
-            },
-          },
-        ],
+            ],
+          })
+        )
+        return view(next, applyTitle ? title : currentTitle)
+      } catch (error) {
+        // A title edit can win while we're preserving its group. Re-read before retrying.
+        const failure = error as { name?: string; CancellationReasons?: { Code?: string }[] }
+        if (
+          attempt ||
+          !applyTitle ||
+          failure.name !== 'TransactionCanceledException' ||
+          failure.CancellationReasons?.[0]?.Code !== 'ConditionalCheckFailed'
+        )
+          throw error
+      }
+    }
+  }
+
+  async function readTitle(meetingId: string): Promise<string | undefined> {
+    const { Item } = await ddb.send(
+      new GetCommand({
+        TableName: process.env.MEETINGS_TABLE,
+        Key: { meetingId },
+        ProjectionExpression: 'title',
+        ConsistentRead: true,
       })
     )
+    return Item?.title
+  }
+
+  async function savedView(meetingId: string, saved?: Saved): Promise<MeetingSchedule> {
+    const selectedId = saved?.selectedId
+    if (!saved || !selectedId || !saved.candidates.find((c) => c.id === selectedId)?.title.trim())
+      return view(saved)
+    if (!saved.titleApplied) {
+      // Meetings linked before schedule titles were introduced adopt the title once, on access.
+      try {
+        return await save(meetingId, saved, { ...saved })
+      } catch (error) {
+        if ((error as Error).name !== 'TransactionCanceledException') throw error
+        saved = await load(meetingId)
+      }
+    }
+    return view(saved, saved?.selectedId ? await readTitle(meetingId) : undefined)
   }
 
   async function remember(found: ScheduleSource[]) {
@@ -196,7 +281,7 @@ export function scheduleStore(
 
   return {
     async get(meetingId: string) {
-      return view(await load(meetingId))
+      return savedView(meetingId, await load(meetingId))
     },
     async findPast(
       meetingId: string,
@@ -259,11 +344,11 @@ export function scheduleStore(
           (starting || previous.atRecordingStart || reuseSelection)) ||
         (starting && !retry && previous?.atRecordingStart)
       )
-        return view(previous)
+        return savedView(input.meetingId, previous)
       const windows = starting
         ? recordingWindows([], input.live ?? [])
         : await loadRecordingWindows(input.meetingId, input.live ?? [])
-      if (!windows.length) return view()
+      if (!windows.length) return savedView(input.meetingId, previous)
       const timeZone = validZone(input.timeZone) ?? defaultZone
       const fingerprint = createHash('sha256')
         .update(JSON.stringify([windows, input.transcript, timeZone]))
@@ -273,7 +358,7 @@ export function scheduleStore(
         previous?.fingerprint === fingerprint &&
         Date.now() - (previous.checkedAt ?? 0) < 10 * 60_000
       )
-        return view(previous)
+        return savedView(input.meetingId, previous)
       const deadline = Date.now() + 12_000
       const result = await discoverSchedule(
         await open(deadline),
@@ -291,9 +376,10 @@ export function scheduleStore(
         selectedId: result.matchId,
       }
       let expected = previous
+      let resultView: MeetingSchedule
       for (let attempt = 0; ; attempt++) {
         try {
-          await save(input.meetingId, expected, next)
+          resultView = await save(input.meetingId, expected, next)
           break
         } catch (error) {
           if ((error as Error).name !== 'TransactionCanceledException') throw error
@@ -317,7 +403,7 @@ export function scheduleStore(
             expected.manual ||
             expected.selectedId
           )
-            return view(expected)
+            return savedView(input.meetingId, expected)
         }
       }
       // The selection is durable even if updating the per-user discovery hints fails.
@@ -326,7 +412,7 @@ export function scheduleStore(
       } catch {
         console.warn('Notion schedule hints were not saved')
       }
-      return view(next)
+      return resultView
     },
     async choose(meetingId: string, input: Record<string, unknown>) {
       const previous = await load(meetingId)
@@ -365,13 +451,12 @@ export function scheduleStore(
           : candidates,
       }
       try {
-        await save(meetingId, previous, next, selected?.source)
+        return await save(meetingId, previous, next, selected?.source)
       } catch (error) {
         if ((error as Error).name === 'TransactionCanceledException')
           throw new UserError(409, '일정이 바뀌었습니다. 다시 열어 확인해 주세요.')
         throw error
       }
-      return view(next)
     },
   }
 }

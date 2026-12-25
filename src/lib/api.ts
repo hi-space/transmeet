@@ -1,4 +1,4 @@
-import type { NotionPlace } from '@/types/notion'
+import type { NotionExportContent, NotionPlace } from '@/types/notion'
 export type { NotionPlace } from '@/types/notion'
 import type { Meeting, MeetingBrief, MeetingPage, Message } from '@/types/meeting'
 import { getIdToken } from '@/lib/cognito'
@@ -182,6 +182,7 @@ export type NotionKind = 'inline' | 'toggle' | 'page'
 
 export interface NotionConnection {
   connected: boolean
+  exportContent?: NotionExportContent
   /** Notion 팝업으로 연결할 수 있는지 */
   oauth?: boolean
   last4?: string
@@ -258,6 +259,9 @@ export function apiErrorMessage(cause: unknown, fallback: string): string {
 // ─── API client ─────────────────────────────────────────────────────────────
 
 let tagQueue: Promise<unknown> = Promise.resolve()
+
+// A dialog can close while its preference is being written. The next dialog reads after that write.
+let pendingExportPreference: Promise<void> = Promise.resolve()
 
 export const api = {
   archive: (params: URLSearchParams, signal?: AbortSignal) =>
@@ -402,11 +406,25 @@ export const api = {
     verify: () => apiFetch<EmailStatus>('/me/email/verify', { method: 'POST' }),
   },
   notion: {
-    status: () =>
-      apiFetch<NotionConnection>('/me/notion', {
-        cache: 'no-store',
+    status: async (withExportPreference = false) => {
+      if (withExportPreference) await pendingExportPreference
+      return apiFetch<NotionConnection>(
+        withExportPreference ? '/me/notion?exportPreference=1' : '/me/notion',
+        {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15_000),
+        }
+      )
+    },
+    setExportContent: (exportContent: NotionExportContent) => {
+      const write = apiFetch<void>('/me/notion', {
+        method: 'PUT',
+        body: JSON.stringify({ exportContent }),
         signal: AbortSignal.timeout(15_000),
-      }),
+      })
+      pendingExportPreference = write.catch(() => {})
+      return write
+    },
     // 토큰은 서버에서 Notion에 확인한 뒤 저장한다
     update: (input: { token: string }) =>
       apiFetch<NotionConnection>('/me/notion', {

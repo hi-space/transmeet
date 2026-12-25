@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   api,
   apiErrorMessage,
@@ -13,6 +13,7 @@ import IndeterminateProgress from '@/components/ui/IndeterminateProgress'
 import NotionPicker from '@/components/NotionPicker'
 import NotionSetting from '@/components/NotionSetting'
 import type { ScheduleEntry } from '@/types/schedule'
+import { isNotionExportContent, type NotionExportContent } from '@/types/notion'
 import Icon from '@/components/ui/Icon'
 
 /** 저장 위치를 사람이 읽는 말로. */
@@ -28,12 +29,23 @@ function describeParent({ title, place }: NotionDestination): string {
 }
 
 const POLL_MS = 2_000
+const contentOptions = [
+  { value: 'summary', label: '요약' },
+  { value: 'minutes', label: '회의록' },
+] as const
+const contentHints: Record<NotionExportContent, string> = {
+  summary: '요약을 저장해요. 발행된 회의록이 있으면 공유 링크도 포함해요.',
+  minutes: '회의록 본문을 저장해요. 그림은 공유 링크에서 볼 수 있어요.',
+}
 
 interface Props {
   onConnectionChange: () => void
   meetingId: string
   scheduleExcerpt: string
-  disabled: boolean
+  selectedContent: NotionExportContent
+  onContentChange: (value?: NotionExportContent) => void
+  contentNotice?: string
+  children?: ReactNode
   content: () => { label: string; markdown: string; transcript?: string }
 }
 
@@ -60,7 +72,10 @@ function Option({
 export default function NotionExport({
   meetingId,
   scheduleExcerpt,
-  disabled,
+  selectedContent,
+  onContentChange,
+  contentNotice,
+  children,
   content,
   onConnectionChange,
 }: Props) {
@@ -82,6 +97,8 @@ export default function NotionExport({
   const [replace, setReplace] = useState(false)
   const [picking, setPicking] = useState(false)
   const [starting, setStarting] = useState(false)
+  const [savingPreference, setSavingPreference] = useState(false)
+  const choseContent = useRef(false)
   const [error, setError] = useState<string | null>(null)
   // 이 창에서 시작했거나 지켜본 저장의 결과만 알린다. 지난번 실패를 열 때마다 보여 주지 않는다.
   const [watching, setWatching] = useState(false)
@@ -91,16 +108,18 @@ export default function NotionExport({
     setLoadFailed(false)
     try {
       const [nextConnection, nextRecord] = await Promise.all([
-        api.notion.status(),
+        api.notion.status(true),
         api.notion.record(meetingId),
       ])
       setConnection(nextConnection)
+      if (!choseContent.current && isNotionExportContent(nextConnection.exportContent))
+        onContentChange(nextConnection.exportContent)
       setRecord(nextRecord)
       if (nextRecord.job?.status === 'running') setWatching(true)
     } catch {
       setLoadFailed(true)
     }
-  }, [meetingId])
+  }, [meetingId, onContentChange])
 
   useEffect(() => {
     void load()
@@ -189,6 +208,22 @@ export default function NotionExport({
     setPicking(false)
     setError(null)
   }
+  const chooseContent = async (value: NotionExportContent) => {
+    choseContent.current = true
+    setSavingPreference(true)
+    setError(null)
+    onContentChange(value)
+    try {
+      await api.notion.setExportContent(value)
+    } catch (cause) {
+      onContentChange(selectedContent)
+      setError(
+        apiErrorMessage(cause, '다음 회의에 쓸 기본값을 저장하지 못했어요. 다시 선택해 주세요.')
+      )
+    } finally {
+      setSavingPreference(false)
+    }
+  }
   if (!connection || !record) {
     return loadFailed ? (
       <button
@@ -204,16 +239,6 @@ export default function NotionExport({
           Notion 연결을 확인하는 중…
         </p>
         <IndeterminateProgress label="Notion 연결을 확인하는 중…" />
-      </div>
-    )
-  }
-  if (connection.connected && matched === undefined && !override && !running && !saved) {
-    return (
-      <div className="space-y-1.5">
-        <p role="status" className="text-center text-xs text-muted">
-          회의 일정에서 저장 위치를 찾는 중…
-        </p>
-        <IndeterminateProgress label="회의 일정에서 저장 위치를 찾는 중…" />
       </div>
     )
   }
@@ -243,6 +268,36 @@ export default function NotionExport({
       <h3 id={`${id}-title`} className="text-sm font-semibold text-ink">
         Notion
       </h3>
+      <fieldset disabled={running || starting || savingPreference}>
+        <legend className="ui-setting-label mb-2">저장할 내용</legend>
+        <div className="grid grid-cols-2 gap-1.5">
+          {contentOptions.map(({ value, label }) => (
+            <label key={value} className="relative">
+              <input
+                type="radio"
+                name={`${id}-content`}
+                checked={selectedContent === value}
+                onChange={() => void chooseContent(value)}
+                className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+              />
+              <span
+                className={`ui-button min-h-10 w-full cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-disabled:cursor-default ${selectedContent === value ? 'ui-button-tinted' : 'ui-button-secondary'}`}
+              >
+                {label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="ui-setting-hint mt-2">
+          {contentHints[selectedContent]} 이 선택은 다음 회의에도 적용돼요.
+        </p>
+      </fieldset>
+      {children}
+      {contentNotice && (
+        <p role="status" className="text-xs text-muted">
+          {contentNotice}
+        </p>
+      )}
       {saved && (
         <p className="text-xs text-muted">
           {new Date(saved.savedAt).toLocaleString('ko-KR', {
@@ -306,6 +361,14 @@ export default function NotionExport({
               <p role="status" className="text-xs text-muted">
                 일정을 불러오지 못했습니다. 이 회의의 저장 위치를 선택할 수 있어요.
               </p>
+            )}
+            {matched === undefined && !override && (
+              <div className="space-y-1.5">
+                <p role="status" className="text-xs text-muted">
+                  회의 일정에서 저장 위치를 찾는 중…
+                </p>
+                <IndeterminateProgress label="회의 일정에서 저장 위치를 찾는 중…" />
+              </div>
             )}
             {picking || (matched === null && !override) ? (
               <div className="space-y-2">
@@ -396,7 +459,11 @@ export default function NotionExport({
         type="button"
         className="ui-button ui-button-secondary min-h-11 w-full"
         disabled={
-          disabled || running || starting || (!replacing && (picking || (!override && !matched)))
+          !!contentNotice ||
+          savingPreference ||
+          running ||
+          starting ||
+          (!replacing && (picking || (!override && !matched)))
         }
         onClick={save}
       >

@@ -11,6 +11,7 @@ export interface ScheduleEntry {
 
 export interface MeetingSchedule {
   connected: boolean
+  meetingTitle?: string
   selected?: ScheduleEntry
   candidates: ScheduleEntry[]
   revision?: string
