@@ -549,9 +549,9 @@ async def run_capture(base, only=None):
           type:'page_stream',phase:'done',meetingId:'guide-meeting',page:p
         })""", meeting_page)
         await expect(page.get_by_role("button", name="공유", exact=True)).to_be_visible()
-        await expect(page.get_by_role("button", name="마크다운 복사", exact=True)).to_be_visible()
+        await expect(page.get_by_role("button", name="내용 복사하기", exact=True)).to_be_visible()
         await shot(page, "page-share", "미리보기 후 링크 공유",
-                   "회의록 미리보기 예제. 공유, 링크 복사, 마크다운 복사, 새 탭, 다시 만들기, 공유 해제.",
+                   "회의록 미리보기 예제. 공유, 링크 복사, 내용 복사하기, 새 탭, 다시 만들기, 공유 해제.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
                    pins=[(1, page.get_by_role("button", name="공유", exact=True), "공유"),
                          (2, page.get_by_role("link", name="새 탭", exact=False), "새 탭에서 열기"),

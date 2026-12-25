@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, type Ref } from 'react'
-import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
 import { copyText } from '@/lib/clipboard'
 import {
@@ -127,10 +126,10 @@ export default function MeetingPagePanel({
     }
     const ctrl = new AbortController()
     setMarkdown({ url: pageUrl })
-    fetchPageHtml(pageUrl, ctrl.signal)
-      .then((html) => {
+    Promise.all([fetchPageHtml(pageUrl, ctrl.signal), import('@/lib/htmlToMarkdown')])
+      .then(([html, { htmlToMarkdown }]) => {
         if (ctrl.signal.aborted) return
-        const text = htmlToMarkdown(html)
+        const text = htmlToMarkdown(html, new URL(pageUrl, window.location.href).href)
         if (!text.trim()) throw new Error('회의록 내용이 비어 있습니다')
         setMarkdown({ url: pageUrl, text })
       })
@@ -199,11 +198,9 @@ export default function MeetingPagePanel({
               {markdownText ? (
                 <CopyButton
                   key={`md-${pageUrl}`}
-                  label="마크다운 복사"
+                  label="내용 복사하기"
                   title="회의록 전체 내용을 마크다운으로 복사"
                   onCopy={() => copyText(markdownText)}
-                  compact
-                  compactLabel="MD"
                 />
               ) : (
                 <button

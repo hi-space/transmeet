@@ -10,7 +10,6 @@ interface Props {
   disabled?: boolean
   onCopy: () => Promise<ClipboardFormat | void>
   compact?: boolean
-  compactLabel?: string
   /** 화면 크기와 상관없이 아이콘만 보인다 */
   iconOnly?: boolean
 }
@@ -21,7 +20,6 @@ export default function CopyButton({
   disabled,
   onCopy,
   compact = false,
-  compactLabel,
   iconOnly = false,
 }: Props) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'text' | 'error'>('idle')
@@ -66,7 +64,6 @@ export default function CopyButton({
       : state === 'error'
         ? '복사하지 못했습니다. 브라우저의 클립보드 권한을 확인하고 다시 시도해 주세요.'
         : title
-  const showCompactLabel = compact && compactLabel && state === 'idle'
 
   return (
     <>
@@ -88,13 +85,8 @@ export default function CopyButton({
                   ? 'check'
                   : 'copy'
           }
-          className={`h-3.5 w-3.5 ${showCompactLabel ? 'hidden lg:block' : ''} ${state === 'busy' ? 'animate-spin' : ''}`}
+          className={`h-3.5 w-3.5 ${state === 'busy' ? 'animate-spin' : ''}`}
         />
-        {showCompactLabel && (
-          <span aria-hidden="true" className="text-xs lg:hidden">
-            {compactLabel}
-          </span>
-        )}
         <span className={iconOnly ? 'sr-only' : compact ? 'sr-only lg:not-sr-only' : undefined}>
           {feedback || label}
         </span>
