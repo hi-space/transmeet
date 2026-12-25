@@ -29,7 +29,7 @@ CREATED = {'meetingId': 'new', 'title': '새 회의 테스트', 'createdAt': '20
 
 async def scenario(browser, name, *, order='list', linked=None, select=None, list_status=200, create_status=200, include_created=False, send_note=False, switch_to=None, new_details=False, delete_created=False, record_before_delete=False):
     context = await browser.new_context(viewport={'width': 1280, 'height': 900}, service_workers='block')
-    await context.add_init_script("localStorage.setItem('transmeet-settings', JSON.stringify({ttsAutoPlay:false,audioSource:'mic'}))")
+    await context.add_init_script("delete Navigator.prototype.serviceWorker; localStorage.setItem('transmeet-settings', JSON.stringify({ttsAutoPlay:false,audioSource:'mic',sttProvider:'transcribe',translateNotes:false,receiveReplies:false}))")
     await context.grant_permissions(['microphone'])
     page = await context.new_page()
     list_started, create_started = asyncio.Event(), asyncio.Event()
@@ -64,14 +64,16 @@ async def scenario(browser, name, *, order='list', linked=None, select=None, lis
             await create_gate.wait()
             status = create_status if create_count == 1 else 200
             result = CREATED if status == 200 else {'error': 'Create unavailable'}
+        elif method == 'GET' and path.endswith('/notion/schedule'):
+            result = {'connected': False, 'candidates': []}
         elif method == 'GET' and path.startswith('/meetings/'):
-            meeting = next(m for m in records if m['meetingId'] == path.split('/')[-1])
+            meeting = next(m for m in records + [CREATED] if m['meetingId'] == path.split('/')[2])
             result = {**meeting, 'messages': [] if meeting.get('messageCount') == 0 and not (new_details and meeting['meetingId'] == 'new') else [{
                 'id': 'msg1', 'speaker': 'speaker1', 'originalText': '이 기록을 보존합니다.',
                 'translatedText': 'Keep this transcript.', 'timestamp': '2026-10-27T12:01:00Z',
             }]}
-        elif method == 'POST' and path == '/tts':
-            result = {'audioData': '', 'translatedText': 'Keep this note.', 'format': 'mp3'}
+        elif method == 'POST' and path.endswith('/messages'):
+            result = route.request.post_data_json
         elif method == 'GET' and path == '/me/summary-templates':
             result = {'templates': []}
         elif method == 'DELETE':
@@ -91,8 +93,8 @@ async def scenario(browser, name, *, order='list', linked=None, select=None, lis
         await expect(nav).to_be_visible()
         await expect(nav).to_have_attribute('aria-busy', 'true')
         await expect(record_button).to_be_disabled()
-        await page.get_by_role('tablist', name='회의 도구').get_by_role('tab', name='내 메모', exact=True).click()
-        await expect(page.get_by_role('textbox', name='내 메모 입력')).to_be_disabled()
+        await page.get_by_role('tablist', name='회의 도구').get_by_role('tab', name='메모', exact=True).click()
+        await expect(page.get_by_role('textbox', name='메모 입력')).to_be_disabled()
 
         if order == 'list':
             list_gate.set()
@@ -109,9 +111,10 @@ async def scenario(browser, name, *, order='list', linked=None, select=None, lis
                     if select == 'saved' or new_details:
                         await expect(page.get_by_text('이 기록을 보존합니다.', exact=True)).to_be_visible()
                 if send_note:
-                    await page.get_by_role('textbox', name='내 메모 입력').fill('새로 입력한 메모')
+                    await page.get_by_role('tab', name='메모', exact=True).click()
+                    await page.get_by_role('textbox', name='메모 입력').fill('새로 입력한 메모')
                     await page.get_by_role('button', name='메모 보내기', exact=True).click()
-                    await expect(page.get_by_text('Keep this note.', exact=True)).to_be_visible()
+                    await expect(page.get_by_text('새로 입력한 메모', exact=True)).to_be_visible()
                 if switch_to:
                     target = next(m for m in records if m['meetingId'] == switch_to)
                     await nav.get_by_text(target['title'], exact=True).click()

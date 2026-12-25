@@ -48,7 +48,7 @@ Powered by Kanana. 기기 번역은 wllama로 실행합니다. Kanana에는 Kana
 
 - **Frontend:** Next.js 14 (App Router, Static Export, PWA)
 - **STT:** AWS SageMaker (Whisper large-v3-turbo, Qwen3-ASR-1.7B, Nemotron 3.5 ASR 0.6B) / Amazon Transcribe
-- **Translation/Summary:** AWS Bedrock — 번역 Claude Haiku 5.5(또는 GPT-6 Luna), 내 메모 Q&A Claude Sonnet 5.5, 요약·회의 페이지 Claude Opus 5.5(폴백 Opus 5). 모두 `global.` 추론 프로필
+- **Translation/Summary:** AWS Bedrock — 번역 Claude Haiku 5.5(또는 GPT-6 Luna), 메모 Q&A Claude Sonnet 5.5, 요약·회의 페이지 Claude Opus 5.5(폴백 Opus 5). 모두 `global.` 추론 프로필
 - **Meeting Page Agent:** LangGraph + Amazon Bedrock AgentCore Runtime
 - **TTS:** AWS Polly (Generative / Neural / Standard)
 - **WebSocket:** ECS Fargate + ALB + CloudFront
@@ -122,8 +122,8 @@ src/
   components/
     Header.tsx                  # 상단바 (녹음 상태, 테마 토글, 빠른 번역/요약 토글)
     VoiceArea.tsx               # 음성 입력 메시지 표시 (화자별 트랜스크립트 카드)
-    NotesArea.tsx               # 내 메모 목록 — 그때 나온 말, 수정·삭제
-    NotesComposer.tsx           # 내 메모 패널 하단 입력·전송
+    NotesArea.tsx               # 메모 목록 — 그때 나온 말, 수정·삭제
+    NotesComposer.tsx           # 메모 패널 하단 입력·전송
     ChatArea.tsx                # 채팅 뷰
     ControlPanel.tsx            # 플로팅 녹음 버튼 및 종료·다운로드 메뉴
     MeetingSidebar.tsx          # 회의 목록 & 생성
@@ -194,7 +194,7 @@ public/
 
 ## 회의록 내보내기
 
-**회의 정보 → 회의록 내보내기**에서 요약과 회의 페이지를 Markdown 파일 하나로 저장합니다. **대화 전체**를 켜면 발언도 들어갑니다. Chrome·Edge에서는 저장할 폴더를 고를 수 있고, 다른 브라우저에서는 다운로드 폴더에 저장됩니다.
+**회의 정보** 하단의 **회의록 내보내기**에서 요약과 회의 페이지를 Markdown 파일 하나로 저장합니다. **대화 전체**를 켜면 발언도 들어갑니다. Chrome·Edge에서는 저장할 폴더를 고를 수 있고, 다른 브라우저에서는 다운로드 폴더에 저장됩니다.
 
 ### Notion 일정으로 회의 요약 채우기
 
@@ -204,7 +204,7 @@ public/
 
 ### Notion에 저장
 
-**회의 정보 → Notion에 저장**에서 이 회의의 저장 위치와 포함할 내용을 확인합니다. 녹음 버튼 옆의 **회의록 내보내기**에서도 파일과 Notion 저장을 모두 열 수 있습니다.
+**회의 정보** 하단의 **Notion에 저장**에서 이 회의의 저장 위치와 포함할 내용을 확인합니다. 녹음 버튼 옆의 **회의록 내보내기**에서도 파일과 Notion 저장을 모두 열 수 있습니다.
 
 1. **설정 > Notion 연결**이나 내보내기 창에서 **Notion 연결하기**를 누르고, Notion 창에서 TransMeet이 쓸 페이지를 고릅니다. iOS 홈 화면 앱은 Safari에서 한 번 연결하면 됩니다.
 2. 연결된 회의 일정이 있으면 그 페이지가 저장 위치로 표시됩니다. 날짜별 노트에 연결된 회의는 해당 시간 블록을 기준으로 저장합니다. 연결된 일정이 없으면 이 회의의 저장 위치를 선택합니다. **바꾸기**에서 다른 페이지를 지정할 수 있습니다. 페이지 옆 화살표로 하위 페이지나 토글을 여러 단계 열 수 있습니다. 데이터베이스 안에서는 데이터 소스를 열어 회의 페이지를 고릅니다. 선택한 위치는 이 회의를 다시 열 때 복원됩니다. 링크로 지정하면 페이지는 맨 아래, 토글·목록 블록은 그 안, 다른 블록은 바로 뒤에 들어갑니다.

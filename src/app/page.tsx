@@ -65,7 +65,12 @@ import {
 } from '@/lib/websocket'
 import type { MeetingTags } from '@/lib/meetingTags'
 import { api, toMeeting, parseSummary } from '@/lib/api'
-import { getVisibleUtilityTab, type UtilityTab, type WorkspaceTab } from '@/lib/workspace'
+import {
+  getVisibleUtilityTab,
+  utilityTabs,
+  type UtilityTab,
+  type WorkspaceTab,
+} from '@/lib/workspace'
 import { normalizePageStyle, type PageStyle } from '@/lib/pageStyles'
 import { normalizeSummaryStyle, type SummaryCustom, type SummaryStyle } from '@/lib/summaryStyles'
 import {
@@ -3158,8 +3163,8 @@ export default function Home() {
       : null
   const voiceCount = spokenMessages(activeMeeting?.messages ?? []).length
   const noteCount = (activeMeeting?.messages.length ?? 0) - voiceCount
-  const panelLabels = { notes: '내 메모', summary: '요약', page: '회의록', info: '회의 정보' }
   const visibleUtilityTab = getVisibleUtilityTab(desktopLayout, activeTab, rightPanel)
+  const panelLabel = utilityTabs.find((tab) => tab.value === visibleUtilityTab)?.label
   // 메모 탭은 대화 목록을 그리므로 대화를, 요약·페이지 탭은 회의 정보만 기다린다.
   const utilityLoadState =
     visibleUtilityTab === 'notes' ? activeMeetingLoadState : activeMeetingInfoLoadState
@@ -3461,16 +3466,13 @@ export default function Home() {
                       value={rightPanel}
                       onChange={changeTab}
                       className="flex-1 bg-transparent [&_.ui-tab]:flex-auto [&_.ui-tab]:px-1.5"
-                      items={[
-                        { value: 'notes', label: '내 메모', badge: hasNewNotes },
-                        { value: 'summary', label: '요약' },
-                        {
-                          value: 'page',
-                          label: panelLabels.page,
-                          badge: hasNewPage || pageGen.status === 'generating',
-                        },
-                        { value: 'info', label: '회의 정보' },
-                      ]}
+                      items={utilityTabs.map(({ value, label }) => ({
+                        value,
+                        label,
+                        badge:
+                          (value === 'notes' && hasNewNotes) ||
+                          (value === 'page' && (hasNewPage || pageGen.status === 'generating')),
+                      }))}
                     />
                     {conversationVisible && (
                       <button
@@ -3487,14 +3489,14 @@ export default function Home() {
                   <div
                     id="meeting-utility-panel"
                     role="tabpanel"
-                    aria-label={panelLabels[visibleUtilityTab]}
+                    aria-label={panelLabel}
                     aria-busy={utilityLoadState === 'loading'}
                     className="flex min-h-0 flex-1 flex-col"
                   >
                     {utilityLoadState ? (
                       <MeetingContentStatus
                         status={utilityLoadState}
-                        loadingMessage={`${panelLabels[visibleUtilityTab]} 불러오는 중…`}
+                        loadingMessage={`${panelLabel} 불러오는 중…`}
                         onRetry={() => loadMeetingMessages(activeMeetingId)}
                       />
                     ) : visibleUtilityTab === 'notes' ? (
@@ -3827,7 +3829,7 @@ export default function Home() {
               대화를 모두 지울까요?
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-muted">
-              이 회의의 대화 {voiceCount}개{noteCount > 0 && `, 내 메모 ${noteCount}개`}와 요약이
+              이 회의의 대화 {voiceCount}개{noteCount > 0 && `, 메모 ${noteCount}개`}와 요약이
               영구히 지워지고, 진행 중인 파일 가져오기도 멈춥니다. 회의 제목·녹음 파일·공유 페이지는
               남습니다.
             </p>

@@ -1,8 +1,7 @@
 'use client'
 
 import Tabs from '@/components/ui/Tabs'
-
-import type { WorkspaceTab } from '@/lib/workspace'
+import { utilityTabs, type WorkspaceTab } from '@/lib/workspace'
 
 interface Props {
   activeTab: WorkspaceTab
@@ -28,6 +27,11 @@ export default function MobileTabBar({
         value={activeTab}
         onChange={onTabChange}
         items={[
+          ...utilityTabs.map((tab) => ({
+            ...tab,
+            badge: (tab.value === 'notes' && hasNewNotes) || (tab.value === 'page' && hasNewPage),
+            panelId: 'meeting-utility-panel',
+          })),
           ...(showConversation
             ? [
                 {
@@ -39,22 +43,6 @@ export default function MobileTabBar({
                 },
               ]
             : []),
-          {
-            value: 'notes',
-            label: '내 메모',
-            icon: 'notes',
-            badge: hasNewNotes,
-            panelId: 'meeting-utility-panel',
-          },
-          { value: 'summary', label: '요약', icon: 'summary', panelId: 'meeting-utility-panel' },
-          {
-            value: 'page',
-            label: '회의록',
-            icon: 'page',
-            badge: hasNewPage,
-            panelId: 'meeting-utility-panel',
-          },
-          { value: 'info', label: '회의 정보', icon: 'calendar', panelId: 'meeting-utility-panel' },
         ]}
         className="[&_.ui-tab]:min-h-11 [&_.ui-tab]:flex-auto [&_.ui-tab]:gap-1 [&_.ui-tab]:whitespace-nowrap [&_.ui-tab]:px-1 [&_.ui-tab_svg]:hidden min-[480px]:[&_.ui-tab_svg]:block"
       />

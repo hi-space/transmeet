@@ -97,8 +97,8 @@ async def scenario(browser, width):
     if width < 1024:
         await page.get_by_role("tab", name="대화", exact=True).click()
 
-    # 메모 표식은 그때 나온 말 바로 뒤에 있고, 누르면 내 메모 탭의 카드로 간다.
-    marker = voice.get_by_role("button", name="내 메모 열기: 가격이 비싼 듯")
+    # 메모 표식은 그때 나온 말 바로 뒤에 있고, 누르면 메모 탭의 카드로 간다.
+    marker = voice.get_by_role("button", name="메모 열기: 가격이 비싼 듯")
     assert await marker.evaluate("e => e.previousElementSibling.dataset.messageId") == "u3"
     await marker.scroll_into_view_if_needed()
     await page.screenshot(path=f"/tmp/notes-anchor-voice-{width}.png")
@@ -113,7 +113,7 @@ async def scenario(browser, width):
 
     async def open_notes():
         if width < 1024:
-            await page.get_by_role("tab", name="내 메모", exact=True).click()
+            await page.get_by_role("tab", name="메모", exact=True).click()
 
     await open_notes()
     # 수정: 실패하면 고친 글을 잃지 않고, 다시 누르면 저장된다.
@@ -170,7 +170,7 @@ async def scenario(browser, width):
                                    "targetLanguage": "ko", "timestamp": await page.evaluate(now)})
 
     await speak(1)
-    box = page.get_by_role("textbox", name="내 메모 입력")
+    box = page.get_by_role("textbox", name="메모 입력")
     await box.fill("방금 그")
     await page.wait_for_timeout(50)
     # 병합되지 않도록 언어가 다른 발언으로 새 말풍선을 만든다.
@@ -185,7 +185,7 @@ async def scenario(browser, width):
 
     # 새로 고쳐도 수정·삭제가 남아 있다.
     await page.goto(BASE + "/?meeting=m1")
-    await page.get_by_role("tab", name="내 메모", exact=True).click()
+    await page.get_by_role("tab", name="메모", exact=True).click()
     await expect(card).to_contain_text("가격 협상 필요")
     await expect(question).to_have_count(0)
     assert not errors, errors

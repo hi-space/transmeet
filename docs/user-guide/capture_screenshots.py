@@ -440,12 +440,12 @@ async def run_capture(base, only=None):
 
         page, context, state = await new_page()
         await shot(page, "workspace", "메뉴 위치를 한눈에 확인하세요",
-                   "왼쪽 회의 목록, 가운데 대화, 오른쪽 내 메모·요약·회의록, 상단 언어와 설정, 하단 녹음 버튼.",
+                   "왼쪽 회의 목록, 가운데 대화, 오른쪽 회의 정보·메모·요약·회의록, 상단 언어와 설정, 하단 녹음 버튼.",
                    pins=[
                        (1, page.get_by_role("button", name="새 회의", exact=True), "회의 목록 · 새 회의"),
                        (2, page.get_by_role("combobox", name="음성 언어", exact=True), "음성 언어 · 번역 대상"),
                        (3, page.locator("#meeting-voice-panel"), "대화"),
-                       (4, page.get_by_role("tablist", name="회의 도구", exact=True), "내 메모 · 요약 · 회의록"),
+                       (4, page.get_by_role("tablist", name="회의 도구", exact=True), "회의 정보 · 메모 · 요약 · 회의록"),
                        (5, page.get_by_role("button", name="녹음 시작", exact=True), "녹음 시작"),
                        (6, page.get_by_role("button", name="설정", exact=True), "설정"),
                    ])
@@ -491,18 +491,18 @@ async def run_capture(base, only=None):
                    scope=page.get_by_role("group", name="녹음 작업", exact=True))
         await page.keyboard.press("Escape")
         # Inactive tabs include the accessible badge text "새 내용".
-        await page.get_by_role("tab", name=re.compile("^내 메모")).click()
-        await page.get_by_role("textbox", name="내 메모 입력", exact=True).fill("출시 일정은 어떻게 결정됐나요?")
+        await page.get_by_role("tab", name=re.compile("^메모")).click()
+        await page.get_by_role("textbox", name="메모 입력", exact=True).fill("출시 일정은 어떻게 결정됐나요?")
         await shot(page, "notes", "한글 메모를 입력하고 보내기",
-                   "내 메모 탭의 한국어 입력과 영어 번역, 음성 재생 버튼, 입력창과 보내기 버튼.",
+                   "메모 탭의 한국어 입력과 영어 번역, 음성 재생 버튼, 입력창과 보내기 버튼.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
-                   pins=[(1, page.get_by_role("textbox", name="내 메모 입력", exact=True), "한국어로 입력"),
+                   pins=[(1, page.get_by_role("textbox", name="메모 입력", exact=True), "한국어로 입력"),
                          (2, page.get_by_role("button", name="메모 보내기", exact=True), "보내기"),
                          (3, page.get_by_role("button", name="내 메시지 음성 재생", exact=True), "번역 음성 재생")])
         await page.get_by_role("button", name="메모 보내기", exact=True).click()
         await expect(page.get_by_text("11월 6일 출시를 유지", exact=False).last).to_be_visible()
         await shot(page, "notes-question", "대화에 관한 질문의 답변 예시",
-                   "내 메모에서 출시 일정에 관해 질문한 뒤, 번역문 아래에 대화 맥락을 바탕으로 표시된 답변 예시.",
+                   "메모에서 출시 일정에 관해 질문한 뒤, 번역문 아래에 대화 맥락을 바탕으로 표시된 답변 예시.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True))
         await page.get_by_role("button", name="빠른 번역", exact=True).click()
         await page.get_by_role("textbox", name="번역할 내용", exact=True).fill("다시 한번 설명해 주시겠어요?")
@@ -668,7 +668,7 @@ async def run_capture(base, only=None):
 
         page, context, _ = await new_page(width=390, height=844)
         await shot(page, "mobile", "모바일에서는 네 개의 탭으로 이동",
-                   "모바일 TransMeet 화면. 왼쪽 회의 목록 버튼, 오른쪽 설정, 대화·내 메모·요약·회의록 탭.",
+                   "모바일 TransMeet 화면. 왼쪽 회의 목록 버튼, 오른쪽 설정, 회의 정보·메모·요약·회의록·대화 탭.",
                    pins=[(1, page.get_by_role("button", name="회의 목록 열기", exact=True), "회의 목록"),
                          (2, page.get_by_role("tablist", name="회의 화면", exact=True), "화면 이동"),
                          (3, page.get_by_role("button", name="설정", exact=True), "빠른 설정")])

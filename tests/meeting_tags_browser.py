@@ -89,6 +89,11 @@ async def scenario(browser, width, dark):
     trigger = page.get_by_role("button", name="태그 편집", exact=True)
     info = page.get_by_role("tab", name="회의 정보", exact=True)
     await expect(info).to_be_visible(timeout=60000)
+    workspace_nav = page.get_by_role("tablist", name="회의 화면" if width < 1024 else "회의 도구")
+    expected_tabs = ["회의 정보", "메모", "요약", "회의록"]
+    if width < 1024:
+        expected_tabs.append("대화")
+    assert await workspace_nav.get_by_role("tab").locator("span:first-child, svg + span").all_text_contents() == expected_tabs
     assert archive == [], "Opening the recorder must not download the archive"
     await expect(trigger).to_have_count(0)
     if width < 1024:
@@ -104,7 +109,7 @@ async def scenario(browser, width, dark):
     overview = page.get_by_role("tabpanel", name="회의 정보", exact=True)
     await expect(overview.get_by_role("tablist")).to_have_count(0)
     toolbar = page.get_by_role("group", name="회의록 저장 및 내보내기")
-    toolbar_start = await toolbar.bounding_box()
+    assert await toolbar.evaluate("el => el === el.parentElement.lastElementChild")
     await expect(trigger).to_be_visible()
     dialog = page.get_by_role("dialog", name="태그 편집")
     options = dialog.get_by_role("option")
@@ -152,7 +157,6 @@ async def scenario(browser, width, dark):
     await expect(history.get_by_text("장비 목록을 확정함")).to_be_visible()
     await expect(history.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
     await history.get_by_role("button", name="닫기").click()
-    assert await toolbar.bounding_box() == toolbar_start
 
     # Escape changes nothing. A new name is added, then removal restores the automatic title.
     await trigger.click()

@@ -91,42 +91,6 @@ export default function MeetingInfoPanel({
   const lastDecision = latest?.digest?.decisions[0] || latest?.overview
   return (
     <div className="flex min-h-0 flex-1 flex-col text-ink">
-      <div
-        role="group"
-        aria-label="회의록 저장 및 내보내기"
-        className="flex shrink-0 gap-2 bg-panel p-3"
-      >
-        {process.env.NEXT_PUBLIC_API_ENDPOINT && (
-          <button
-            type="button"
-            aria-label="Notion에 저장"
-            aria-haspopup="dialog"
-            className="meeting-export-action"
-            onClick={() => onExport('notion')}
-          >
-            <span className="meeting-action-icon bg-primary text-primary-foreground">
-              <Icon name="upload" />
-            </span>
-            <span className="meeting-action-label">Notion에 저장</span>
-            <span className="meeting-action-hint">저장 위치·방식 선택</span>
-            <Icon name="chevronRight" className="meeting-action-arrow" />
-          </button>
-        )}
-        <button
-          type="button"
-          aria-label="회의록 내보내기"
-          aria-haspopup="dialog"
-          className="meeting-export-action"
-          onClick={() => onExport('markdown')}
-        >
-          <span className="meeting-action-icon bg-panel text-ink">
-            <Icon name="download" />
-          </span>
-          <span className="meeting-action-label">회의록 내보내기</span>
-          <span className="meeting-action-hint">Markdown 파일 (.md)</span>
-          <Icon name="chevronRight" className="meeting-action-arrow" />
-        </button>
-      </div>
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain bg-canvas px-3 pb-24 pt-3">
         <div className="mx-auto max-w-2xl space-y-2.5">
           <div ref={scheduleRef} tabIndex={-1} className="meeting-info-sheet">
@@ -305,6 +269,38 @@ export default function MeetingInfoPanel({
               </button>
             </p>
           )}
+          <div role="group" aria-label="회의록 저장 및 내보내기" className="flex gap-2 pt-1">
+            {process.env.NEXT_PUBLIC_API_ENDPOINT && (
+              <button
+                type="button"
+                aria-label="Notion에 저장"
+                aria-haspopup="dialog"
+                className="meeting-export-action"
+                onClick={() => onExport('notion')}
+              >
+                <span className="meeting-action-icon bg-primary text-primary-foreground">
+                  <Icon name="upload" />
+                </span>
+                <span className="meeting-action-label">Notion에 저장</span>
+                <span className="meeting-action-hint">저장 위치·방식 선택</span>
+                <Icon name="chevronRight" className="meeting-action-arrow" />
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="회의록 내보내기"
+              aria-haspopup="dialog"
+              className="meeting-export-action"
+              onClick={() => onExport('markdown')}
+            >
+              <span className="meeting-action-icon bg-panel text-ink">
+                <Icon name="download" />
+              </span>
+              <span className="meeting-action-label">회의록 내보내기</span>
+              <span className="meeting-action-hint">Markdown 파일 (.md)</span>
+              <Icon name="chevronRight" className="meeting-action-arrow" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

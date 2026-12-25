@@ -319,9 +319,9 @@ async def s_memo_qa(browser):
     await open_app(page)
     await open_main_meeting(page)
     tools = 'aside[aria-label="회의 도구"]'
-    await page.locator(f'{tools} [role="tab"]', has_text="내 메모").click()
+    await page.locator(f'{tools} [role="tab"]', has_text="메모").click()
     await page.wait_for_timeout(400)
-    await page.fill('textarea[aria-label="내 메모 입력"]', D.MEMO_KO)
+    await page.fill('textarea[aria-label="메모 입력"]', D.MEMO_KO)
     await page.click('button[aria-label="메모 보내기"]')
     await page.wait_for_timeout(2000)
     await page.locator(f"{tools} .scrollbar-thin").first.evaluate("e => e.scrollTo(0, e.scrollHeight)")
@@ -335,7 +335,7 @@ async def s_memo_anchor(browser):
     await open_app(page)
     await open_main_meeting(page)
     tools = 'aside[aria-label="회의 도구"]'
-    await page.locator(f'{tools} [role="tab"]', has_text="내 메모").click()
+    await page.locator(f'{tools} [role="tab"]', has_text="메모").click()
     await page.wait_for_timeout(400)
     await page.locator(f'{tools} [data-message-id="note-1"] button[title="대화에서 보기"]').click()
     await page.wait_for_timeout(2500)
@@ -453,16 +453,16 @@ async def s_tools(browser):
     ])
     await shot(page, "10-summary", clip_selector=tools, pad=16)
     await clear_marks(page)
-    # 내 메모
-    await page.locator(f'{tools} [role="tab"]', has_text="내 메모").click()
+    # 메모
+    await page.locator(f'{tools} [role="tab"]', has_text="메모").click()
     await page.wait_for_timeout(500)
-    await page.fill('textarea[aria-label="내 메모 입력"]', "일정 초대 받으면 QA 담당자도 포함해 달라고 요청하기")
+    await page.fill('textarea[aria-label="메모 입력"]', "일정 초대 받으면 QA 담당자도 포함해 달라고 요청하기")
     await annotate(page, [
         (f'{tools} button[aria-label="메모 수정"]', "1", "tl"),
         (f'{tools} button[aria-label="메모 삭제"]', "2", "tr"),
         (f'{tools} [role="switch"][aria-label="영어로 번역"]', "3", "tl"),
         (f'{tools} [role="switch"][aria-label="답변받기"]', "4", "tr"),
-        ('textarea[aria-label="내 메모 입력"]', "5", "bl"),
+        ('textarea[aria-label="메모 입력"]', "5", "bl"),
         ('button[aria-label="메모 보내기"]', "6", "br"),
     ])
     await shot(page, "09-notes", clip_selector=tools, pad=16)

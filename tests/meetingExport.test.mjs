@@ -65,7 +65,7 @@ test('summary, page and transcript share one heading structure', () => {
 
 - **10:05** We ship Friday.
   금요일에 출시합니다.
-- **10:05 · 내 메모** 메모
+- **10:05 · 메모** 메모
 `
   )
 })
@@ -114,6 +114,6 @@ test('Notion gets the body without the title, and the transcript separately', ()
   assert.equal(meetingLabel({ ...meeting, title: ' 주간\n회의 ' }), '2026-12-23 주간 회의')
   assert.equal(
     transcriptMarkdown(meeting.messages),
-    '- **10:05** We ship Friday.\n  금요일에 출시합니다.\n- **10:05 · 내 메모** 메모'
+    '- **10:05** We ship Friday.\n  금요일에 출시합니다.\n- **10:05 · 메모** 메모'
   )
 })

@@ -1,5 +1,12 @@
-export type WorkspaceTab = 'voice' | 'notes' | 'summary' | 'page' | 'info'
-export type UtilityTab = Exclude<WorkspaceTab, 'voice'>
+export const utilityTabs = [
+  { value: 'info', label: '회의 정보', icon: 'calendar' },
+  { value: 'notes', label: '메모', icon: 'notes' },
+  { value: 'summary', label: '요약', icon: 'summary' },
+  { value: 'page', label: '회의록', icon: 'page' },
+] as const
+
+export type UtilityTab = (typeof utilityTabs)[number]['value']
+export type WorkspaceTab = 'voice' | UtilityTab
 
 /**
  * Decide which utility content is visible when desktop and mobile share panels.

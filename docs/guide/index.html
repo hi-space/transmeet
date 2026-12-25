@@ -147,7 +147,7 @@
     <li><a href="#language">언어 선택</a></li>
     <li><a href="#recording">녹음하기</a></li>
     <li><a href="#conversation">대화 패널</a></li>
-    <li><a href="#notes">내 메모 · 질문하기</a></li>
+    <li><a href="#notes">메모 · 질문하기</a></li>
     <li><a href="#quick">빠른 번역</a></li>
     <li class="group">회의 정리</li>
     <li><a href="#summary">요약</a></li>
@@ -183,7 +183,7 @@
   <p class="lead">브라우저에서 바로 쓰는 실시간 회의 통역·기록 도구입니다. 설치할 프로그램은 없습니다.</p>
   <div class="cards">
     <div class="card"><b>듣기 — 실시간 자막</b>상대방의 영어 발언이 말풍선으로 뜨고, 바로 아래에 한글 번역이 따라옵니다. 화자도 자동으로 구분합니다(화자 1, 화자 2…).</div>
-    <div class="card"><b>말하기 — 내 메모</b>한글로 입력하면 영어로 번역해 자연스러운 영어 음성으로 읽어 줍니다. 회의 내용에 대한 질문에는 답도 해 줍니다.</div>
+    <div class="card"><b>말하기 — 메모</b>한글로 입력하면 영어로 번역해 자연스러운 영어 음성으로 읽어 줍니다. 회의 내용에 대한 질문에는 답도 해 줍니다.</div>
     <div class="card"><b>정리 — 요약 · 회의 페이지</b>대화가 쌓이면 AI가 요약하고, 결정·할 일을 담은 공유용 웹페이지를 만들어 줍니다.</div>
     <div class="card"><b>보관 — 회의 기록</b>모든 회의는 계정에 저장되어 언제든 다시 열고, 검색하고, 녹음을 내려받을 수 있습니다.</div>
   </div>
@@ -233,7 +233,7 @@
 
 <section id="layout">
   <h2><span class="num">03</span>화면 한눈에 보기</h2>
-  <p class="lead">PC 화면은 왼쪽 <b>회의 목록</b>, 가운데 <b>대화</b>, 오른쪽 <b>회의 도구</b>(메모·요약·회의 페이지) 세 부분입니다.</p>
+  <p class="lead">PC 화면은 왼쪽 <b>회의 목록</b>, 가운데 <b>대화</b>, 오른쪽 <b>회의 도구</b>(회의 정보·메모·요약·회의록) 세 부분입니다.</p>
   <figure><img src="images/02-main-overview.png" width="1280" height="800" alt="전체 화면 구성" loading="lazy"><figcaption>회의를 열었을 때의 전체 화면 (번호는 아래 설명과 같습니다)</figcaption></figure>
   <ol class="legend">
     <li><span class="m">1</span><b>회의 목록</b> — 새 회의 만들기, 회의 검색, 날짜별 회의 기록. <a href="#meetings">자세히</a></li>
@@ -241,7 +241,7 @@
     <li><span class="m">3</span><b>빠른 번역</b> — 회의와 별개로 문장 하나를 즉석에서 번역합니다. <a href="#quick">자세히</a></li>
     <li><span class="m">4</span><b>설정</b>(톱니바퀴) — 오디오 입력, 번역 모델, 테마, 요약 양식, 계정. 옆의 달 아이콘은 다크 모드, 그 옆은 로그아웃입니다. <a href="#settings-general">자세히</a></li>
     <li><span class="m">5</span><b>대화</b> — 인식된 발언과 번역이 말풍선으로 쌓입니다. <a href="#conversation">자세히</a></li>
-    <li><span class="m">6</span><b>회의 도구</b> — <b>내 메모</b> · <b>요약</b> · <b>회의 페이지</b> 탭. <a href="#notes">메모</a> · <a href="#summary">요약</a> · <a href="#page">페이지</a></li>
+    <li><span class="m">6</span><b>회의 도구</b> — <b>회의 정보</b> · <b>메모</b> · <b>요약</b> · <b>회의록</b> 탭. <a href="#notes">메모</a> · <a href="#summary">요약</a> · <a href="#page">페이지</a></li>
     <li><span class="m">7</span><b>녹음 버튼</b> — <span class="btn primary round">🎙 녹음 시작</span>과 <span class="btn round">⋯</span> 더보기(회의 종료·파일 올리기·녹음 다운로드·회의록 내보내기). <a href="#recording">자세히</a></li>
   </ol>
   <h4>헤더의 연결 상태</h4>
@@ -255,7 +255,7 @@
   <h4>패널 크기 조절</h4>
   <ul>
     <li>회의 목록과 회의 도구의 <b>경계선을 드래그</b>하면 너비를 바꿀 수 있습니다. 바꾼 너비는 기억됩니다.</li>
-    <li>회의 도구 오른쪽 위 <span class="btn">◫</span> 아이콘으로 패널을 접으면 대화가 넓어집니다. 다시 열려면 제목 줄 오른쪽 <span class="btn">◫ 메모 · 요약</span>을 누르세요.</li>
+    <li>회의 도구 오른쪽 위 <span class="btn">◫</span> 아이콘으로 패널을 접으면 대화가 넓어집니다. 다시 열려면 제목 줄 오른쪽 <span class="btn">◫ 회의 도구</span>을 누르세요.</li>
     <li>회의 목록도 <span class="btn">◫</span> 아이콘으로 좁은 막대 형태로 접을 수 있습니다.</li>
   </ul>
 </section>
@@ -268,7 +268,7 @@
     <li><b class="t">어떤 소리를 들을지 정하기</b>대면 회의나 스피커로 듣는다면 기본값 <b>마이크</b> 그대로. Zoom·Chime·Teams 소리를 이어폰으로 들으면서 받으려면 <b>설정 → 오디오 입력</b>에서 <b>시스템 오디오</b> 또는 <b>둘 다</b>를 고릅니다. (<a href="#system-audio">방법</a>)</li>
     <li><b class="t">언어 확인</b>헤더에서 <b>입력 · English</b>, <b>번역 · 한국어</b>인지 확인합니다. 기본값이 이 조합입니다.</li>
     <li><b class="t">녹음 시작</b>오른쪽 아래 <span class="btn primary round">🎙 녹음 시작</span>을 누르고 마이크 권한을 허용합니다. 말풍선에 영어 원문과 한글 번역이 실시간으로 나타납니다.</li>
-    <li><b class="t">하고 싶은 말은 내 메모로</b>직접 영어로 말하기 어려우면 <b>내 메모</b>에 한글로 적고 보내세요. 영어 음성으로 읽어 줍니다.</li>
+    <li><b class="t">하고 싶은 말은 메모로</b>직접 영어로 말하기 어려우면 <b>메모</b>에 한글로 적고 보내세요. 영어 음성으로 읽어 줍니다.</li>
     <li><b class="t">끝나면 회의 종료</b>빨간 <span class="btn danger round">■ 회의 종료</span>를 누르면 녹음이 정리되고 <b>요약</b>과 <b>회의 페이지</b>가 자동으로 만들어집니다. 메일 받기를 켜 두었다면 요약 메일도 옵니다.</li>
   </ol>
   <figure><img src="images/03-new-meeting-empty.png" width="1280" height="800" alt="새 회의 빈 화면" loading="lazy"><figcaption>새 회의를 만든 직후 — "대화를 시작해 보세요" 안내와 <span class="btn primary round">녹음 시작</span> 버튼</figcaption></figure>
@@ -393,7 +393,7 @@
   <ol class="legend">
     <li><span class="m">1</span><b>번역 / 다시 번역</b>(文A 아이콘) — 이 말풍선만 현재 번역 대상으로 다시 번역합니다. 번역이 어색하거나 언어 설정을 바꾼 뒤에 쓰세요. "직접 번역" 모드에서는 이 버튼을 눌러야 번역됩니다.</li>
     <li><span class="m">2</span><b>원문 음성 재생</b>(스피커 아이콘) — 원문 <b>글자</b>를 음성으로 읽어 줍니다(당시 녹음을 트는 버튼은 아닙니다). 놓친 문장을 다시 들을 때 편리합니다. 재생 중 다시 누르면 멈춥니다.</li>
-    <li><span class="m">3</span><b>대화 복사</b> — 화자 발언의 <b>원문 전체</b>를 시간·화자와 함께 복사합니다. 번역문과 내 메모는 들어가지 않습니다.</li>
+    <li><span class="m">3</span><b>대화 복사</b> — 화자 발언의 <b>원문 전체</b>를 시간·화자와 함께 복사합니다. 번역문과 메모는 들어가지 않습니다.</li>
     <li><span class="m">4</span><b>글자 크기</b>(Aa) — <b>작게 · 보통 · 크게 · 아주 크게</b>. 화면 공유로 자막을 보여 줄 때 크게 키우면 좋습니다.</li>
   </ol>
   <ul>
@@ -405,8 +405,8 @@
 </section>
 
 <section id="notes">
-  <h2><span class="num">09</span>내 메모 — 한글로 쓰면 영어 음성으로</h2>
-  <p class="path">오른쪽 회의 도구 → 내 메모</p>
+  <h2><span class="num">09</span>메모 — 한글로 쓰면 영어 음성으로</h2>
+  <p class="path">오른쪽 회의 도구 → 메모</p>
   <p class="lead">내가 하고 싶은 말을 한글로 적으면 영어로 번역하고 음성으로 읽어 줍니다. 입력창 위 스위치 두 개로 고릅니다.</p>
   <ul>
     <li><b>영어로 번역</b> — 켜면 영어 번역과 음성을 만듭니다. 상대에게 할 말을 적을 때 켜세요.</li>
@@ -414,12 +414,12 @@
     <li>둘 다 끄면 메모만 남습니다.</li>
     <li>메모는 <b>쓰기 시작한 순간에 나온 말</b> 옆에 붙습니다. 대화의 노란 표식을 누르면 메모로, 메모 위의 발언을 누르면 대화의 그 자리로 이동합니다.</li>
     <li>카드의 연필로 <b>수정</b>, 휴지통으로 <b>삭제</b>합니다. 번역된 글을 고치면 영어 번역과 답변은 지워집니다.</li>
-    <li>내 메모는 <b>요약·회의 페이지·자동 제목에 들어가지 않습니다</b>. Markdown으로 내보낼 때는 "내 메모"로 표시됩니다.</li>
+    <li>메모는 <b>요약·회의 페이지·자동 제목에 들어가지 않습니다</b>. Markdown으로 내보낼 때는 "메모"로 표시됩니다.</li>
     <li>대화 글자를 키우면 상대에게 화면을 보여 주는 상황일 수 있어 메모 내용은 숨기고 표식만 보여 줍니다.</li>
   </ul>
   <figure><img src="images/09c-notes-anchor.png" width="1040" height="664" alt="발언 옆에 붙은 메모" loading="lazy"><figcaption><span class="m">1</span> 대화의 노란 표식 — 누르면 메모로 이동 · <span class="m">2</span> 메모 위의 발언 — 누르면 대화의 그 자리로 이동</figcaption></figure>
   <div class="side">
-    <figure><img src="images/09-notes.png" width="392" height="676" alt="내 메모" loading="lazy" style="max-width:480px"></figure>
+    <figure><img src="images/09-notes.png" width="392" height="676" alt="메모" loading="lazy" style="max-width:480px"></figure>
     <div>
       <ol class="legend">
         <li><span class="m">1</span><b>수정</b>(연필) — 메모 내용을 고칩니다.</li>
@@ -442,7 +442,7 @@
   <div class="side">
     <figure><img src="images/09b-notes-qa.png" width="360" height="644" alt="질문과 답변" loading="lazy" style="max-width:480px"><figcaption>질문 카드 아래 회색 상자가 대화를 근거로 한 답변입니다</figcaption></figure>
     <div>
-      <p><b>답변받기</b>를 켜고 내 메모로 <b>"출시 일정은 어떻게 결정됐나요?"</b>처럼 질문을 보내면, 질문 아래에 지금까지의 대화를 근거로 한 <b>한국어 답변</b>이 표시됩니다. 회의 중 놓친 내용을 확인할 때 유용합니다.</p>
+      <p><b>답변받기</b>를 켜고 메모로 <b>"출시 일정은 어떻게 결정됐나요?"</b>처럼 질문을 보내면, 질문 아래에 지금까지의 대화를 근거로 한 <b>한국어 답변</b>이 표시됩니다. 회의 중 놓친 내용을 확인할 때 유용합니다.</p>
       <ul>
         <li>답변은 <b>현재 대화</b>만 근거로 합니다. 대화에 없는 담당자·일정은 원문을 확인하세요.</li>
         <li><b>영어로 번역</b>을 끄면 질문이 번역되거나 음성으로 재생되지 않습니다.</li>
@@ -588,7 +588,7 @@
       <tr><td>어시스턴트 기기 번역</td><td>꺼짐(기본)<br>어시스턴트를 켜면 나타납니다. 입력칸에 쓴 한국어만 이 기기에서 바로 번역하고, 회의 자막은 계속 서버가 번역합니다. 처음 한 번 모델을 내려받습니다(Mozilla 언어팩 약 37MB, Kanana 약 946MB). PC용 Chrome이나 Edge라면 빠르고 자연스러운 <b>Chrome 내장 번역</b>을 권합니다.</td></tr>
       <tr><td>번역 모델</td><td><span class="opt def">GPT-6 Luna</span><span class="opt">Haiku 5.5</span><br>인식된 문장을 번역하는 AI. 음성 인식 엔진·요약과는 별개입니다.</td></tr>
       <tr><td>번역 시점</td><td><span class="opt">문장 완료 후</span><span class="opt def">실시간</span><span class="opt">직접 번역</span><br><b>실시간</b>: 말하는 도중에도 번역 갱신. <b>문장 완료 후</b>: 문장이 끝나면 한 번 번역해 덜 흔들림. <b>직접 번역</b>: 말풍선의 번역 버튼을 누를 때만.</td></tr>
-      <tr><td>번역 음성 자동 재생</td><td>켜짐(기본) / 꺼짐<br>내 메모를 보낼 때 영어 음성을 자동 재생할지. 꺼도 카드에서 재생 가능.</td></tr>
+      <tr><td>번역 음성 자동 재생</td><td>켜짐(기본) / 꺼짐<br>메모를 보낼 때 영어 음성을 자동 재생할지. 꺼도 카드에서 재생 가능.</td></tr>
       <tr><td>목소리</td><td><span class="opt def">Ruth</span><span class="opt">Joanna</span><span class="opt">Tiffany</span><br>음성을 읽어 줄 목소리. 한국어로 읽을 때는 Seoyeon.</td></tr>
       <tr><td>자동 요약 주기</td><td><span class="opt">끄기</span><span class="opt">5개</span><span class="opt def">10개</span><span class="opt">20개</span><br>시간이 아니라 <b>새 대화 개수</b> 기준으로 요약을 자동 갱신합니다.</td></tr>
       <tr><td>회의 종료 시 메일로 받기</td><td>꺼짐(기본) / 켜짐 — <a href="#settings-email">인증 절차</a></td></tr>
@@ -732,7 +732,7 @@
   <h2><span class="num">20</span>모바일에서 쓰기</h2>
   <p class="lead">휴대폰 브라우저에서도 같은 주소로 쓸 수 있습니다. 화면이 좁아 패널이 <b>탭</b>으로 바뀝니다.</p>
   <div class="row">
-    <figure><img src="images/23a-mobile-voice.png" width="390" height="844" alt="모바일 대화" loading="lazy"><figcaption>대화 탭 — 상단 탭으로 <b>대화 · 내 메모 · 요약 · 회의 페이지</b>를 오갑니다</figcaption></figure>
+    <figure><img src="images/23a-mobile-voice.png" width="390" height="844" alt="모바일 대화" loading="lazy"><figcaption>대화 탭 — 상단 탭으로 <b>회의 정보 · 메모 · 요약 · 회의록 · 대화</b>를 오갑니다</figcaption></figure>
     <figure><img src="images/23b-mobile-summary.png" width="390" height="844" alt="모바일 요약" loading="lazy"><figcaption>요약 탭</figcaption></figure>
     <figure><img src="images/23c-mobile-drawer.png" width="390" height="844" alt="모바일 회의 목록" loading="lazy"><figcaption>왼쪽 위 ◫ 버튼 → 회의 목록. 회의를 고르면 목록이 닫힙니다</figcaption></figure>
     <figure><img src="images/23d-mobile-quick-settings.png" width="390" height="844" alt="모바일 빠른 설정" loading="lazy"><figcaption>오른쪽 위 ⚙️ → 빠른 설정(언어, 밝기, <b>전체 설정</b>, 로그아웃)</figcaption></figure>
@@ -810,8 +810,8 @@
     <tr><th>모양</th><th>누르면 하는 일</th><th>위치</th></tr>
     <tr><td>⚙️ 톱니바퀴</td><td>설정(음성·번역, 테마, 요약 양식, 계정)</td><td>헤더 오른쪽</td></tr>
     <tr><td>文A 언어 아이콘</td><td>헤더에서는 빠른 번역, 말풍선에서는 그 문장 (다시) 번역</td><td>헤더 / 각 말풍선</td></tr>
-    <tr><td>🔈 스피커</td><td>대화에서는 원문 읽기, 내 메모에서는 영어 번역 읽기</td><td>각 카드 오른쪽</td></tr>
-    <tr><td>➤ 종이비행기</td><td>메모 입력창에서는 보내기, 회의 페이지에서는 공유</td><td>내 메모 / 회의 페이지</td></tr>
+    <tr><td>🔈 스피커</td><td>대화에서는 원문 읽기, 메모에서는 영어 번역 읽기</td><td>각 카드 오른쪽</td></tr>
+    <tr><td>➤ 종이비행기</td><td>메모 입력창에서는 보내기, 회의 페이지에서는 공유</td><td>메모 / 회의 페이지</td></tr>
     <tr><td>⧉ 겹친 사각형</td><td>복사 (패널마다 복사하는 내용이 다름)</td><td>대화 / 요약 / 페이지</td></tr>
     <tr><td>↻ 원형 화살표</td><td>요약 새로 생성, 실패한 처리 다시 시도</td><td>요약 등</td></tr>
     <tr><td>⋯</td><td>회의 목록에서는 회의 관리, 녹음 버튼 옆에서는 종료·다운로드</td><td>회의 목록 / 녹음 조작</td></tr>
@@ -832,8 +832,8 @@
   <h4>키보드로 빠르게</h4>
   <div class="table-wrap"><table>
     <tr><th>키</th><th>동작</th></tr>
-    <tr><td><kbd>Enter</kbd></td><td>내 메모 보내기 / 빠른 번역 실행 / 제목 편집 저장</td></tr>
-    <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>내 메모·빠른 번역 입력창에서 줄바꿈</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>메모 보내기 / 빠른 번역 실행 / 제목 편집 저장</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>메모·빠른 번역 입력창에서 줄바꿈</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>설정·빠른 번역 창, 열린 메뉴 닫기 / 제목 편집 취소</td></tr>
     <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>탭에 초점이 있을 때 탭 전환, 패널 경계에서는 너비 조절</td></tr>
     <tr><td><kbd>/</kbd></td><td>(이 가이드에서) 검색창으로 이동 — 앱의 단축키는 아닙니다</td></tr>
