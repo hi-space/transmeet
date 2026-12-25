@@ -948,6 +948,15 @@
   padding-block: 1.125rem;
 }
 
+/* 줄로만 나누는 두 테마는 발언 안쪽 여백이 위 간격을 맡는다. 맨 위에서 두 여백이 겹치지 않게 한다. */
+:root:is([data-preset='paper'], [data-preset='navy']) .voice-scroll[data-voice-size] .voice-stack {
+  padding-top: 0;
+}
+
+:root:is([data-preset='paper'], [data-preset='navy']) .voice-stack > .note-marker:first-child {
+  margin-top: 0.75rem;
+}
+
 :root[data-preset='navy'] .summary-prose > h2:first-child + p {
   border-radius: 0;
   border-top: 2px solid rgb(var(--accent-400));

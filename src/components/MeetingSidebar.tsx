@@ -631,7 +631,7 @@ export default function MeetingSidebar({
       </nav>
       <div className="flex shrink-0 border-t border-subtle px-4">
         <a
-          href="/guide/index.html"
+          href="https://archive.hi-yoo.com/transmeet/guide/"
           target="_blank"
           rel="noopener"
           className="py-2.5 text-[0.6875rem] text-muted hover:text-ink hover:underline"
