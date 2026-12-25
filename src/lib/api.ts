@@ -120,21 +120,19 @@ function mergeLoadedMessages(messages: Message[]): Message[] {
 }
 
 export function toMeeting(m: ApiMeeting): Meeting {
-  const rawMessages = (m.messages ?? []).map(
-    (msg): Message => ({
-      id: msg.id,
-      speaker: normalizeSpeaker(msg.speaker),
-      original: msg.originalText,
-      translation: msg.translatedText,
-      detectedLanguage: msg.detectedLanguage,
-      targetLanguage: msg.targetLanguage,
-      ...(msg.translationEngine && { translationEngine: msg.translationEngine }),
-      timestamp: msg.timestamp,
-      ...(msg.importId && { imported: true }),
-      noteOnly: msg.noteOnly === true,
-      ...(msg.editedAt && { editedAt: msg.editedAt }),
-    })
-  )
+  const rawMessages = (m.messages ?? []).map((msg): Message => ({
+    id: msg.id,
+    speaker: normalizeSpeaker(msg.speaker),
+    original: msg.originalText,
+    translation: msg.translatedText,
+    detectedLanguage: msg.detectedLanguage,
+    targetLanguage: msg.targetLanguage,
+    ...(msg.translationEngine && { translationEngine: msg.translationEngine }),
+    timestamp: msg.timestamp,
+    ...(msg.importId && { imported: true }),
+    noteOnly: msg.noteOnly === true,
+    ...(msg.editedAt && { editedAt: msg.editedAt }),
+  }))
   // Concurrent translations can finish (and be saved) out of conversation order.
   rawMessages.sort((a, b) => {
     const aTime = Date.parse(a.timestamp)
@@ -230,6 +228,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const token = await getIdToken()
   const res = await fetch(`${base}${path}`, {
     ...options,
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...(token && { Authorization: token }),

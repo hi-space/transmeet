@@ -616,9 +616,9 @@ async def _process_segment(
         "utteranceId": state.stt_utterance_id,
     } if state.stt_stream_id is not None else {})
     logger.info(
-        "[process_segment] speaker=%s detectedLang=%s auto=%s -> translation_target=%s text=%r",
+        "[process_segment] speaker=%s detectedLang=%s auto=%s -> translation_target=%s chars=%d",
         speaker, detected_language, _is_auto(state.source_lang),
-        translation_target, original_text,
+        translation_target, len(original_text),
     )
     source_lang_label = "Korean" if detected_language == "ko" else "English"
     target_lang_label = "Korean" if translation_target == "ko" else "English"
@@ -772,15 +772,15 @@ def _apply_segment_filters(
 ) -> bool:
     """Return True if segment should be processed (not filtered)."""
     if is_hallucination(text):
-        logger.info("[ws-audio] Hallucination filtered: %r", text)
+        logger.info("[ws-audio] Hallucination filtered: chars=%d", len(text))
         return False
     if source_lang == "en":
         non_ascii = sum(1 for c in text if ord(c) > 127)
         if non_ascii / max(len(text), 1) > 0.3:
             logger.info(
-                "[ws-audio] Mis-detection filtered (%.0f%% non-ASCII): %r",
+                "[ws-audio] Mis-detection filtered (%.0f%% non-ASCII): chars=%d",
                 100 * non_ascii / len(text),
-                text,
+                len(text),
             )
             return False
     return True
@@ -822,8 +822,8 @@ async def _retranslate_segment(
     """
     translation_target = resolve_translation_target(target_lang or "ko", detected_language)
     logger.info(
-        "[retranslate] messageId=%s speaker=%s detectedLang=%s -> translation_target=%s text=%r",
-        message_id, speaker, detected_language, translation_target, original_text,
+        "[retranslate] messageId=%s speaker=%s detectedLang=%s -> translation_target=%s chars=%d",
+        message_id, speaker, detected_language, translation_target, len(original_text),
     )
     source_lang_label = "Korean" if detected_language == "ko" else "English"
     target_lang_label = "Korean" if translation_target == "ko" else "English"
@@ -862,7 +862,7 @@ async def _retranslate_segment(
         if not translated_text.strip():
             translated_text = await translate(model_id)
 
-    logger.info("[retranslate] done: translatedText=%r", translated_text)
+    logger.info("[retranslate] done: chars=%d", len(translated_text))
     await _safe_send(ws, {
         "type": "subtitle_stream",
         "messageId": message_id,
@@ -1103,8 +1103,8 @@ async def _transcribe_session(
                         # Final sentence → accumulate for deferred translation
                         segments = [(transcript_text, state.speaker)]
                         logger.info(
-                            "[Transcribe] Final result: transcript=%r segments=%s",
-                            transcript_text, [(t[:40], s) for t, s in segments],
+                            "[Transcribe] Final result: chars=%d segments=%d",
+                            len(transcript_text), len(segments),
                         )
                         # partial speaker를 다음 발화에 반영하기 위해 마지막 화자 저장
                         if segments:
@@ -1523,8 +1523,8 @@ async def _process_buffered_audio(
     result = await transcribe_audio(state.stt_provider, audio_bytes, state.source_lang)
     original_text = result.text
     detected_lang_raw = result.language
-    logger.info("[ws-audio] %s result: text=%r language=%r",
-                state.stt_provider, original_text, detected_lang_raw)
+    logger.info("[ws-audio] %s result: chars=%d language=%r",
+                state.stt_provider, len(original_text), detected_lang_raw)
 
     if not original_text:
         return

@@ -26,8 +26,8 @@ def _issuer() -> str:
 
 @lru_cache(maxsize=1)
 def _jwks_client() -> jwt.PyJWKClient:
-    # 서명 키는 프로세스 수명 동안 캐시한다. 모르는 kid 가 오면 PyJWKClient 가 다시 받아 온다.
-    return jwt.PyJWKClient(f"{_issuer()}/.well-known/jwks.json", cache_keys=True)
+    # 공개 키 집합의 TTL을 적용해 Cognito에서 회수한 키를 무기한 보관하지 않는다.
+    return jwt.PyJWKClient(f"{_issuer()}/.well-known/jwks.json")
 
 
 def verify_id_token_claims(token: str) -> dict:

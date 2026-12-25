@@ -126,7 +126,11 @@ export interface WorkerEvent {
 
 const respond = (statusCode: number, body?: unknown): APIGatewayProxyResult => ({
   statusCode,
-  headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' },
+  headers: {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'private, no-store',
+  },
   body: body === undefined ? '' : JSON.stringify(body),
 })
 

@@ -35,6 +35,7 @@ const isConditionFailed = (err: unknown) =>
 const headers = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
+  'Cache-Control': 'private, no-store',
 };
 
 async function maybeGenerateTitle(args: {

@@ -338,3 +338,13 @@ def test_visual_background_is_narrative_and_discussion_has_detail():
     assert "<li>알림은 다음 주</li>" in detail and "&lt;script&gt;" in detail
     # 예전 형식(문자열 불릿)도 그대로 그린다
     assert visual.lead_list(["<b>일정</b> — 금요일"], "bul") == '<ul class="bul"><li><b>일정</b> — 금요일</li></ul>'
+
+
+def test_analysis_schema_errors_do_not_quote_meeting_content():
+    # 검증 오류 문자열은 로그와 재시도 프롬프트로 간다. 모델이 쓴 회의 요약이 그 안에 섞이면 안 된다.
+    secret = "고객사 계약 금액은 3억"
+    with pytest.raises(Exception) as caught:
+        G.Analysis.model_validate({"summary": [{"heading": "주요 논의", "points": secret}],
+                                   "terms": [{"term": secret, "meaning": 3}]})
+    assert "summary.0.points" in str(caught.value)
+    assert secret not in str(caught.value)

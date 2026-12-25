@@ -32,7 +32,7 @@ from typing import Annotated, Any, Awaitable, Callable, Dict, List, Optional, Ty
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import brief as brief_page
 from . import business, business_page
@@ -88,6 +88,9 @@ class SummaryGroup(BaseModel):
 
 
 class Analysis(BaseModel):
+    # 검증 오류 문자열은 로그와 재시도 프롬프트로 간다. 입력값(회의 내용)은 빼고 위치와 사유만 남긴다.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     summary: List[SummaryGroup] = Field(default_factory=list, description="회의 전체 요약: 소제목 그룹 3~4개, 그룹마다 불릿")
     terms: List[Term] = Field(default_factory=list)
     topics: List[Topic] = Field(default_factory=list)

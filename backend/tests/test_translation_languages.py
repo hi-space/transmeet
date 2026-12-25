@@ -173,6 +173,19 @@ async def test_manual_same_language_destination_preserves_original(translation_s
     assert final_events(ws)[0]["translatedText"] == "검토를 완료했습니다."
 
 
+async def test_subtitles_and_filtered_speech_are_not_logged(translation_service, caplog):
+    caplog.set_level("INFO", logger=ws_handler.__name__)
+    ws, _ = translation_service
+    text = "Internal meeting example"
+    state = ws_handler.ConnectionState(ws=ws)
+    await ws_handler._process_segment(ws, text, "speaker1", "en", state, "now")
+    await ws_handler._retranslate_segment(ws, "message", text, "speaker1", "en", "ko", "model", "now")
+    assert not ws_handler._apply_segment_filters("[" + text + "]", "en")
+    assert final_events(ws)[-1]["translatedText"] == "Translated result."
+    assert text not in caplog.text
+    assert "Translated result." not in caplog.text
+
+
 @pytest.mark.parametrize("source,target,expected", [
     ("auto", "ko", "Korean text to English"),
     ("ko", "en", "Korean text to English"),

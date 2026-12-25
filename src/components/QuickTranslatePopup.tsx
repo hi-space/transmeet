@@ -2,12 +2,15 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { api } from '@/lib/api'
+import { isSignedInAs } from '@/lib/cognito'
 import type { Settings } from '@/hooks/useSettings'
-import { useQuickTranslateHistory, type TranslationRecord } from '@/hooks/useQuickTranslateHistory'
+import { useQuickTranslateHistory } from '@/hooks/useQuickTranslateHistory'
+import type { TranslationRecord } from '@/lib/quickTranslateHistory'
 import Dialog from '@/components/ui/Dialog'
 import Icon from '@/components/ui/Icon'
 
 interface Props {
+  owner: string | null
   settings: Settings
   onClose: () => void
   sendTranslate?: (
@@ -90,6 +93,7 @@ function playBase64Audio(
 // ─── Component ─────────────────────────────────────────────────────────────────
 
 export default function QuickTranslatePopup({
+  owner,
   settings,
   onClose,
   sendTranslate,
@@ -108,7 +112,16 @@ export default function QuickTranslatePopup({
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pendingInputRef = useRef<string>('')
-  const { history, addRecord, deleteRecord, clearAll } = useQuickTranslateHistory()
+  const { history, addRecord, deleteRecord, clearAll } = useQuickTranslateHistory(owner)
+
+  useEffect(() => {
+    const checkAccount = () => {
+      if (!isSignedInAs(owner ?? '')) onClose()
+    }
+    checkAccount()
+    window.addEventListener('storage', checkAccount)
+    return () => window.removeEventListener('storage', checkAccount)
+  }, [owner, onClose])
 
   // 번역 방향은 헤더/설정과 독립적으로 팝업 안에서 관리한다 (기본 한→EN)
   const [sourceLang, setSourceLang] = useState<Lang>(DEFAULT_DIRECTION)

@@ -46,7 +46,7 @@ Powered by Kanana. 기기 번역은 wllama로 실행합니다. Kanana에는 Kana
 
 ## Tech Stack
 
-- **Frontend:** Next.js 14 (App Router, Static Export, PWA)
+- **Frontend:** Next.js 15 (App Router, Static Export, PWA)
 - **STT:** AWS SageMaker (Whisper large-v3-turbo, Qwen3-ASR-1.7B, Nemotron 3.5 ASR 0.6B) / Amazon Transcribe
 - **Translation/Summary:** AWS Bedrock — 번역 Claude Haiku 5.5(또는 GPT-6 Luna), 메모 Q&A Claude Sonnet 5.5, 요약·회의 페이지 Claude Opus 5.5(폴백 Opus 5). 모두 `global.` 추론 프로필
 - **Meeting Page Agent:** LangGraph + Amazon Bedrock AgentCore Runtime

@@ -1238,6 +1238,9 @@ export class TransmeetStack extends cdk.Stack {
     // GET/HEAD 만 허용되므로 모든 오리진에 열어도 새로 노출되는 것은 없다.
     const pagesHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'MeetingPagesHeadersPolicy', {
       comment: 'TransMeet meeting pages: sandboxed, no scripts or external loads, CORS read-only',
+      customHeadersBehavior: {
+        customHeaders: [{ header: 'Cache-Control', value: 'private, no-store', override: true }],
+      },
       corsBehavior: {
         accessControlAllowOrigins: ['*'],
         accessControlAllowMethods: ['GET', 'HEAD'],

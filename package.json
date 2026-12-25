@@ -23,12 +23,12 @@
   "dependencies": {
     "@browsermt/bergamot-translator": "0.4.9",
     "@ducanh2912/next-pwa": "^10.2.9",
-    "amazon-cognito-identity-js": "^6.3.16",
+    "amazon-cognito-identity-js": "^6.3.22",
     "hast-util-from-dom": "^5.0.1",
     "hast-util-to-mdast": "^10.1.4",
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-markdown": "^2.2.6",
-    "next": "^14.2.35",
+    "next": "^15.5.31",
     "react": "^18",
     "react-dom": "^18",
     "react-markdown": "^10.1.0",
@@ -43,13 +43,39 @@
     "@wllama/wllama-compat": "4.1.0",
     "autoprefixer": "^10.0.1",
     "eslint": "^8",
-    "eslint-config-next": "^14.2.35",
+    "eslint-config-next": "^15.5.31",
     "eslint-config-prettier": "^9.0.0",
     "eslint-plugin-prettier": "^5.0.0",
     "postcss": "^8",
     "prettier": "^3.0.0",
     "tailwindcss": "^3.4.1",
     "typescript": "^5",
-    "workbox-webpack-plugin": "^7.3.0"
+    "workbox-webpack-plugin": "^7.4.1"
+  },
+  "overrides": {
+    "@ducanh2912/next-pwa": {
+      "semver": "^7.8.6",
+      "workbox-webpack-plugin": "7.4.1"
+    },
+    "next": {
+      "postcss": "^8.5.35"
+    },
+    "workbox-build": {
+      ".": "7.4.1",
+      "glob": "^14.0.9"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "@ducanh2912/next-pwa>semver": "^7.8.6",
+      "workbox-build": "7.4.1",
+      "@ducanh2912/next-pwa>workbox-webpack-plugin": "7.4.1",
+      "next>postcss": "^8.5.35",
+      "workbox-build>glob": "^14.0.9",
+      "@tailwindcss/typography>postcss-selector-parser": "^6.1.6"
+    }
   }
 }

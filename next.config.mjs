@@ -2,6 +2,7 @@ import withPWAInit, { runtimeCaching } from '@ducanh2912/next-pwa'
 import { cpSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { isPrivateRequest } from './worker/privateRequests.mjs'
 
 // Classic workers load the upstream JS and WASM by relative URL, including in the static export.
 const require = createRequire(import.meta.url)
@@ -28,6 +29,11 @@ const withPWA = withPWAInit({
   workboxOptions: {
     runtimeCaching: [
       {
+        urlPattern: isPrivateRequest,
+        handler: 'NetworkOnly',
+        options: { fetchOptions: { cache: 'no-store' } },
+      },
+      {
         urlPattern: ({ url }) => url.pathname.endsWith('/archive'),
         handler: 'NetworkOnly',
       },
@@ -36,16 +42,9 @@ const withPWA = withPWAInit({
           url.hostname === 'huggingface.co' && url.pathname.endsWith('.gguf'),
         handler: 'NetworkOnly',
       },
-      {
-        // 주소에 일회용 인증 코드가 붙어 오므로 캐시에 남기지 않는다
-        urlPattern: ({ url }) => url.pathname.endsWith('/notion-callback.html'),
-        handler: 'NetworkOnly',
-      },
       ...runtimeCaching,
     ],
   },
-  cacheOnFrontEndNav: true,
-  aggressiveFrontEndNavCaching: true,
   // 온라인으로 돌아올 때 새로고침하면 진행 중인 녹음과 보관해 둔 오디오가 사라진다
   reloadOnOnline: false,
 })

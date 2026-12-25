@@ -201,6 +201,9 @@ async def presign(key: str, expires: int, filename: str) -> str:
     async with s3_client() as s3:
         return await s3.generate_presigned_url(
             "get_object",
-            Params={"Bucket": config.AUDIO_BUCKET, "Key": key, "ResponseContentDisposition": disposition},
+            Params={
+                "Bucket": config.AUDIO_BUCKET, "Key": key,
+                "ResponseContentDisposition": disposition, "ResponseCacheControl": "private, no-store",
+            },
             ExpiresIn=expires,
         )

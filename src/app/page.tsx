@@ -3919,6 +3919,8 @@ export default function Home() {
       )}
       {quickTranslateOpen && (
         <QuickTranslatePopup
+          key={user?.getUsername()}
+          owner={user?.getUsername() ?? null}
           settings={settings}
           onClose={() => setQuickTranslateOpen(false)}
           sendTranslate={sendTranslate}

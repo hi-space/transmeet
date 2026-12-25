@@ -196,6 +196,7 @@ test('GET /meetings/{id} attaches messages from the messages table', async () =>
   const { call } = setup({ meetingItem: ownedMeeting() })
   const res = await call('GET', '/meetings/{id}')
   assert.equal(res.statusCode, 200)
+  assert.equal(res.headers['Cache-Control'], 'private, no-store')
   const body = JSON.parse(res.body)
   assert.deepEqual(body.messages.map((m) => m.id), ['a', 'b'])
   assert.ok(!('sk' in body.messages[0]))

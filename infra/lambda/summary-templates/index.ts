@@ -27,6 +27,7 @@ const TABLE = process.env.SUMMARY_TEMPLATES_TABLE
 const headers = {
   'Content-Type': 'application/json',
   'Access-Control-Allow-Origin': '*',
+  'Cache-Control': 'private, no-store',
 }
 
 function respond(statusCode: number, body?: unknown): APIGatewayProxyResult {
