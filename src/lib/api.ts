@@ -402,7 +402,11 @@ export const api = {
     verify: () => apiFetch<EmailStatus>('/me/email/verify', { method: 'POST' }),
   },
   notion: {
-    status: () => apiFetch<NotionConnection>('/me/notion'),
+    status: () =>
+      apiFetch<NotionConnection>('/me/notion', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      }),
     // 토큰은 서버에서 Notion에 확인한 뒤 저장한다
     update: (input: { token: string }) =>
       apiFetch<NotionConnection>('/me/notion', {
@@ -486,7 +490,11 @@ export const api = {
         }),
         signal: AbortSignal.timeout(28_000),
       }),
-    record: (meetingId: string) => apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`),
+    record: (meetingId: string) =>
+      apiFetch<NotionRecord>(`/meetings/${meetingId}/notion`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      }),
     setDestination: (meetingId: string, targetUrl: string | null) =>
       apiFetch<Pick<NotionRecord, 'destination'>>(`/meetings/${meetingId}/notion`, {
         method: 'PUT',

@@ -107,6 +107,15 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
     if name == "schedule":
         schedule_state["revision"] = "r1"
 
+    second_invite = {**schedule, "id": "notion-2", "title": "제품 리뷰", "url": "https://www.notion.so/def"}
+    second_state = {"connected": True, "candidates": [second_invite], "revision": "b1"}
+    stall_schedule = name == "schedule_timeout"
+    stalled_read, release_read = asyncio.Event(), asyncio.Event()
+    if stall_schedule:
+        second_state["selected"] = second_invite
+    if name == "switch_schedule":
+        schedule_state.update(connected=True, revision="a1")
+
     async def route_api(route):
         request = route.request
         path = urlparse(request.url).path.removeprefix("/__ui_api")
@@ -124,6 +133,13 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         elif path == "/me/notion/pages":
             result = {"items": [{"id": schedule["id"], "kind": "page", "title": schedule["title"], "url": schedule["url"]}]}
         elif path.endswith("/notion/schedule"):
+            second = name in ("switch_schedule", "schedule_timeout") and path.startswith("/meetings/meeting-2/")
+            state, invite = (second_state, second_invite) if second else (schedule_state, schedule)
+            if second and request.method == "GET" and stall_schedule:
+                stalled_read.set()
+                await release_read.wait()
+                await route.abort()
+                return
             if request.method == "GET" and schedule_read_fails:
                 await route.fulfill(status=503, content_type="application/json", body='{"error":"Unavailable"}')
                 return
@@ -132,20 +148,20 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 assert body["findPast"] and body["timeZone"]
                 assert body.get("firstSpeechAt") == "2026-10-28T00:01:00Z", body
                 assert "데이터 팀" in body["scheduleExcerpt"]
-                result = {"connected": True, "candidates": [schedule], "timeBasis": "speech"}
+                result = {"connected": True, "candidates": [invite], "timeBasis": "speech"}
                 await route.fulfill(status=200, content_type="application/json", body=json.dumps(result))
                 return
             if request.method == "PUT":
                 body = request.post_data_json
-                assert body["revision"] == schedule_state["revision"]
+                assert body["revision"] == state["revision"]
                 if "id" in body and body["id"] is None:
-                    schedule_state.pop("selected", None)
+                    state.pop("selected", None)
                 else:
-                    assert body.get("url") == schedule["url"]
-                    assert body.get("entryId", schedule["id"]) == schedule["id"]
-                    schedule_state["selected"] = schedule
-                schedule_state["revision"] += "x"
-            result = schedule_state
+                    assert body.get("url") == invite["url"]
+                    assert body.get("entryId", invite["id"]) == invite["id"]
+                    state["selected"] = invite
+                state["revision"] += "x"
+            result = state
         elif request.method == "GET" and path == "/meetings":
             result = [{k: m[k] for k in ("meetingId", "title", "createdAt", "messageCount")} for m in records.values()]
         elif request.method == "GET" and path.startswith("/meetings/"):
@@ -275,6 +291,63 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 await header.get_by_role("button").click()
                 await expect(panel).to_be_in_viewport()
             assert not await summary_requests()
+        elif name == "schedule_timeout":
+            await page.clock.install()
+            await page.get_by_role("navigation", name="회의 기록").get_by_text(records["meeting-2"]["title"], exact=True).click()
+            await page.get_by_role("tab", name="회의 정보", exact=True).click()
+            panel = page.get_by_role("region", name="Notion 회의 일정")
+            await asyncio.wait_for(stalled_read.wait(), timeout=5)
+            await expect(panel).to_contain_text("이 회의의 Notion 일정 확인 중")
+            await page.clock.fast_forward(16_000)
+            await expect(panel).to_contain_text("일정 조회를 완료하지 못했어요")
+            stall_schedule = False
+            release_read.set()
+            await panel.get_by_role("button", name="다시 찾기", exact=True).click()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 제품 리뷰")).to_be_visible()
+        elif name == "switch_schedule":
+            await page.evaluate("window.__finishSummaries = false")
+            info = page.get_by_role("tab", name="회의 정보", exact=True)
+            panel = page.get_by_role("region", name="Notion 회의 일정")
+            dialog = page.get_by_role("dialog", name="Notion 일정 상세")
+            for index, invite in enumerate((schedule, second_invite), start=1):
+                if index == 2:
+                    await page.set_viewport_size({"width": 390, "height": 820})
+                    await page.get_by_role("button", name="회의 목록 열기").click()
+                    await page.get_by_role("navigation", name="회의 기록").get_by_text(records["meeting-2"]["title"], exact=True).click()
+                await info.click()
+                await expect(panel).to_contain_text("연결된 일정이 없어요")
+                await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+                await dialog.get_by_role("button", name=invite["title"], exact=False).click()
+                await expect(dialog.get_by_role("link", name="연결된 일정 · " + invite["title"])).to_be_visible()
+                await page.wait_for_function("id => window.__summaryRequests.some(x => x.action === 'summarize' && x.meetingId === id)", arg=f"meeting-{index}")
+                if index == 1:
+                    await dialog.get_by_role("button", name="닫기").click()
+            unlink = dialog.get_by_role("button", name="일정 연결 해제")
+            for index in (1, 2):
+                await page.evaluate("""id => window.__testSockets.findLast(s => s.readyState === 1)
+                    .finish(window.__summaryRequests.find(r => r.action === 'summarize' && r.meetingId === id))""", f"meeting-{index}")
+                if index == 1:
+                    await expect(unlink).to_be_disabled()
+                else:
+                    await expect(unlink).to_be_enabled()
+            await dialog.get_by_role("button", name="닫기").click()
+            await page.set_viewport_size({"width": 1280, "height": 900})
+            await page.get_by_role("navigation", name="회의 기록").get_by_text(records["meeting-1"]["title"], exact=True).click()
+            await info.click()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+
+            # If a socket missed completion, the saved generation unlocks that room on return.
+            await panel.get_by_role("button", name="상세", exact=True).click()
+            await unlink.click()
+            await page.wait_for_function("window.__summaryRequests.filter(x => x.action === 'summarize' && x.meetingId === 'meeting-1').length === 2")
+            await dialog.get_by_role("button", name="닫기").click()
+            nav = page.get_by_role("navigation", name="회의 기록")
+            await nav.get_by_text(records["meeting-2"]["title"], exact=True).click()
+            records["meeting-1"].update(summary="저장된 새 요약", summaryGeneration="2026-12-25T01:02:03.000Z-a")
+            await nav.get_by_text(records["meeting-1"]["title"], exact=True).click()
+            await info.click()
+            await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+            await expect(dialog.get_by_role("button", name="고객 킥오프", exact=False)).to_be_enabled()
         elif name == "schedule":
             panel = page.get_by_role("region", name="Notion 회의 일정")
             footer = page.get_by_role("button", name="관련 회의 보기")
@@ -480,6 +553,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         print(json.dumps({"scenario": name, "errors": errors, "body": (await page.locator("body").inner_text())[-2400:]}, ensure_ascii=False))
         raise
     finally:
+        release_read.set()
         await context.close()
 
 
@@ -494,6 +568,8 @@ async def main():
                 ("choices", {}),
                 ("schedule", {}),
                 ("recording_schedule", {}),
+                ("switch_schedule", {}),
+                ("schedule_timeout", {}),
                 ("automatic", {"auto_count": 2}),
                 ("end", {"initial_style": "report"}),
                 ("rest", {"initial_style": "report"}),

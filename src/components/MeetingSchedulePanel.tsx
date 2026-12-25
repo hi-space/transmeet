@@ -37,7 +37,10 @@ function lookupMessage({ schedule, status, demo, offline, recording }: LookupPro
   if (schedule?.connected === false) return 'TransMeet에 Notion을 연결해 주세요.'
   if (status === 'error') return '일정 조회를 완료하지 못했어요.'
   if (schedule?.selected) return ''
-  if (!recording) return schedule ? '연결된 일정이 없어요.' : 'Notion 연결 확인 중…'
+  if (!recording)
+    return schedule
+      ? 'Notion은 연결되어 있어요. 이 회의에 연결된 일정이 없어요.'
+      : '이 회의의 Notion 일정 확인 중…'
   if (status === 'waiting') return '녹음 시작 시각을 확인하는 중…'
   if (schedule?.incomplete) return '허용된 일정 일부만 확인했어요.'
   if (schedule?.candidates.length) return `시간이 가까운 일정 후보 ${schedule.candidates.length}개`

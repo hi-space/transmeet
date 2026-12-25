@@ -96,6 +96,13 @@ const HAS_COGNITO = !!process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID
 
 // ─── Dev fallback when API is not configured ────────────────────────────────
 
+interface PendingSummary {
+  previousGeneration?: string
+  style: SummaryStyle
+  timer?: ReturnType<typeof setTimeout>
+}
+
+const SCHEDULE_READ_TIMEOUT_MS = 15_000
 const HAS_API = !!process.env.NEXT_PUBLIC_API_ENDPOINT
 
 // 미팅 페이지 생성: 하네스 제한(15분) + 여유 1분 뒤에도 소식이 없으면 오류로 본다
@@ -245,7 +252,26 @@ export default function Home() {
   const [messageJump, setMessageJump] = useState<{ id: string; target: 'voice' | 'notes' } | null>(
     null
   )
-  const [isSummarizing, setIsSummarizing] = useState(false)
+  const pendingSummaries = useRef(new Map<string, PendingSummary>())
+  const [summarizingMeetings, setSummarizingMeetings] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
+  const isSummarizing = summarizingMeetings.has(activeMeetingId)
+  const finishSummary = useCallback((id: string, expected?: PendingSummary) => {
+    const pending = pendingSummaries.current
+    const run = pending.get(id)
+    if (!run || (expected && run !== expected)) return
+    clearTimeout(run.timer)
+    pending.delete(id)
+    setSummarizingMeetings(new Set(pending.keys()))
+  }, [])
+  useEffect(() => {
+    const pending = pendingSummaries.current
+    return () => {
+      pending.forEach((run) => clearTimeout(run.timer))
+      pending.clear()
+    }
+  }, [])
   const [summaryStyleSaving, setSummaryStyleSaving] = useState<Record<string, boolean>>({})
   const [summaryStyleErrors, setSummaryStyleErrors] = useState<Record<string, string | undefined>>(
     {}
@@ -410,10 +436,6 @@ export default function Home() {
       modelId?: string
     ) => boolean
   >(() => false)
-  // Safety: reset isSummarizing if WS done/error event is never received
-  const isSummarizingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Ref-based isSummarizing: stuck 감지 및 force reset에 사용 (state와 동기화)
-  const isSummarizingRef = useRef(false)
   // Per-message translation timeouts: auto-unblock messages stuck in stt/translating
   const translationTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   // STT health watchdog: last time any STT event was received (for stuck session detection)
@@ -497,92 +519,102 @@ export default function Home() {
     }
   }, [pendingTranscript])
 
-  // isSummarizing ref 동기화
-  useEffect(() => {
-    isSummarizingRef.current = isSummarizing
-  }, [isSummarizing])
-
   // ─── Task #10: Load meetings on mount ──────────────────────────────────────
 
-  const loadMeetingMessages = useCallback(async (id: string) => {
-    // 회의를 빠르게 오가도 진행 중인 요청은 재사용하고, 상태는 회의별로 유지한다.
-    if (loadingMeetingIdsRef.current.has(id)) return
-    loadingMeetingIdsRef.current.add(id)
-    openedMeetingIdsRef.current.add(id)
-    setMeetingLoadStates((prev) => ({ ...prev, [id]: 'loading' }))
-    setMeetingInfoLoadStates((prev) => ({ ...prev, [id]: 'loading' }))
-    // 회의 정보(요약·페이지)와 대화를 동시에 받는다. 정보는 몇 KB 라 먼저 도착해
-    // 요약·페이지 탭을 바로 띄우고, 수백 KB 인 대화는 도착하면 채운다.
-    const infoRequest = api.meetings.getInfo(id)
-    const messagesRequest = api.meetings.messages(id)
-    infoRequest
-      .then((info) => {
-        const infoMeeting = toMeeting({ ...info, messages: [] })
-        setMeetings((prev) =>
-          prev.map((current) =>
-            current.id !== id
-              ? current
-              : {
-                  ...infoMeeting,
-                  // 대화와 brief 체크포인트는 대화가 도착한 뒤 아래에서 함께 맞춘다.
-                  messages: current.messages,
-                  brief: current.brief ?? infoMeeting.brief,
-                  briefUpdatedAt: current.briefUpdatedAt ?? infoMeeting.briefUpdatedAt,
-                  briefMessageCount: current.briefMessageCount,
-                  briefLastMessageId: current.briefLastMessageId ?? infoMeeting.briefLastMessageId,
-                }
+  const loadMeetingMessages = useCallback(
+    async (id: string) => {
+      // 회의를 빠르게 오가도 진행 중인 요청은 재사용하고, 상태는 회의별로 유지한다.
+      if (loadingMeetingIdsRef.current.has(id)) return
+      loadingMeetingIdsRef.current.add(id)
+      openedMeetingIdsRef.current.add(id)
+      setMeetingLoadStates((prev) => ({ ...prev, [id]: 'loading' }))
+      setMeetingInfoLoadStates((prev) => ({ ...prev, [id]: 'loading' }))
+      // 회의 정보(요약·페이지)와 대화를 동시에 받는다. 정보는 몇 KB 라 먼저 도착해
+      // 요약·페이지 탭을 바로 띄우고, 수백 KB 인 대화는 도착하면 채운다.
+      const runAtOpen = pendingSummaries.current.get(id)
+      const infoRequest = api.meetings.getInfo(id)
+      const messagesRequest = api.meetings.messages(id)
+      infoRequest
+        .then((info) => {
+          const infoMeeting = toMeeting({ ...info, messages: [] })
+          // The original socket may have closed when the user switched meetings.
+          if (
+            runAtOpen &&
+            infoMeeting.summary &&
+            infoMeeting.summaryGeneration &&
+            infoMeeting.summaryGeneration > (runAtOpen.previousGeneration ?? '') &&
+            infoMeeting.summaryGeneration >= (summaryGenerations.current.get(id) ?? '')
+          ) {
+            finishSummary(id, runAtOpen)
+          }
+          setMeetings((prev) =>
+            prev.map((current) =>
+              current.id !== id
+                ? current
+                : {
+                    ...infoMeeting,
+                    // 대화와 brief 체크포인트는 대화가 도착한 뒤 아래에서 함께 맞춘다.
+                    messages: current.messages,
+                    brief: current.brief ?? infoMeeting.brief,
+                    briefUpdatedAt: current.briefUpdatedAt ?? infoMeeting.briefUpdatedAt,
+                    briefMessageCount: current.briefMessageCount,
+                    briefLastMessageId:
+                      current.briefLastMessageId ?? infoMeeting.briefLastMessageId,
+                  }
+            )
           )
+          setMeetingInfoLoadStates((prev) => {
+            const next = { ...prev }
+            delete next[id]
+            return next
+          })
+        })
+        .catch(() => setMeetingInfoLoadStates((prev) => ({ ...prev, [id]: 'error' })))
+      try {
+        const [info, messages] = await Promise.all([infoRequest, messagesRequest])
+        const full = { ...info, messages }
+        const meeting = toMeeting(full)
+        // 이미 요약이 있다면 현재 메시지 수를 마지막 요약 시점으로 간주 —
+        // 로드 자체가 자동 요약을 재실행하지 않도록 한다.
+        if (meeting.summary) {
+          lastSummarizedCountRef.current[id] = spokenMessages(meeting.messages).length
+        }
+        setMeetings((prev) =>
+          prev.map((current) => {
+            if (current.id !== id) return current
+            const preservedMessages = mergeNotesAfterLoad(meeting.messages, current.messages)
+            // A brief may finish while this older meeting snapshot is in flight.
+            if (
+              current.briefUpdatedAt &&
+              (!meeting.briefUpdatedAt || current.briefUpdatedAt > meeting.briefUpdatedAt)
+            ) {
+              return {
+                ...toMeeting({
+                  ...full,
+                  brief: current.brief,
+                  briefUpdatedAt: current.briefUpdatedAt,
+                  briefMessageCount: current.briefMessageCount,
+                  briefLastMessageId: current.briefLastMessageId,
+                }),
+                messages: preservedMessages,
+              }
+            }
+            return { ...meeting, messages: preservedMessages }
+          })
         )
-        setMeetingInfoLoadStates((prev) => {
+        setMeetingLoadStates((prev) => {
           const next = { ...prev }
           delete next[id]
           return next
         })
-      })
-      .catch(() => setMeetingInfoLoadStates((prev) => ({ ...prev, [id]: 'error' })))
-    try {
-      const [info, messages] = await Promise.all([infoRequest, messagesRequest])
-      const full = { ...info, messages }
-      const meeting = toMeeting(full)
-      // 이미 요약이 있다면 현재 메시지 수를 마지막 요약 시점으로 간주 —
-      // 로드 자체가 자동 요약을 재실행하지 않도록 한다.
-      if (meeting.summary) {
-        lastSummarizedCountRef.current[id] = spokenMessages(meeting.messages).length
+      } catch {
+        setMeetingLoadStates((prev) => ({ ...prev, [id]: 'error' }))
+      } finally {
+        loadingMeetingIdsRef.current.delete(id)
       }
-      setMeetings((prev) =>
-        prev.map((current) => {
-          if (current.id !== id) return current
-          const preservedMessages = mergeNotesAfterLoad(meeting.messages, current.messages)
-          // A brief may finish while this older meeting snapshot is in flight.
-          if (
-            current.briefUpdatedAt &&
-            (!meeting.briefUpdatedAt || current.briefUpdatedAt > meeting.briefUpdatedAt)
-          ) {
-            return {
-              ...toMeeting({
-                ...full,
-                brief: current.brief,
-                briefUpdatedAt: current.briefUpdatedAt,
-                briefMessageCount: current.briefMessageCount,
-                briefLastMessageId: current.briefLastMessageId,
-              }),
-              messages: preservedMessages,
-            }
-          }
-          return { ...meeting, messages: preservedMessages }
-        })
-      )
-      setMeetingLoadStates((prev) => {
-        const next = { ...prev }
-        delete next[id]
-        return next
-      })
-    } catch {
-      setMeetingLoadStates((prev) => ({ ...prev, [id]: 'error' }))
-    } finally {
-      loadingMeetingIdsRef.current.delete(id)
-    }
-  }, [])
+    },
+    [finishSummary]
+  )
 
   useEffect(() => {
     if (!HAS_API) {
@@ -1478,6 +1510,7 @@ export default function Home() {
         if (!acceptSummaryGeneration(targetId, msg.summaryGeneration)) return
         const generatedStyle = normalizeSummaryStyle(
           msg.summaryStyle ??
+            pendingSummaries.current.get(targetId)?.style ??
             (summaryRequestRef.current?.meetingId === targetId
               ? summaryRequestRef.current.style
               : undefined)
@@ -1501,10 +1534,6 @@ export default function Home() {
           )
         } else if (msg.phase === 'done') {
           summaryStreamsRef.current.delete(targetId)
-          if (isSummarizingTimeoutRef.current) {
-            clearTimeout(isSummarizingTimeoutRef.current)
-            isSummarizingTimeoutRef.current = null
-          }
           setMeetings((prev) =>
             prev.map((m) =>
               m.id === targetId
@@ -1519,16 +1548,11 @@ export default function Home() {
                 : m
             )
           )
-          isSummarizingRef.current = false
-          setIsSummarizing(false)
+          finishSummary(targetId)
+          if (targetId === activeMeetingIdRef.current) reloadSchedule()
         } else if (msg.phase === 'error') {
           summaryStreamsRef.current.delete(targetId)
-          if (isSummarizingTimeoutRef.current) {
-            clearTimeout(isSummarizingTimeoutRef.current)
-            isSummarizingTimeoutRef.current = null
-          }
-          isSummarizingRef.current = false
-          setIsSummarizing(false)
+          finishSummary(targetId)
           setMeetings((prev) =>
             prev.map((m) =>
               m.id === targetId
@@ -1663,6 +1687,7 @@ export default function Home() {
       settings.translationTarget,
       settings.translationModel,
       acceptSummaryGeneration,
+      finishSummary,
       reloadSchedule,
       setPageGenFor,
       startPageGenFor,
@@ -2247,7 +2272,7 @@ export default function Home() {
       if (
         !meetingId ||
         summaryStyleSavingRef.current.has(meetingId) ||
-        isSummarizingRef.current ||
+        pendingSummaries.current.has(meetingId) ||
         (meetingEnd?.meetingId === meetingId && isEnding(meetingEnd))
       )
         return
@@ -2297,16 +2322,8 @@ export default function Home() {
       // even when there are fewer than N new messages for the periodic trigger.
       const saving = summaryStyleSavingRef.current.get(activeMeetingId)
       const savedStyle = saving ? await saving.catch(() => undefined) : undefined
-      if (isSummarizingRef.current) {
-        if (!force) return
-        // 강제 리셋: 기존 safety timeout 취소 후 즉시 재시도
-        if (isSummarizingTimeoutRef.current) {
-          clearTimeout(isSummarizingTimeoutRef.current)
-          isSummarizingTimeoutRef.current = null
-        }
-        isSummarizingRef.current = false
-        setIsSummarizing(false)
-      }
+      const previousRun = pendingSummaries.current.get(activeMeetingId)
+      if (previousRun && !force) return
 
       const currentMeeting = meetingsRef.current.find((m) => m.id === activeMeetingId)
       const currentMessages = spokenMessages(currentMeeting?.messages ?? [])
@@ -2322,8 +2339,13 @@ export default function Home() {
         setSummaryOpen(true)
       }
 
-      isSummarizingRef.current = true
-      setIsSummarizing(true)
+      clearTimeout(previousRun?.timer)
+      const run: PendingSummary = {
+        style: summaryStyle,
+        previousGeneration: currentMeeting?.summaryGeneration,
+      }
+      pendingSummaries.current.set(activeMeetingId, run)
+      setSummarizingMeetings(new Set(pendingSummaries.current.keys()))
       summaryRequestRef.current = { meetingId: activeMeetingId, style: summaryStyle }
       summaryStreamsRef.current.delete(activeMeetingId)
 
@@ -2335,8 +2357,7 @@ export default function Home() {
               : m
           )
         )
-        isSummarizingRef.current = false
-        setIsSummarizing(false)
+        finishSummary(activeMeetingId, run)
         return
       }
 
@@ -2352,11 +2373,7 @@ export default function Home() {
           )
           lastSummarizedCountRef.current[activeMeetingId] = msgCount
           // Safety: 5분 후 강제 리셋 (WS done/error 미수신 대비). 상세 요약은 긴 미팅에서 1~3분 걸린다.
-          if (isSummarizingTimeoutRef.current) clearTimeout(isSummarizingTimeoutRef.current)
-          isSummarizingTimeoutRef.current = setTimeout(() => {
-            isSummarizingRef.current = false
-            setIsSummarizing(false)
-          }, 300_000)
+          run.timer = setTimeout(() => finishSummary(activeMeetingId, run), 300_000)
           return
         }
         // WS status는 connected이지만 실제 소켓 not OPEN → REST fallback
@@ -2366,7 +2383,12 @@ export default function Home() {
       try {
         const { summary, summaryGeneration, title, summaryGeneratedStyle, summaryGeneratedLabel } =
           await api.meetings.summarize(activeMeetingId, summaryStyle)
-        if (!acceptSummaryGeneration(activeMeetingId, summaryGeneration)) return
+        if (
+          pendingSummaries.current.get(activeMeetingId) !== run ||
+          !acceptSummaryGeneration(activeMeetingId, summaryGeneration)
+        )
+          return
+        if (activeMeetingIdRef.current === activeMeetingId) reloadSchedule()
         lastSummarizedCountRef.current[activeMeetingId] = msgCount
         setMeetings((prev) =>
           prev.map((m) =>
@@ -2387,11 +2409,17 @@ export default function Home() {
       } catch {
         // Silent — user can retry via button
       } finally {
-        isSummarizingRef.current = false
-        setIsSummarizing(false)
+        finishSummary(activeMeetingId, run)
       }
     },
-    [activeMeetingId, wsStatus, sendSummarize, acceptSummaryGeneration]
+    [
+      activeMeetingId,
+      wsStatus,
+      sendSummarize,
+      acceptSummaryGeneration,
+      finishSummary,
+      reloadSchedule,
+    ]
   )
 
   // Keep ref in sync for use inside timers
@@ -2645,6 +2673,7 @@ export default function Home() {
     prevPageWsStatusRef.current = wsStatus
     if (wsStatus === 'connected' && prev !== 'connected') {
       void reconcilePageGen()
+      if (!scheduleRequest.current) reloadSchedule()
     } else if (wsStatus !== 'connected' && unpublishingRef.current.size > 0) {
       // 연결이 끊기면 해제 응답을 받을 수 없다 — 다시 시도할 수 있게 풀어 준다
       unpublishingRef.current.clear()
@@ -2654,7 +2683,7 @@ export default function Home() {
           : s
       )
     }
-  }, [wsStatus, reconcilePageGen])
+  }, [wsStatus, reconcilePageGen, reloadSchedule])
 
   // Auto-summary: every N new messages (disabled when 0)
   useEffect(() => {
@@ -3042,21 +3071,31 @@ export default function Home() {
   }, [isRecording, activeMeetingId, lookupStatus])
   const summaryInProgress = isSummarizing || isEnding(activeMeetingEnd)
   useEffect(() => {
-    if (!HAS_API || (HAS_COGNITO && !user) || !activeMeetingId || summaryInProgress) return
+    if (!HAS_API || (HAS_COGNITO && !user) || !activeMeetingId) return
     const controller = new AbortController()
     scheduleRequest.current = controller
+    setScheduleReadError('')
+    const timer = window.setTimeout(() => {
+      if (controller.signal.aborted) return
+      setScheduleReadError(activeMeetingId)
+      controller.abort()
+    }, SCHEDULE_READ_TIMEOUT_MS)
+    const release = () => {
+      window.clearTimeout(timer)
+      if (scheduleRequest.current === controller) scheduleRequest.current = undefined
+    }
+    controller.signal.addEventListener('abort', release, { once: true })
     api.notion
       .schedule(activeMeetingId, controller.signal)
       .then((value) => {
-        if (controller.signal.aborted) return
-        setScheduleReadError('')
-        setScheduleRecord({ id: activeMeetingId, value })
+        if (!controller.signal.aborted) setScheduleRecord({ id: activeMeetingId, value })
       })
       .catch(() => {
         if (!controller.signal.aborted) setScheduleReadError(activeMeetingId)
       })
+      .finally(release)
     return () => controller.abort()
-  }, [activeMeetingId, scheduleVersion, summaryInProgress, wsStatus, user])
+  }, [activeMeetingId, scheduleVersion, user])
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
@@ -3554,7 +3593,7 @@ export default function Home() {
                         isSavingStyle={summaryStyleSaving[activeMeetingId]}
                         styleError={summaryStyleErrors[activeMeetingId]}
                         onSummarize={() => handleSummarize(true)}
-                        isSummarizing={isSummarizing || isEnding(activeMeetingEnd)}
+                        isSummarizing={summaryInProgress}
                       />
                     ) : visibleUtilityTab === 'info' ? (
                       activeMeeting ? (
@@ -3584,14 +3623,15 @@ export default function Home() {
                               onSaved={saveMeetingSchedule}
                               onReload={reloadSchedule}
                               onSettings={() => openSettings('general')}
-                              onRetry={() =>
+                              onRetry={() => {
+                                if (scheduleReadError === activeMeeting.id) reloadSchedule()
                                 setLookup({
                                   id: activeMeeting.id,
                                   status: retryRecordingSchedule(activeMeeting.id)
                                     ? 'searching'
                                     : 'error',
                                 })
-                              }
+                              }}
                             />
                           </MeetingInfoPanel>
                         )

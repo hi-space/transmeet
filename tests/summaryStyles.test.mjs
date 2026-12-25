@@ -421,8 +421,8 @@ test('a stop-triggered summary waits for a pending style save even below the aut
   const scope = {
     activeMeetingId: 'm1',
     summaryStyleSavingRef: { current: new Map([['m1', pendingSave]]) },
-    isSummarizingRef: { current: false },
-    isSummarizingTimeoutRef: { current: null },
+    pendingSummaries: { current: new Map() },
+    finishSummary: () => {},
     summaryRequestRef: { current: null },
     summaryStreamsRef: { current: new Set() },
     meetingsRef: { current: [{ id: 'm1', summaryStyle: 'detailed', messages: [{ original: '새 발언' }] }] },
@@ -431,7 +431,7 @@ test('a stop-triggered summary waits for a pending style save even below the aut
     lastSummarizedCountRef: { current: { m1: 0 } },
     HAS_API: true, wsStatus: 'connected',
     sendSummarize: (...args) => { sent.push(args); return true },
-    setIsSummarizing: () => {}, setMeetings: () => {},
+    setSummarizingMeetings: () => {}, setMeetings: () => {},
     setTimeout: () => 1, clearTimeout: () => {},
   }
   const summarize = new Function(...Object.keys(scope), `${outputText}; return handler`)(...Object.values(scope))
@@ -478,8 +478,8 @@ test('a custom summary request sends only the style value, never the template bo
   const scope = {
     activeMeetingId: 'm1',
     summaryStyleSavingRef: { current: new Map() },
-    isSummarizingRef: { current: false },
-    isSummarizingTimeoutRef: { current: null },
+    pendingSummaries: { current: new Map() },
+    finishSummary: () => {},
     summaryRequestRef: { current: null },
     summaryStreamsRef: { current: new Set() },
     meetingsRef: { current: [{ id: 'm1', summaryStyle: 'custom', summaryCustom: SNAPSHOT, messages: [{ original: '새 발언' }] }] },
@@ -488,7 +488,7 @@ test('a custom summary request sends only the style value, never the template bo
     lastSummarizedCountRef: { current: { m1: 0 } },
     HAS_API: true, wsStatus: 'connected',
     sendSummarize: (...args) => { sent.push(args); return true },
-    setIsSummarizing: () => {}, setMeetings: () => {},
+    setSummarizingMeetings: () => {}, setMeetings: () => {},
     setTimeout: () => 1, clearTimeout: () => {},
   }
   const summarize = new Function(...Object.keys(scope), `${outputText}; return handler`)(...Object.values(scope))

@@ -508,7 +508,8 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
       summaryStyle?: SummaryStyle
     ): boolean => {
       const ws = wsRef.current
-      if (!ws || ws.readyState !== WebSocket.OPEN) return false
+      if (ws?.readyState !== WebSocket.OPEN || connectedMeetingIdRef.current !== meetingId)
+        return false
       ws.send(
         JSON.stringify({
           action: 'summarize',
