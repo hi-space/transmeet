@@ -36,7 +36,7 @@ type Draft = SummaryTemplateInput & { templateId?: string }
 
 const EMPTY: Draft = { name: '', kind: 'instruction', body: '' }
 
-// 설정 > 요약 양식. 목록 + 편집기 하나 — 편집 중인 양식만 펼친다.
+// 내 양식 목록에서 편집 중인 양식만 펼친다.
 export default function SummaryTemplateSettings({ templates, error, onSave, onRemove }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [removing, setRemoving] = useState<SummaryTemplate | null>(null)

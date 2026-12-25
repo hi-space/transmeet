@@ -563,19 +563,19 @@ async def run_capture(base, only=None):
                    scope=page.get_by_role("group", name="회의록 작업", exact=True))
         await page.get_by_role("button", name="취소", exact=True).click()
         await page.get_by_role("button", name="설정", exact=True).click()
-        await shot(page, "settings-general", "설정 → 음성 · 번역",
-                   "음성·번역 설정의 오디오 입력, 번역 모델, 번역 시점, 음성 자동 재생, 목소리, 자동 요약 주기, 종료 메일.",
+        await shot(page, "settings-general", "설정 → 녹음·번역",
+                   "녹음·번역 탭의 오디오 입력, 번역 모델, 번역 시점, 음성 자동 재생, 목소리와 실시간 미팅 어시스턴트.",
                    scope=page.get_by_role("dialog"),
                    pins=[(1, page.get_by_role("group", name="오디오 입력", exact=True), "오디오 입력"),
                          (2, page.get_by_role("group", name="번역 시점", exact=True), "번역 시점"),
                          (3, page.get_by_role("switch", name="번역 음성 자동 재생", exact=True), "음성 자동 재생"),
-                         (4, page.get_by_role("group", name="자동 요약 주기", exact=True), "자동 요약")])
-        await page.get_by_role("tab", name="테마", exact=True).click()
-        await shot(page, "settings-theme", "설정 → 테마",
+                         (4, page.get_by_role("switch", name="실시간 미팅 어시스턴트", exact=True), "미팅 어시스턴트")])
+        await page.get_by_role("tab", name="화면", exact=True).click()
+        await shot(page, "settings-theme", "설정 → 화면",
                    "화면 모드, 포인트 색상, 글꼴, 화면 크기, 말풍선 크기, 줄 간격, 미리보기와 테마 초기화.",
                    scope=page.get_by_role("dialog"))
-        await page.get_by_role("tab", name="요약 양식", exact=True).click()
-        await shot(page, "templates-list", "설정 → 요약 양식 → 내 양식",
+        await page.get_by_role("tab", name="요약·회의록", exact=True).click()
+        await shot(page, "templates-list", "설정 → 요약·회의록 → 내 양식",
                    "저장된 주간 팀 회의 양식과 수정, 삭제, 새 양식 버튼.",
                    scope=page.get_by_role("dialog"))
         await page.get_by_role("button", name="새 양식", exact=True).click()
@@ -620,6 +620,7 @@ async def run_capture(base, only=None):
 
         page, context, _ = await new_page(verified=False, settings={"emailOnEnd": False}, delivery="none")
         await page.get_by_role("button", name="설정", exact=True).click()
+        await page.get_by_role("tab", name="요약·회의록", exact=True).click()
         await page.get_by_role("switch", name="회의 종료 시 메일로 받기", exact=True).click()
         await expect(page.get_by_role("textbox", name="이메일 인증 코드", exact=True)).to_be_visible()
         await page.locator("#settings-content").evaluate("(el) => el.scrollTop = el.scrollHeight")
@@ -637,14 +638,15 @@ async def run_capture(base, only=None):
 
         page, context, _ = await new_page(settings={"emailOnEnd": True})
         await page.get_by_role("button", name="설정", exact=True).click()
+        await page.get_by_role("tab", name="요약·회의록", exact=True).click()
         await expect(page.get_by_text("인증 완료 — 회의 종료 후 메일을 보냅니다.", exact=True)).to_be_visible()
         await page.locator("#settings-content").evaluate("(el) => el.scrollTop = el.scrollHeight")
         await shot(page, "email-ready", "인증 완료를 확인하면 준비 끝",
                    "예제 계정 guide@example.com과 인증 완료 — 회의 종료 후 메일을 보냅니다 표시.",
                    scope=page.get_by_role("dialog"))
-        await page.get_by_role("tab", name="계정", exact=True).click()
+        await page.get_by_role("tab", name="계정·연결", exact=True).click()
         await expect(page.get_by_text("비밀번호를 잊었을 때 이 이메일로 인증 코드를 받습니다.", exact=True)).to_be_visible()
-        await shot(page, "account-settings", "설정 → 계정 → 비밀번호 변경",
+        await shot(page, "account-settings", "설정 → 계정·연결 → 비밀번호 변경",
                    "계정 설정의 인증된 이메일, 현재 비밀번호와 새 비밀번호, 새 비밀번호 확인, 비밀번호 변경 버튼.",
                    scope=page.get_by_role("dialog"),
                    pins=[(1, page.get_by_label("현재 비밀번호", exact=True), "현재 비밀번호"),
@@ -660,11 +662,11 @@ async def run_capture(base, only=None):
 
         page, context, _ = await new_page(verified=False)
         await page.get_by_role("button", name="설정", exact=True).click()
-        await page.get_by_role("tab", name="계정", exact=True).click()
+        await page.get_by_role("tab", name="계정·연결", exact=True).click()
         await page.get_by_role("button", name="인증 코드 받기", exact=True).click()
         await expect(page.get_by_role("button", name="이메일 인증", exact=True)).to_be_visible()
         await shot(page, "account-email", "계정 이메일 인증을 미리 완료하세요",
-                   "계정 탭에서 이메일 인증이 필요한 상태. 이메일 인증 코드 입력, 이메일 인증, 코드 다시 받기.",
+                   "계정·연결 탭에서 이메일 인증이 필요한 상태. 이메일 인증 코드 입력, 이메일 인증, 코드 다시 받기.",
                    scope=page.get_by_role("dialog"),
                    pins=[(1, page.get_by_label("이메일 인증 코드", exact=True), "6자리 코드"),
                          (2, page.get_by_role("button", name="이메일 인증", exact=True), "인증 확인")])

@@ -19,7 +19,7 @@ import MeetingSchedulePanel, {
 } from '@/components/MeetingSchedulePanel'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ControlPanel from '@/components/ControlPanel'
-import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
+import SettingsPanel, { type SettingsSection } from '@/components/SettingsPanel'
 import QuickTranslatePopup from '@/components/QuickTranslatePopup'
 import MeetingReplyComposer from '@/components/MeetingReplyComposer'
 import AuthScreen from '@/components/AuthScreen'
@@ -222,12 +222,7 @@ export default function Home() {
   const [desktopLayout, setDesktopLayout] = useState(false)
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(true)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
-  const openSettings = useCallback((tab: SettingsTab) => {
-    setSettingsTab(tab)
-    setSettingsOpen(true)
-  }, [])
+  const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null)
   const [quickTranslateOpen, setQuickTranslateOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('voice')
   const [rightPanel, setRightPanel] = useState<UtilityTab>('summary')
@@ -3266,11 +3261,8 @@ export default function Home() {
         sidebarOpen={sidebarOpen}
         onToggleQuickTranslate={() => setQuickTranslateOpen((value) => !value)}
         quickTranslateOpen={quickTranslateOpen}
-        onToggleSettings={() => {
-          setSettingsTab('general')
-          setSettingsOpen((value) => !value)
-        }}
-        settingsOpen={settingsOpen}
+        onToggleSettings={() => setSettingsSection((section) => (section ? null : 'general'))}
+        settingsOpen={settingsSection !== null}
         onLogout={
           HAS_COGNITO
             ? () => {
@@ -3604,7 +3596,9 @@ export default function Home() {
                         summaryCustom={activeMeeting?.summaryCustom}
                         templates={summaryTemplates.templates}
                         templatesLoaded={summaryTemplates.loaded}
-                        onManageTemplates={HAS_API ? () => openSettings('summary') : undefined}
+                        onManageTemplates={
+                          HAS_API ? () => setSettingsSection('templates') : undefined
+                        }
                         onStyleChange={activeMeetingId ? handleSummaryStyleChange : undefined}
                         isSavingStyle={summaryStyleSaving[activeMeetingId]}
                         styleError={summaryStyleErrors[activeMeetingId]}
@@ -3639,7 +3633,7 @@ export default function Home() {
                               demo={!HAS_API}
                               onSaved={saveMeetingSchedule}
                               onReload={reloadSchedule}
-                              onSettings={() => openSettings('general')}
+                              onSettings={() => setSettingsSection('notion')}
                               onRetry={() => {
                                 if (scheduleReadError === activeMeeting.id) reloadSchedule()
                                 setLookup({
@@ -3909,7 +3903,7 @@ export default function Home() {
           </div>
         </Dialog>
       )}
-      {settingsOpen && (
+      {settingsSection && (
         <SettingsPanel
           settings={settings}
           onUpdate={updateSettings}
@@ -3917,9 +3911,9 @@ export default function Home() {
           sttConnected={wsStatus === 'connected'}
           onSttSelect={handleSttSelect}
           onPrepareStt={() => prepareSelectedStt()}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => setSettingsSection(null)}
           onNotionChange={onNotionConnectionChange}
-          initialTab={settingsTab}
+          initialSection={settingsSection}
           summaryTemplates={HAS_API ? summaryTemplates : undefined}
         />
       )}

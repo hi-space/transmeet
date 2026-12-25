@@ -218,7 +218,7 @@
         field.remove();
         if (!copied) throw new Error("Clipboard unavailable");
       }
-      status.textContent = "복사했습니다. 설정 → 요약 양식 → 양식 내용에 붙여넣으세요.";
+      status.textContent = "복사했습니다. 설정 → 요약·회의록 → 내 양식 → 양식 내용에 붙여넣으세요.";
     } catch {
       status.textContent = "자동 복사를 할 수 없습니다. 위 예시를 직접 선택해 복사해 주세요.";
     }

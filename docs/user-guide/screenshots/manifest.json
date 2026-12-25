@@ -596,75 +596,75 @@
     },
     "settings-general": {
       "file": "settings-general.webp",
-      "caption": "설정 → 음성 · 번역",
-      "alt": "음성·번역 설정의 오디오 입력, 번역 모델, 번역 시점, 음성 자동 재생, 목소리, 자동 요약 주기, 종료 메일.",
+      "caption": "설정 → 녹음·번역",
+      "alt": "녹음·번역 탭의 오디오 입력, 번역 모델, 번역 시점, 음성 자동 재생, 목소리와 실시간 미팅 어시스턴트.",
       "width": 816,
-      "height": 1203,
+      "height": 1011,
       "pins": [
         {
           "number": 1,
           "x": 50.0,
-          "y": 20.961,
+          "y": 24.963,
           "label": "오디오 입력",
           "rect": {
             "left": 3.86,
-            "top": 16.719,
+            "top": 19.911,
             "width": 92.279,
-            "height": 8.484
+            "height": 10.104
           }
         },
         {
           "number": 2,
           "x": 50.0,
-          "y": 45.54,
+          "y": 51.024,
           "label": "번역 시점",
           "rect": {
             "left": 3.86,
-            "top": 41.298,
+            "top": 45.972,
             "width": 92.279,
-            "height": 8.484
+            "height": 10.104
           }
         },
         {
           "number": 3,
           "x": 92.096,
-          "y": 56.568,
+          "y": 64.249,
           "label": "음성 자동 재생",
           "rect": {
             "left": 88.051,
-            "top": 53.823,
+            "top": 60.98,
             "width": 8.088,
-            "height": 5.49
+            "height": 6.538
           }
         },
         {
           "number": 4,
-          "x": 50.0,
-          "y": 74.035,
-          "label": "자동 요약",
+          "x": 92.096,
+          "y": 83.268,
+          "label": "미팅 어시스턴트",
           "rect": {
-            "left": 3.86,
-            "top": 69.793,
-            "width": 92.279,
-            "height": 8.484
+            "left": 88.051,
+            "top": 79.999,
+            "width": 8.088,
+            "height": 6.538
           }
         }
       ]
     },
     "settings-theme": {
       "file": "settings-theme.webp",
-      "caption": "설정 → 테마",
+      "caption": "설정 → 화면",
       "alt": "화면 모드, 포인트 색상, 글꼴, 화면 크기, 말풍선 크기, 줄 간격, 미리보기와 테마 초기화.",
       "width": 816,
-      "height": 978,
+      "height": 1248,
       "pins": []
     },
     "templates-list": {
       "file": "templates-list.webp",
-      "caption": "설정 → 요약 양식 → 내 양식",
+      "caption": "설정 → 요약·회의록 → 내 양식",
       "alt": "저장된 주간 팀 회의 양식과 수정, 삭제, 새 양식 버튼.",
       "width": 816,
-      "height": 477,
+      "height": 981,
       "pins": []
     },
     "templates-editor": {
@@ -672,54 +672,54 @@
       "caption": "이름과 내용을 입력한 뒤 저장",
       "alt": "새 요약 양식 작성 화면. 양식 이름, 지시문 작성 또는 기존 회의록 붙여넣기, 양식 내용과 저장 버튼.",
       "width": 816,
-      "height": 1134,
+      "height": 1248,
       "pins": [
         {
           "number": 1,
           "x": 50.0,
-          "y": 42.942,
+          "y": 64.964,
           "label": "이름",
           "rect": {
             "left": 6.25,
-            "top": 40.159,
+            "top": 62.44,
             "width": 87.5,
-            "height": 5.567
+            "height": 5.048
           }
         },
         {
           "number": 2,
           "x": 27.849,
-          "y": 53.413,
+          "y": 74.459,
           "label": "만드는 방법",
           "rect": {
             "left": 6.25,
-            "top": 51.027,
+            "top": 72.296,
             "width": 43.199,
-            "height": 4.771
+            "height": 4.327
           }
         },
         {
           "number": 3,
           "x": 50.0,
-          "y": 70.974,
+          "y": 90.385,
           "label": "원하는 요약 형식",
           "rect": {
             "left": 6.25,
-            "top": 60.371,
+            "top": 80.769,
             "width": 87.5,
-            "height": 21.206
+            "height": 19.231
           }
         },
         {
           "number": 4,
           "x": 89.154,
-          "y": 93.108,
+          "y": 98.798,
           "label": "저장",
           "rect": {
             "left": 84.559,
-            "top": 90.722,
+            "top": 108.293,
             "width": 9.191,
-            "height": 4.771
+            "height": -8.293
           }
         }
       ]
@@ -777,7 +777,7 @@
       "caption": "인증 완료를 확인하면 준비 끝",
       "alt": "예제 계정 guide@example.com과 인증 완료 — 회의 종료 후 메일을 보냅니다 표시.",
       "width": 816,
-      "height": 1248,
+      "height": 1104,
       "pins": []
     },
     "mobile": {
@@ -889,57 +889,57 @@
     },
     "account-settings": {
       "file": "account-settings.webp",
-      "caption": "설정 → 계정 → 비밀번호 변경",
+      "caption": "설정 → 계정·연결 → 비밀번호 변경",
       "alt": "계정 설정의 인증된 이메일, 현재 비밀번호와 새 비밀번호, 새 비밀번호 확인, 비밀번호 변경 버튼.",
       "width": 816,
-      "height": 933,
+      "height": 1248,
       "pins": [
         {
           "number": 1,
           "x": 50.0,
-          "y": 57.166,
+          "y": 42.668,
           "label": "현재 비밀번호",
           "rect": {
             "left": 3.86,
-            "top": 53.784,
+            "top": 40.144,
             "width": 92.279,
-            "height": 6.763
+            "height": 5.048
           }
         },
         {
           "number": 2,
           "x": 50.0,
-          "y": 70.37,
+          "y": 52.524,
           "label": "새 비밀번호",
           "rect": {
             "left": 3.86,
-            "top": 66.989,
+            "top": 50.0,
             "width": 92.279,
-            "height": 6.763
+            "height": 5.048
           }
         },
         {
           "number": 3,
           "x": 50.0,
-          "y": 83.575,
+          "y": 62.38,
           "label": "한 번 더 입력",
           "rect": {
             "left": 3.86,
-            "top": 80.193,
+            "top": 59.856,
             "width": 92.279,
-            "height": 6.763
+            "height": 5.048
           }
         },
         {
           "number": 4,
           "x": 50.0,
-          "y": 93.076,
+          "y": 69.471,
           "label": "변경",
           "rect": {
             "left": 3.86,
-            "top": 89.533,
+            "top": 66.827,
             "width": 92.279,
-            "height": 7.085
+            "height": 5.288
           }
         }
       ]
@@ -947,32 +947,32 @@
     "account-email": {
       "file": "account-email.webp",
       "caption": "계정 이메일 인증을 미리 완료하세요",
-      "alt": "계정 탭에서 이메일 인증이 필요한 상태. 이메일 인증 코드 입력, 이메일 인증, 코드 다시 받기.",
+      "alt": "계정·연결 탭에서 이메일 인증이 필요한 상태. 이메일 인증 코드 입력, 이메일 인증, 코드 다시 받기.",
       "width": 816,
-      "height": 1182,
+      "height": 1248,
       "pins": [
         {
           "number": 1,
           "x": 50.0,
-          "y": 34.393,
+          "y": 32.512,
           "label": "6자리 코드",
           "rect": {
             "left": 3.86,
-            "top": 31.723,
+            "top": 29.988,
             "width": 92.279,
-            "height": 5.34
+            "height": 5.048
           }
         },
         {
           "number": 2,
           "x": 12.04,
-          "y": 41.386,
+          "y": 39.123,
           "label": "인증 확인",
           "rect": {
             "left": 3.86,
-            "top": 38.589,
+            "top": 36.478,
             "width": 16.36,
-            "height": 5.594
+            "height": 5.288
           }
         }
       ]

@@ -182,7 +182,7 @@ async def scenario(browser, base, name):
         await page.get_by_label("새 비밀번호 확인", exact=True).fill("new-password-123")
 
     if account:
-        await page.get_by_role("tab", name="계정", exact=True).click()
+        await page.get_by_role("tab", name="계정·연결", exact=True).click()
         await expect(page.get_by_text(EMAIL, exact=True)).to_be_visible()
     if name in {"change", "mobile"}:
         await page.get_by_label("현재 비밀번호", exact=True).fill("wrong-password")
@@ -251,7 +251,7 @@ async def scenario(browser, base, name):
     assert not errors, errors
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if account:
-        assert await page.get_by_role("tab", name="계정", exact=True).evaluate(
+        assert await page.get_by_role("tab", name="계정·연결", exact=True).evaluate(
             "tab => { const r = tab.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }"
         )
     ARTIFACTS.mkdir(parents=True, exist_ok=True)

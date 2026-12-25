@@ -531,11 +531,13 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             requests = await summary_requests()
             assert requests[-1]["summaryStyle"] == "custom"
             assert "섹션은 이슈" not in json.dumps(requests[-1], ensure_ascii=False)
-            # 관리 항목은 선택값이 아니라 설정의 요약 양식 탭을 연다
+            # 내 양식 관리로 열면 설정의 해당 항목에 포커스가 놓인다
             await selector.select_option("__manage__")
             await expect(selector).to_have_value("custom:tpl-1")
             dialog = page.get_by_role("dialog")
-            await expect(dialog.get_by_role("tab", name="요약 양식")).to_have_attribute("aria-selected", "true")
+            await expect(dialog.get_by_role("tab", name="요약·회의록")).to_have_attribute("aria-selected", "true")
+            await expect(dialog.get_by_role("region", name="내 양식")).to_be_focused()
+            await expect(dialog.get_by_text("내 양식", exact=True)).to_be_in_viewport()
             await expect(dialog.get_by_text("주간 회의")).to_be_visible()
             await dialog.get_by_role("button", name="새 양식").click()
             await expect(dialog.get_by_text("메일에서는 제목·불릿·표·문단만 그대로 보입니다")).to_be_visible()

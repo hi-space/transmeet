@@ -37,8 +37,7 @@ interface Props {
   sttConnected?: boolean
   onSttSelect?: (provider: SttProvider) => void
   onPrepareStt?: () => void
-  initialTab?: SettingsTab
-  // 내 양식 — 주지 않으면(로컬 전용 모드) 요약 양식 탭을 숨긴다
+  initialSection?: SettingsSection
   summaryTemplates?: {
     templates: SummaryTemplate[]
     error?: string
@@ -47,15 +46,18 @@ interface Props {
   }
 }
 
-export type SettingsTab = 'general' | 'theme' | 'summary' | 'account'
+export type SettingsSection = 'general' | 'templates' | 'notion'
+
+type SettingsTab = 'general' | 'theme' | 'summary' | 'account'
 
 const HAS_COGNITO = !!process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID
+const HAS_API = !!process.env.NEXT_PUBLIC_API_ENDPOINT
 
 const TAB_LABELS: Record<SettingsTab, string> = {
-  general: '음성 · 번역',
-  theme: '테마',
-  summary: '요약 양식',
-  account: '계정',
+  general: '녹음·번역',
+  summary: '요약·회의록',
+  theme: '화면',
+  account: '계정·연결',
 }
 
 const VOICES: Record<'en' | 'ko', { id: string; label: string; engines: string[] }[]> = {
@@ -116,15 +118,17 @@ export default function SettingsPanel({
   sttConnected = false,
   onSttSelect,
   onPrepareStt,
-  initialTab = 'general',
+  initialSection,
   summaryTemplates,
 }: Props) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(
-    (initialTab === 'summary' && !summaryTemplates) || (initialTab === 'account' && !HAS_COGNITO)
-      ? 'general'
-      : initialTab
+    initialSection === 'templates'
+      ? 'summary'
+      : initialSection === 'notion' && HAS_API
+        ? 'account'
+        : 'general'
   )
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const sectionRef = useRef<HTMLDivElement>(null)
   const [canUseSystemAudio, setCanUseSystemAudio] = useState(true)
   const streamingStt = isStreamingStt(settings.sttProvider, sttStatus)
   const modelStreaming = settings.sttProvider !== 'transcribe' && streamingStt
@@ -133,8 +137,8 @@ export default function SettingsPanel({
     setCanUseSystemAudio(supportsSystemAudio())
   }, [])
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0 })
-  }, [activeTab])
+    sectionRef.current?.scrollIntoView({ block: 'start' })
+  }, [initialSection])
   useEffect(() => {
     if (!canUseSystemAudio && settings.audioSource !== 'mic') onUpdate({ audioSource: 'mic' })
   }, [canUseSystemAudio, settings.audioSource, onUpdate])
@@ -160,14 +164,19 @@ export default function SettingsPanel({
   )
 
   return (
-    <Dialog labelledBy="settings-title" onClose={onClose} className="max-sm:h-[92dvh]">
+    <Dialog
+      labelledBy="settings-title"
+      onClose={onClose}
+      initialFocusRef={sectionRef}
+      className="max-sm:h-[92dvh]"
+    >
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-2.5">
           <Icon name="settings" className="h-[18px] w-[18px] text-muted" />
           <h2 id="settings-title" className="text-base font-semibold">
             설정
           </h2>
-          {activeTab !== 'account' && (
+          {(activeTab === 'general' || activeTab === 'theme') && (
             <span className="hidden text-[0.6875rem] text-muted min-[360px]:inline">
               변경 즉시 적용
             </span>
@@ -192,37 +201,78 @@ export default function SettingsPanel({
           panelId="settings-content"
           items={[
             { value: 'general', label: TAB_LABELS.general, icon: 'waveform' },
+            { value: 'summary', label: TAB_LABELS.summary, icon: 'summary' },
             { value: 'theme', label: TAB_LABELS.theme, icon: 'sun' },
-            ...(summaryTemplates
-              ? [{ value: 'summary' as const, label: TAB_LABELS.summary, icon: 'summary' as const }]
+            ...(HAS_COGNITO || HAS_API
+              ? [{ value: 'account' as const, label: TAB_LABELS.account }]
               : []),
-            ...(HAS_COGNITO ? [{ value: 'account' as const, label: TAB_LABELS.account }] : []),
           ]}
         />
       </div>
       <div
-        ref={scrollRef}
+        key={activeTab}
         id="settings-content"
         role="tabpanel"
         aria-label={TAB_LABELS[activeTab]}
         className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-subtle px-5 py-5"
         style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}
       >
-        {activeTab === 'account' && HAS_COGNITO ? (
-          <AccountSettings />
-        ) : activeTab === 'summary' && summaryTemplates ? (
-          <SummaryTemplateSettings
-            templates={summaryTemplates.templates}
-            error={summaryTemplates.error}
-            onSave={summaryTemplates.save}
-            onRemove={summaryTemplates.remove}
-          />
+        {activeTab === 'account' ? (
+          <div className="space-y-5">
+            {HAS_COGNITO && <AccountSettings />}
+            {HAS_API && (
+              <div
+                role="region"
+                aria-label="Notion 연결"
+                tabIndex={-1}
+                ref={initialSection === 'notion' ? sectionRef : undefined}
+                className={HAS_COGNITO ? 'border-t border-subtle pt-5' : undefined}
+              >
+                <NotionSetting onChange={onNotionChange} />
+              </div>
+            )}
+          </div>
+        ) : activeTab === 'summary' ? (
+          <div className="space-y-5">
+            <Choices
+              label="자동 요약 주기"
+              value={settings.autoSummarizeMessageCount}
+              options={[
+                { value: 0, label: '끄기' },
+                { value: 5, label: '5개' },
+                { value: 10, label: '10개' },
+                { value: 20, label: '20개' },
+              ]}
+              onChange={(autoSummarizeMessageCount) => handleUpdate({ autoSummarizeMessageCount })}
+            />
+            <Choices
+              label="기본 회의록 스타일"
+              value={settings.defaultPageStyle}
+              options={PAGE_STYLES}
+              onChange={(defaultPageStyle) => handleUpdate({ defaultPageStyle })}
+              hint="회의마다 회의록 탭에서 바꿀 수 있습니다."
+            />
+            {summaryTemplates && (
+              <div
+                role="region"
+                aria-label="내 양식"
+                tabIndex={-1}
+                ref={initialSection === 'templates' ? sectionRef : undefined}
+                className="border-t border-subtle pt-5"
+              >
+                <SummaryTemplateSettings
+                  templates={summaryTemplates.templates}
+                  error={summaryTemplates.error}
+                  onSave={summaryTemplates.save}
+                  onRemove={summaryTemplates.remove}
+                />
+              </div>
+            )}
+            <div className="border-t border-subtle pt-5">
+              <EmailNotifySetting settings={settings} onUpdate={handleUpdate} />
+            </div>
+          </div>
         ) : activeTab === 'theme' ? (
-          <ThemeSettings
-            voiceFontSize={settings.voiceFontSize}
-            onVoiceFontSizeChange={(voiceFontSize) => onUpdate({ voiceFontSize })}
-          />
-        ) : (
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -235,6 +285,15 @@ export default function SettingsPanel({
                 onChange={(showConversation) => onUpdate({ showConversation })}
               />
             </div>
+            <div className="border-t border-subtle pt-5">
+              <ThemeSettings
+                voiceFontSize={settings.voiceFontSize}
+                onVoiceFontSizeChange={(voiceFontSize) => onUpdate({ voiceFontSize })}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-5">
             <Choices
               label="오디오 입력"
               value={settings.audioSource}
@@ -252,35 +311,12 @@ export default function SettingsPanel({
                     : undefined
               }
             />
-            <div className="border-t border-subtle pt-5">
-              <div className="mb-4 space-y-2">
-                {settings.showConversation && (
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <span className="ui-setting-label">실시간 미팅 어시스턴트</span>
-                      <p className="mt-1 text-xs text-muted">
-                        상대 발언에 맞는 답변을 버튼으로 추천하고, 입력한 한국어를 영어로
-                        번역합니다.
-                      </p>
-                    </div>
-                    <Switch
-                      label="실시간 미팅 어시스턴트"
-                      checked={settings.showReplyComposer}
-                      onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
-                    />
-                  </div>
-                )}
-                {settings.showConversation && settings.showReplyComposer && (
-                  <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
-                )}
-              </div>
-              <Choices
-                label="번역 모델"
-                value={settings.translationModel}
-                options={TRANSLATION_MODELS.map(({ id, label }) => ({ value: id, label }))}
-                onChange={(translationModel) => handleUpdate({ translationModel })}
-              />
-            </div>
+            <Choices
+              label="번역 모델"
+              value={settings.translationModel}
+              options={TRANSLATION_MODELS.map(({ id, label }) => ({ value: id, label }))}
+              onChange={(translationModel) => handleUpdate({ translationModel })}
+            />
             <Choices
               label="번역 시점"
               value={settings.translationTiming}
@@ -321,38 +357,26 @@ export default function SettingsPanel({
                 </select>
               </label>
             </div>
-            <div className="border-t border-subtle pt-5">
-              <Choices
-                label="자동 요약 주기"
-                value={settings.autoSummarizeMessageCount}
-                options={[
-                  { value: 0, label: '끄기' },
-                  { value: 5, label: '5개' },
-                  { value: 10, label: '10개' },
-                  { value: 20, label: '20개' },
-                ]}
-                onChange={(autoSummarizeMessageCount) =>
-                  handleUpdate({ autoSummarizeMessageCount })
-                }
-              />
-              <div className="mt-5">
-                <Choices
-                  label="기본 회의록 스타일"
-                  value={settings.defaultPageStyle}
-                  options={PAGE_STYLES}
-                  onChange={(defaultPageStyle) => handleUpdate({ defaultPageStyle })}
-                  hint="회의마다 회의록 탭에서 바꿀 수 있습니다."
-                />
-              </div>
-              <div className="mt-3">
-                <EmailNotifySetting settings={settings} onUpdate={handleUpdate} />
-              </div>
-              {process.env.NEXT_PUBLIC_API_ENDPOINT && (
-                <div className="mt-5">
-                  <NotionSetting onChange={onNotionChange} />
+            {settings.showConversation && (
+              <div className="space-y-2 border-t border-subtle pt-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="ui-setting-label">실시간 미팅 어시스턴트</span>
+                    <p className="mt-1 text-xs text-muted">
+                      상대 발언에 맞는 답변을 버튼으로 추천하고, 입력한 한국어를 영어로 번역합니다.
+                    </p>
+                  </div>
+                  <Switch
+                    label="실시간 미팅 어시스턴트"
+                    checked={settings.showReplyComposer}
+                    onChange={(showReplyComposer) => onUpdate({ showReplyComposer })}
+                  />
                 </div>
-              )}
-            </div>
+                {settings.showReplyComposer && (
+                  <DeviceModelSetting settings={settings} onUpdate={onUpdate} />
+                )}
+              </div>
+            )}
             <details className="group border-t border-subtle pt-1">
               <summary className="flex min-h-11 list-none items-center justify-between text-xs font-semibold text-muted [&::-webkit-details-marker]:hidden">
                 고급 설정

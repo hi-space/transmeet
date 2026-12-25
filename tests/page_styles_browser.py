@@ -126,6 +126,7 @@ async def main():
         await open_minutes("meeting-1")
         await expect(picker).to_have_value("visual")
         await page.get_by_role("button", name="설정", exact=True).first.click()
+        await page.get_by_role("tab", name="요약·회의록", exact=True).click()
         group = page.get_by_role("group", name="기본 회의록 스타일")
         await group.get_by_role("button", name="비즈니스 미팅").click()
         await group.scroll_into_view_if_needed()

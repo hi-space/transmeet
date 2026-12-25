@@ -131,7 +131,9 @@ async def new_context(browser, base, errors, *, width=1440, height=960, denied=F
         method = route.request.method
         if url.path.startswith("/__guide_api"):
             path = url.path.removeprefix("/__guide_api")
-            if path == "/meetings" and method == "GET":
+            if path == "/archive" and method == "GET":
+                result = {"stamps": {}}
+            elif path == "/meetings" and method == "GET":
                 result = list(records.values())
             elif path == "/meetings" and method == "POST":
                 result = {
@@ -195,7 +197,7 @@ async def open_settings(page):
         if await quick.count():
             await quick.click()
     dialog = page.get_by_role("dialog", name="설정", exact=True)
-    await dialog.get_by_role("tab", name="테마", exact=True).click()
+    await dialog.get_by_role("tab", name="화면", exact=True).click()
     return dialog
 
 

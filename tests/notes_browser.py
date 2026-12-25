@@ -201,6 +201,7 @@ async def scenario(browser, width):
     await page.get_by_role("button", name="설정", exact=True).click()
     if width < 1024:
         await page.get_by_role("button", name="전체 설정", exact=True).click()
+    await page.get_by_role("tab", name="화면", exact=True).click()
     visible = page.get_by_role("switch", name="대화 표시", exact=True)
     await expect(visible).to_be_checked()
     await visible.click()

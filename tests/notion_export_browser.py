@@ -311,6 +311,7 @@ async def check(browser, width):
     if width < 1024:
         await page.get_by_role("button", name="전체 설정").click()
     settings = page.get_by_role("dialog")
+    await settings.get_by_role("tab", name="계정·연결", exact=True).click()
     await expect(settings.get_by_text("연결됨 · 우리 팀")).to_be_visible()
     await settings.get_by_text("연결됨 · 우리 팀").scroll_into_view_if_needed()
     await expect(settings.get_by_role("button", name="허용할 페이지 변경")).to_be_visible()
@@ -318,6 +319,14 @@ async def check(browser, width):
     await shot("settings")
     await settings.get_by_role("button", name="연결 해제").click()
     await expect(settings.get_by_role("button", name="Notion 연결하기")).to_be_visible()
+    await settings.get_by_role("button", name="설정 닫기").click()
+    shortcut = page.get_by_role("button", name="Notion 연결 설정")
+    await shortcut.click()
+    await expect(settings.get_by_role("tab", name="계정·연결")).to_have_attribute("aria-selected", "true")
+    await expect(settings.get_by_role("region", name="Notion 연결")).to_be_focused()
+    await expect(settings.get_by_text("Notion 연결", exact=True)).to_be_in_viewport()
+    await page.keyboard.press("Escape")
+    await expect(shortcut).to_be_focused()
     assert not errors, errors
     await context.close()
     print(f"ok {width}")

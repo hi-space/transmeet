@@ -164,7 +164,7 @@ async def new_page(browser, *, streaming=True, manual_audio=False, partial_mode=
 
 async def advanced_settings(page):
     await page.get_by_role("button", name="설정", exact=True).click()
-    await page.get_by_role("tab", name="음성 · 번역", exact=True).click()
+    await page.get_by_role("tab", name="녹음·번역", exact=True).click()
     await page.get_by_text("고급 설정", exact=True).click()
 
 
