@@ -337,11 +337,11 @@ export default function SettingsPanel({
               />
               <div className="mt-5">
                 <Choices
-                  label="기본 페이지 스타일"
+                  label="기본 회의록 스타일"
                   value={settings.defaultPageStyle}
                   options={PAGE_STYLES}
                   onChange={(defaultPageStyle) => handleUpdate({ defaultPageStyle })}
-                  hint="회의마다 회의 페이지에서 바꿀 수 있습니다."
+                  hint="회의마다 회의록 탭에서 바꿀 수 있습니다."
                 />
               </div>
               <div className="mt-3">

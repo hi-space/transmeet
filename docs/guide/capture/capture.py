@@ -372,9 +372,9 @@ async def s_confirms(browser):
     await shot(page, "07b-delete-confirm", clip_selector=side, max_h=520)
     await page.keyboard.press("Escape")
     tools = 'aside[aria-label="회의 도구"]'
-    await page.locator(f'{tools} [role="tab"]', has_text="회의 페이지").click()
+    await page.locator(f'{tools} [role="tab"]', has_text="회의록").click()
     await page.wait_for_timeout(1500)
-    await page.locator(f'{tools} [aria-label="회의 페이지 작업"] button', has_text="다시 만들기").click()
+    await page.locator(f'{tools} [aria-label="회의록 작업"] button', has_text="다시 만들기").click()
     await page.wait_for_timeout(500)
     await shot(page, "11b-page-regen-confirm", clip_selector=tools)
 
@@ -449,7 +449,7 @@ async def s_tools(browser):
     # 요약
     await annotate(page, [
         (f'{tools} select[aria-label="요약 방식"]', "1", "bl"),
-        (f'{tools} button[aria-label="요약 새로 생성"]', "2", "br"),
+        (f'{tools} .meeting-summary button.ml-auto', "2", "br"),
     ])
     await shot(page, "10-summary", clip_selector=tools, pad=16)
     await clear_marks(page)
@@ -467,13 +467,13 @@ async def s_tools(browser):
     ])
     await shot(page, "09-notes", clip_selector=tools, pad=16)
     await clear_marks(page)
-    # 회의 페이지
-    await page.locator(f'{tools} [role="tab"]', has_text="회의 페이지").click()
+    # 회의록
+    await page.locator(f'{tools} [role="tab"]', has_text="회의록").click()
     await page.wait_for_timeout(2500)
     await annotate(page, [
-        (f'{tools} button[title="회의 페이지 공유"]', "1", "bl"),
+        (f'{tools} button[title="회의록 공유"]', "1", "bl"),
         (f'{tools} a[title="새 탭에서 열기"]', "2", "bl"),
-        (f'{tools} [aria-label="회의 페이지 작업"]', "3", "tl"),
+        (f'{tools} [aria-label="회의록 작업"]', "3", "tl"),
     ])
     await shot(page, "11-page", clip_selector=tools, pad=16)
     await clear_marks(page)
@@ -485,7 +485,7 @@ async def s_page_empty(browser):
     await open_main_meeting(page)
     tools = 'aside[aria-label="회의 도구"]'
     await shot(page, "10b-summary-empty", clip_selector=tools, pad=8)
-    await page.locator(f'{tools} [role="tab"]', has_text="회의 페이지").click()
+    await page.locator(f'{tools} [role="tab"]', has_text="회의록").click()
     await page.wait_for_timeout(800)
     await shot(page, "12-page-create", clip_selector=tools, pad=8)
 

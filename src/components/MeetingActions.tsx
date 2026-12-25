@@ -153,7 +153,7 @@ export default function MeetingActions({
           type="button"
           onClick={onExport}
           aria-label="회의록 내보내기"
-          title="요약·회의 페이지·대화를 Markdown 파일이나 Notion에 저장합니다"
+          title="요약·회의록·대화를 Markdown 파일이나 Notion에 저장합니다"
           className="ui-button min-h-11 w-full justify-start gap-2"
         >
           <Icon name="summary" className="h-4 w-4" />

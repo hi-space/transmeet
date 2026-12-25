@@ -213,14 +213,14 @@ async def test_end_email_includes_an_existing_published_page(env):
     assert await ws_handler._send_end_email(state, "m1", env["summary"]["value"]) == "sent"
     _, mail = env["calls"]["sent"][0]
     assert PAGE["url"] in mail["html"]
-    assert f"회의 페이지 보기: {PAGE['url']}" in mail["text"]
+    assert f"회의록 보기: {PAGE['url']}" in mail["text"]
 
 
 async def test_end_email_without_a_published_page_keeps_the_meeting_link(env):
     state, _ = make_state()
     assert await ws_handler._send_end_email(state, "m1", env["summary"]["value"]) == "sent"
     _, mail = env["calls"]["sent"][0]
-    assert "회의 페이지 보기" not in mail["html"]
+    assert "회의록 보기" not in mail["html"]
     assert "https://transmeet.hi-yoo.com/?meeting=m1" in mail["html"]
 
 
@@ -236,7 +236,7 @@ async def test_page_lookup_failure_does_not_prevent_the_summary_email(env, monke
     state, _ = make_state()
     assert await ws_handler._send_end_email(state, "m1", env["summary"]["value"]) == "sent"
     assert len(env["calls"]["sent"]) == 1
-    assert "회의 페이지 보기" not in env["calls"]["sent"][0][1]["html"]
+    assert "회의록 보기" not in env["calls"]["sent"][0][1]["html"]
 
 
 async def test_end_meeting_unverified(env):

@@ -212,8 +212,8 @@ def build_meeting_email(
         text_links.append(f"{audio_label}: {audio_url}")
         text_links.append(f"({expiry_note})")
     if page_url:
-        buttons.append(_button(page_url, "회의 페이지 보기", primary=not audio_url))
-        text_links.append(f"회의 페이지 보기: {page_url}")
+        buttons.append(_button(page_url, "회의록 보기", primary=not audio_url))
+        text_links.append(f"회의록 보기: {page_url}")
     buttons.append(_button(meeting_url, "미팅 화면에서 보기", primary=not (audio_url or page_url)))
     text_links.append(f"미팅 화면에서 보기: {meeting_url}")
 

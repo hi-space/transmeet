@@ -49,7 +49,7 @@ export default function MobileTabBar({
           { value: 'summary', label: '요약', icon: 'summary', panelId: 'meeting-utility-panel' },
           {
             value: 'page',
-            label: '회의 페이지',
+            label: '회의록',
             icon: 'page',
             badge: hasNewPage,
             panelId: 'meeting-utility-panel',

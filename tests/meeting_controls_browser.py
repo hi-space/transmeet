@@ -241,7 +241,7 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
             if width >= 1024:
                 nav = page.get_by_role("navigation", name="회의 기록")
                 # Opening a meeting always starts at its summary, not the last used tab.
-                await tab("회의 페이지").click()
+                await tab("회의록").click()
                 await nav.get_by_text(records["meeting-2"]["title"], exact=True).click()
                 await expect(start).to_be_visible()
                 await expect(tab("요약")).to_have_attribute("aria-selected", "true")
@@ -299,11 +299,11 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
                 s.emit({type: 'page_stream', meetingId: 'meeting-1', phase: 'status',
                         started: true, text: '미팅 기록을 불러오는 중'}));
             }""")
-            progress = page.get_by_role("status").filter(has_text="페이지 생성 중")
+            progress = page.get_by_role("status").filter(has_text="회의록 생성 중")
             await page.wait_for_timeout(300)
             await expect(tab("요약")).to_have_attribute("aria-selected", "true")
             await expect(progress).to_have_count(0)
-            await tab("회의 페이지").click()
+            await tab("회의록").click()
             await expect(progress).to_be_visible()
             await expect(page.get_by_text("미팅 기록을 불러오는 중", exact=True)).to_be_visible()
             assert not await requests("generate_page")
@@ -333,19 +333,19 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
 
             published = {
                 "pageId": "auto-page-1", "url": BASE + "/__ui_page/auto-page-1.html",
-                "generatedAt": "2026-10-29T00:00:00Z", "title": "자동 생성 회의 페이지",
+                "generatedAt": "2026-10-29T00:00:00Z", "title": "자동 생성 회의록",
             }
             records["meeting-1"]["page"] = published
             await page.route(published["url"], lambda route: route.fulfill(
                 content_type="text/html",
-                body="<!doctype html><html lang='ko'><title>회의 페이지</title><h1>회의 결과</h1></html>",
+                body="<!doctype html><html lang='ko'><title>회의록</title><h1>회의 결과</h1></html>",
             ))
             await page.evaluate("""published => {
               window.__recordingSockets.filter(s => s.readyState === 1).forEach(s =>
                 s.emit({type: 'page_stream', meetingId: 'meeting-1', phase: 'done', page: published}));
             }""", published)
             await expect(progress).to_have_count(0)
-            await expect(page.get_by_title("회의 페이지 미리보기", exact=True)).to_be_visible()
+            await expect(page.get_by_title("회의록 미리보기", exact=True)).to_be_visible()
         assert not errors, errors
         print(json.dumps({"scenario": name, "passed": True, "runtimeErrors": errors}), flush=True)
     finally:

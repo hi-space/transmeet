@@ -3,8 +3,7 @@
 import { useEffect, useState, type Ref } from 'react'
 import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
 import { fetchPageHtml } from '@/lib/pageHtml'
-import { copyText, type ClipboardContent } from '@/lib/clipboard'
-import { createPageClipboardContent } from '@/lib/clipboardContent'
+import { copyText } from '@/lib/clipboard'
 import {
   DEFAULT_PAGE_STYLE,
   normalizePageStyle,
@@ -14,7 +13,7 @@ import {
 } from '@/lib/pageStyles'
 import type { MeetingPage } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
-import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
+import CopyButton from '@/components/CopyButton'
 
 export type PageGenStatus = 'idle' | 'generating' | 'error'
 
@@ -88,7 +87,7 @@ export default function MeetingPagePanel({
   const handleShare = async () => {
     if (!page) return
     const data = {
-      title: page.title ?? '회의 페이지',
+      title: page.title ?? '회의록',
       text: page.shareSummary ?? '',
       url: page.url,
     }
@@ -113,11 +112,10 @@ export default function MeetingPagePanel({
   // 페이지 본문의 마크다운은 페이지가 보일 때 미리 만들어 둔다. iframe 은 sandbox 라 문서를 직접
   // 읽을 수 없어 같은 오리진(/p/…) URL 을 다시 받아 변환한다. 클릭 시점에 fetch 를 await 하고
   // 나서 클립보드에 쓰면 Safari 가 사용자 제스처 밖이라고 거부하므로, 클릭 핸들러는 await 없이
-  // 준비된 내용만 바로 쓴다. 서식 복사는 원본 HTML 을 사용해 기호·코드·줄바꿈을 보존한다.
+  // 준비된 마크다운만 바로 쓴다.
   const [markdown, setMarkdown] = useState<{
     url: string
     text?: string
-    content?: ClipboardContent
     error?: string
   } | null>(null)
   const [mdRetry, setMdRetry] = useState(0)
@@ -133,8 +131,8 @@ export default function MeetingPagePanel({
       .then((html) => {
         if (ctrl.signal.aborted) return
         const text = htmlToMarkdown(html)
-        if (!text.trim()) throw new Error('페이지 내용이 비어 있습니다')
-        setMarkdown({ url: pageUrl, text, content: createPageClipboardContent(html, pageUrl) })
+        if (!text.trim()) throw new Error('회의록 내용이 비어 있습니다')
+        setMarkdown({ url: pageUrl, text })
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return
@@ -145,14 +143,15 @@ export default function MeetingPagePanel({
   }, [pageUrl, mdRetry])
 
   const currentMarkdown = markdown?.url === pageUrl ? markdown : null
-  const mdLoading = !currentMarkdown?.text && !currentMarkdown?.error
+  const markdownText = currentMarkdown?.text
+  const mdLoading = !markdownText && !currentMarkdown?.error
 
   const canGenerate = hasMessages && wsConnected && !generating && !isSavingStyle
 
   const stylePicker = onStyleChange && (
     <div className="w-full text-left">
       <label className="flex items-center justify-between gap-3 text-xs font-medium text-ink">
-        <span className="shrink-0">페이지 스타일</span>
+        <span className="shrink-0">회의록 스타일</span>
         <select
           className="ui-input h-11 min-w-0 flex-1 py-1.5 text-xs lg:h-auto"
           value={pageStyle}
@@ -185,18 +184,26 @@ export default function MeetingPagePanel({
               <button
                 type="button"
                 onClick={handleShare}
-                title="회의 페이지 공유"
+                title="회의록 공유"
                 className="ui-button ui-button-tinted gap-1.5 px-2"
               >
                 <Icon name={copied ? 'check' : 'send'} className="h-3.5 w-3.5" />
                 {copied ? '링크 복사됨' : '공유'}
               </button>
-              {currentMarkdown?.text ? (
-                <MarkdownCopyButtons
-                  key={pageUrl}
-                  markdown={currentMarkdown.text}
-                  content={currentMarkdown.content}
+              <CopyButton
+                key={page.url}
+                label="링크 복사"
+                title="회의록 링크 복사"
+                onCopy={() => copyText(page.url)}
+              />
+              {markdownText ? (
+                <CopyButton
+                  key={`md-${pageUrl}`}
+                  label="마크다운 복사"
+                  title="회의록 전체 내용을 마크다운으로 복사"
+                  onCopy={() => copyText(markdownText)}
                   compact
+                  compactLabel="MD"
                 />
               ) : (
                 <button
@@ -206,7 +213,7 @@ export default function MeetingPagePanel({
                   aria-busy={mdLoading}
                   title={
                     currentMarkdown?.error
-                      ? `페이지를 불러오지 못했습니다: ${currentMarkdown.error}`
+                      ? `회의록을 불러오지 못했습니다: ${currentMarkdown.error}`
                       : '복사할 내용 준비 중'
                   }
                   className={`ui-button gap-1.5 px-2 ${currentMarkdown?.error ? 'text-red-600 dark:text-red-400' : ''}`}
@@ -230,7 +237,7 @@ export default function MeetingPagePanel({
             <button
               type="button"
               onClick={onClose}
-              aria-label="회의 페이지 닫기"
+              aria-label="회의록 닫기"
               className="ui-icon-button"
             >
               <Icon name="close" />
@@ -246,7 +253,7 @@ export default function MeetingPagePanel({
                 name="loader"
                 className="h-4 w-4 animate-spin text-accent-600 dark:text-accent-400"
               />
-              페이지 생성 중
+              회의록 생성 중
               {elapsed && (
                 <span className="ml-auto text-xs tabular-nums text-muted">{elapsed}</span>
               )}
@@ -264,7 +271,7 @@ export default function MeetingPagePanel({
         {!generating && gen.status === 'error' && (
           <div className="ui-empty">
             <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-              {gen.error ?? '페이지 생성에 실패했습니다.'}
+              {gen.error ?? '회의록을 생성하지 못했습니다.'}
             </p>
             <button
               type="button"
@@ -282,7 +289,7 @@ export default function MeetingPagePanel({
             <div className="ui-empty-icon">
               <Icon name="page" className="h-6 w-6" />
             </div>
-            <p className="text-sm font-medium text-ink">공유할 회의 페이지</p>
+            <p className="text-sm font-medium text-ink">공유할 회의록</p>
             <p className="text-xs">
               {!hasMessages
                 ? '대화가 쌓이면 만들 수 있습니다'
@@ -298,14 +305,14 @@ export default function MeetingPagePanel({
               className={`${btnPrimary} mt-3`}
             >
               <Icon name="plus" />
-              페이지 만들기
+              회의록 만들기
             </button>
           </div>
         )}
         {!generating && gen.status !== 'error' && page && (
           <>
             <iframe
-              title="회의 페이지 미리보기"
+              title="회의록 미리보기"
               src={page.url}
               sandbox=""
               className="min-h-0 w-full flex-1 border-0 bg-white"
@@ -313,7 +320,7 @@ export default function MeetingPagePanel({
             <div
               ref={footerRef}
               role="group"
-              aria-label="회의 페이지 작업"
+              aria-label="회의록 작업"
               className="shrink-0 border-t border-subtle p-3"
             >
               {unpublishError && (
@@ -327,7 +334,7 @@ export default function MeetingPagePanel({
                   <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                     {confirmRegen
                       ? '다시 만들면 기존 공유 링크는 만료됩니다.'
-                      : '이 페이지의 공유 링크를 삭제할까요?'}
+                      : '이 회의록의 공유 링크를 삭제할까요?'}
                   </p>
                   <div className="flex justify-end gap-1.5">
                     <button

@@ -307,7 +307,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(selector).to_have_value("report")
             await expect(generated).to_contain_text("자세하게")
             fail_save = False
-            await page.get_by_role("button", name="요약 새로 생성", exact=True).click()
+            await page.get_by_role("button", name="요약 재생성", exact=True).click()
             await expect(generated).to_contain_text("공유·보고용")
             requests = await summary_requests()
             assert requests[-1]["summaryStyle"] == "report"
@@ -381,7 +381,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             await expect(selector).to_have_value("custom:tpl-1")
             assert saves[-1] == {"summaryStyle": "custom", "templateId": "tpl-1"}, saves
             # 생성하면 양식 이름이 표시줄에
-            await page.get_by_role("button", name="요약 새로 생성", exact=True).click()
+            await page.get_by_role("button", name="요약 재생성", exact=True).click()
             await expect(generated).to_contain_text("주간 회의")
             requests = await summary_requests()
             assert requests[-1]["summaryStyle"] == "custom"
@@ -425,7 +425,7 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
 
         elif name == "rest":
             await page.evaluate("window.__testSockets.findLast(s => s.readyState === 1).close()")
-            await page.get_by_role("button", name="요약 새로 생성", exact=True).click()
+            await page.get_by_role("button", name="요약 재생성", exact=True).click()
             await expect(generated).to_contain_text("공유·보고용")
             assert len(rest_summaries) == 1 and rest_summaries[0]["summaryStyle"] == "report" and rest_summaries[0]["timeZone"]
             assert not await summary_requests()

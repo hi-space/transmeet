@@ -23,7 +23,7 @@ interface Props {
   onClose: () => void
 }
 
-/** 요약·회의 페이지·대화를 Markdown 파일이나 Notion 에 저장한다. */
+/** 요약·회의록·대화를 Markdown 파일이나 Notion 에 저장한다. */
 export default function ExportDialog({ meeting, onClose }: Props) {
   const pageUrl = meeting.page?.fullUrl ?? meeting.page?.url // 간결판이 아니라 전체 내용을 저장한다
   const [includeTranscript, setIncludeTranscript] = useState(false)
@@ -78,7 +78,7 @@ export default function ExportDialog({ meeting, onClose }: Props) {
   const rows = [
     { label: '요약', state: meeting.summary?.trim() ? '포함' : '없음' },
     {
-      label: '회의 페이지',
+      label: '회의록',
       state: !pageUrl
         ? '없음'
         : pageLoading

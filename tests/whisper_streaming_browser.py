@@ -269,7 +269,7 @@ async def final_only_transcripts(browser, partial_mode):
         await emit(page, "", utterance=2)
         await expect(page.get_by_text("새로운 발언의 중간 결과", exact=True)).to_have_count(0)
         await page.get_by_role("button", name="녹음 일시정지", exact=True).click()
-        await page.get_by_role("button", name="요약 새로 생성", exact=True).click()
+        await page.get_by_role("button", name="요약 재생성", exact=True).click()
         await page.wait_for_function(
             "window.__whisperRequests.filter(r => r.action === 'summarize').length === 2"
         )

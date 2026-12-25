@@ -78,24 +78,27 @@ async def main():
 
         await page.route("**/__ui_api/**", api)
         await page.route("**/p/meeting-2/**", lambda r: r.fulfill(content_type="text/html", body="<html lang=ko><main><h1>x</h1><p>본문</p></main></html>"))
-        picker = page.get_by_role("combobox", name="페이지 스타일")
+        picker = page.get_by_role("combobox", name="회의록 스타일")
         sent = lambda: page.evaluate("window.__sent.filter(x => x.action === 'generate_page')")  # noqa: E731
 
+        async def open_minutes(meeting_id):
+            await page.goto(f"{BASE}/?meeting={meeting_id}", wait_until="domcontentloaded")
+            await expect(page.get_by_role("tabpanel", name="대화", exact=True)).to_contain_text("견적을 보내 주세요")
+            await page.get_by_role("tab", name="회의록", exact=True).click()
+
         # 새 페이지: 고르면 저장되고, 다시 열어도 남고, 저장 실패는 이전 값으로 돌아간다
-        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-1")
         await expect(picker).to_have_value("visual")
         await picker.select_option("business")
         # 설명은 줄을 차지하지 않고 도움말로만 보인다
         await expect(page.get_by_text("사업 현황과 전략 판단 중심")).to_have_count(0)
         await expect(page.get_by_title("사업 현황과 전략 판단 중심")).to_be_visible()
         assert saves == [("meeting-1", {"pageStyle": "business"})], saves
-        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-1")
         await expect(picker).to_have_value("business")
         fail["on"] = True
         await picker.select_option("visual")
-        await expect(page.get_by_role("alert").filter(has_text="페이지 스타일을 저장하지 못했습니다")).to_be_visible()
+        await expect(page.get_by_role("alert").filter(has_text="회의록 스타일을 저장하지 못했습니다")).to_be_visible()
         await expect(picker).to_have_value("business")
         fail["on"] = False
         await page.screenshot(path="/tmp/transmeet-page-style-new.png")
@@ -103,12 +106,11 @@ async def main():
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         await page.screenshot(path="/tmp/transmeet-page-style-mobile.png")
         await page.set_viewport_size({"width": 1280, "height": 900})
-        await page.get_by_role("button", name="페이지 만들기", exact=True).click()
+        await page.get_by_role("button", name="회의록 만들기", exact=True).click()
         assert [x["pageStyle"] for x in await sent()] == ["business"]
 
         # 이미 있는 페이지: 다시 만들기 확인창에서 바꾼다
-        await page.goto(BASE + "/?meeting=meeting-2", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-2")
         await expect(page.get_by_text("생성 · 비즈니스 미팅")).to_be_visible()
         await expect(picker).to_have_count(0)
         await page.get_by_role("button", name="다시 만들기", exact=True).click()
@@ -121,11 +123,10 @@ async def main():
 
         # 설정의 기본 스타일: 고르지 않은 회의만 따라가고, 이미 고른 회의는 그대로다
         records["meeting-1"].pop("pageStyle")
-        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-1")
         await expect(picker).to_have_value("visual")
         await page.get_by_role("button", name="설정", exact=True).first.click()
-        group = page.get_by_role("group", name="기본 페이지 스타일")
+        group = page.get_by_role("group", name="기본 회의록 스타일")
         await group.get_by_role("button", name="비즈니스 미팅").click()
         await group.scroll_into_view_if_needed()
         await page.screenshot(path="/tmp/transmeet-page-style-setting.png")
@@ -133,15 +134,13 @@ async def main():
         await expect(picker).to_have_value("business")
         await expect(picker.locator("option:checked")).to_have_text("비즈니스 미팅 (기본)")
         await page.reload(wait_until="domcontentloaded")
-        await page.goto(BASE + "/?meeting=meeting-1", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-1")
         await expect(picker).to_have_value("business")
-        await page.get_by_role("button", name="페이지 만들기", exact=True).click()
+        await page.get_by_role("button", name="회의록 만들기", exact=True).click()
         assert [x["pageStyle"] for x in await sent()] == ["business"]
         assert len(saves) == 3, saves  # 기본값을 따르는 것은 회의에 저장하지 않는다
         records["meeting-2"]["pageStyle"] = "visual"
-        await page.goto(BASE + "/?meeting=meeting-2", wait_until="domcontentloaded")
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
+        await open_minutes("meeting-2")
         await page.get_by_role("button", name="다시 만들기", exact=True).click()
         await expect(picker).to_have_value("visual")
         assert not errors, errors

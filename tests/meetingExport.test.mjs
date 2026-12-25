@@ -41,7 +41,7 @@ test('summary, page and transcript share one heading structure', () => {
     `# 주간 회의
 
 - 일시: 2026-12-23 10:00
-- 회의 페이지: https://example.com/p/1
+- 회의록: https://example.com/p/1
 
 ## 요약
 
@@ -55,7 +55,7 @@ test('summary, page and transcript share one heading structure', () => {
 # 코드 주석
 \`\`\`
 
-## 회의 페이지
+## 회의록
 
 ### 주간 회의
 
@@ -73,7 +73,7 @@ test('summary, page and transcript share one heading structure', () => {
 test('the transcript is left out unless requested', () => {
   const text = buildMeetingMarkdown({ meeting, includeTranscript: false })
   assert.doesNotMatch(text, /## 대화|We ship Friday/)
-  assert.doesNotMatch(text, /## 회의 페이지/)
+  assert.doesNotMatch(text, /## 회의록/)
 })
 
 test('headings already deep enough are kept', () => {

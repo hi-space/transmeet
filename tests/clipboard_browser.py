@@ -115,6 +115,8 @@ async def main():
                 result = [{k: v for k, v in MEETING.items() if k != "messages"}]
             elif method == "GET" and path == "/me/summary-templates":
                 result = {"templates": []}
+            elif method == "GET" and path.endswith("/notion/schedule"):
+                result = {"connected": False}
             elif method == "GET" and path == "/meetings/copy-meeting":
                 result = MEETING
             elif method == "GET" and path == "/meetings/copy-meeting/messages":
@@ -130,9 +132,14 @@ async def main():
             await route.fulfill(content_type="application/json", body=json.dumps(result))
 
         await page.route("**/__ui_api/**", route_api)
-        await page.route("**/p/copy-page/", lambda route: route.fulfill(
-            content_type="text/html", body=PAGE_HTML))
-        # 미리보기는 간결판, 복사는 전체 내용(fullUrl)
+        allow_page_body = asyncio.Event()
+
+        async def full_page(route):
+            await allow_page_body.wait()
+            await route.fulfill(content_type="text/html", body=PAGE_HTML)
+
+        await page.route("**/p/copy-page/", full_page)
+        # 링크 복사는 미리보기 주소, 마크다운 복사는 전체 내용(fullUrl)을 쓴다.
         await page.route("**/p/copy-page/brief", lambda route: route.fulfill(
             content_type="text/html", body="<!doctype html><p>간결판 미리보기</p>"))
         try:
@@ -154,71 +161,52 @@ async def main():
             await summary.get_by_role("button", name="요약 복사", exact=True).click()
             await expect(summary.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
             copied = await clipboard(page)
-            assert "text/html" in copied, "Formatted copy must include HTML, not only Markdown"
-            assert "<strong>다음 주 출시</strong>" in copied["text/html"]
-            assert "<strong>결정 사항</strong>" in copied["text/html"]
-            assert 'href="https://example.com/release"' in copied["text/html"]
-            assert "<table" not in copied["text/html"], "Flatten unsupported Slack tables"
-            assert "민수" in copied["text/html"] and "결제 검증" in copied["text/html"]
-            assert "##" not in copied["text/plain"] and "**" not in copied["text/plain"]
-            assert "const release = true;" in copied["text/plain"]
-            await summary.get_by_role("button", name="마크다운 복사", exact=True).click()
-            await expect(summary.get_by_role("button", name="복사됨", exact=True)).to_have_count(2)
-            assert (await clipboard(page))["text/plain"] == SUMMARY.strip()
+            assert copied["text/plain"] == SUMMARY.strip()
+            assert "text/html" not in copied
+            await expect(summary.get_by_role("button", name="마크다운 복사", exact=True)).to_have_count(0)
+            await expect(summary.get_by_role("button", name="요약 재생성")).to_have_text("요약 재생성")
 
-            await page.get_by_role("tablist", name="회의 도구").get_by_role(
-                "tab", name="회의 페이지", exact=True).click()
-            meeting_page = page.get_by_role("tabpanel", name="회의 페이지", exact=True)
+            tools = page.get_by_role("tablist", name="회의 도구")
+            await tools.get_by_role("tab", name="회의록", exact=True).click()
+            meeting_page = page.get_by_role("tabpanel", name="회의록", exact=True)
             await expect(meeting_page.locator("iframe")).to_have_attribute("src", MEETING["page"]["url"])
-            await meeting_page.get_by_role("button", name="서식 복사", exact=True).click()
+            await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_have_count(0)
+            await expect(meeting_page.get_by_role("button", name="공유", exact=True)).to_be_visible()
+            await expect(meeting_page.get_by_role("button", name="준비 중…")).to_be_disabled()
+            await meeting_page.get_by_role("button", name="링크 복사", exact=True).click()
             await expect(meeting_page.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
-            copied = await clipboard(page)
-            assert "간결판 미리보기" not in copied["text/plain"]
-            assert "<strong>다음 주 출시</strong>" in copied["text/html"]
-            assert "출시 흐름" in copied["text/plain"]
-            assert "목차는 복사하지 않음" not in copied["text/plain"]
-            assert "<style" not in copied["text/html"] and "<svg" not in copied["text/html"]
-            assert "Type **literal** and _draft_ exactly." in copied["text/plain"]
-            assert "Write [x](y) literally." in copied["text/plain"]
-            assert "echo `date`" in copied["text/plain"]
-            assert "```md\nexample\n```" in copied["text/plain"]
-            assert "Before<br" in copied["text/html"]
-            assert "Translation<br" in copied["text/html"]
+            assert (await clipboard(page))["text/plain"] == MEETING["page"]["url"]
+
+            allow_page_body.set()
             await meeting_page.get_by_role("button", name="마크다운 복사", exact=True).click()
-            await expect(meeting_page.get_by_role("button", name="복사됨", exact=True)).to_have_count(2)
-            assert "## 결정 사항" in (await clipboard(page))["text/plain"]
-            await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_be_visible()
-            await expect(meeting_page.get_by_role("button", name="마크다운 복사", exact=True)).to_be_visible()
+            markdown = (await clipboard(page))["text/plain"]
+            assert "## 결정 사항" in markdown and "간결판 미리보기" not in markdown
             await page.set_viewport_size({"width": 390, "height": 844})
+            mobile_tabs = page.get_by_role("tablist", name="회의 화면")
+            await mobile_tabs.get_by_role("tab", name="회의록", exact=True).click()
+            await expect(meeting_page.get_by_role("button", name="링크 복사", exact=True)).to_be_visible()
             assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             await page.screenshot(path="/tmp/transmeet-copy-page-mobile.png")
+            await page.set_viewport_size({"width": 320, "height": 740})
+            await mobile_tabs.get_by_role("tab", name="요약", exact=True).click()
+            await expect(summary.get_by_text("요약 재생성", exact=True)).to_be_visible()
+            assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             await page.set_viewport_size({"width": 1280, "height": 900})
+            await tools.get_by_role("tab", name="요약", exact=True).click()
 
-            # A rejected modern API must still preserve HTML through the legacy copy event.
+            # When the async Clipboard API is denied, the legacy path still copies Markdown.
             await page.evaluate("""() => {
-              navigator.clipboard.write = async () => { throw new Error('Clipboard blocked') };
-            }""")
-            await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_be_visible()
-            await meeting_page.get_by_role("button", name="서식 복사", exact=True).click()
-            await expect(meeting_page.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
-            assert "text/html" in await clipboard(page)
-
-            # A text-only fallback must say that formatting could not be copied.
-            await page.evaluate("document.execCommand = () => false")
-            await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_be_visible()
-            await meeting_page.get_by_role("button", name="서식 복사", exact=True).click()
-            await expect(meeting_page.get_by_role("button", name="텍스트 복사됨", exact=True)).to_be_visible()
-            copied = await clipboard(page)
-            assert "text/html" not in copied and "다음 주 출시" in copied["text/plain"]
-
-            # Clipboard denial must show a failure rather than claiming a successful copy.
-            await page.evaluate("""() => {
-              document.execCommand = () => false;
               navigator.clipboard.writeText = async () => { throw new Error('Clipboard blocked') };
             }""")
-            await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_be_visible()
-            await meeting_page.get_by_role("button", name="서식 복사", exact=True).click()
-            await expect(meeting_page.get_by_role("button", name="복사 실패", exact=True)).to_be_visible()
+            await summary.get_by_role("button", name="요약 복사", exact=True).click()
+            await expect(summary.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
+            assert (await clipboard(page))["text/plain"] == SUMMARY.strip()
+
+            # Clipboard denial must show a failure rather than claiming a successful copy.
+            await page.evaluate("document.execCommand = () => false")
+            await expect(summary.get_by_role("button", name="요약 복사", exact=True)).to_be_visible()
+            await summary.get_by_role("button", name="요약 복사", exact=True).click()
+            await expect(summary.get_by_role("button", name="복사 실패", exact=True)).to_be_visible()
 
             await page.set_viewport_size({"width": 390, "height": 844})
             await page.get_by_role("tablist", name="회의 화면").get_by_role(
@@ -237,7 +225,7 @@ async def main():
                 MEETING["title"], exact=True).click()
             await summary.get_by_role("button", name="요약 복사", exact=True).click()
             await expect(summary.get_by_role("button", name="복사됨", exact=True)).to_be_visible()
-            assert (await clipboard(page))["text/plain"] == "    x = 1"
+            assert (await clipboard(page))["text/plain"] == MEETING["summary"]
             assert not errors, errors
             print(json.dumps({"passed": True, "runtimeErrors": errors}))
         except Exception:

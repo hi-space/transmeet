@@ -66,7 +66,7 @@ small{color:#507c72;font-weight:700;letter-spacing:1px}h1{font-size:26px;line-he
 <h2>결정한 내용</h2><div class="step">01　첫 화면에 시작 순서 안내</div><div class="step">02　한국어·영어 가이드 준비</div>
 <h2>다음 할 일</h2><p>제품팀 · 가이드 초안 · 10월 30일<br>디자인팀 · 화면 검토 · 11월 2일</p>
 <h2>남은 질문</h2><p>모바일 안내의 범위는 다음 회의에서 정합니다.</p>
-<p class="tag">사용 가이드용 예제 회의 페이지</p></html>"""
+<p class="tag">사용 가이드용 예제 회의록</p></html>"""
 
 
 def records():
@@ -440,12 +440,12 @@ async def run_capture(base, only=None):
 
         page, context, state = await new_page()
         await shot(page, "workspace", "메뉴 위치를 한눈에 확인하세요",
-                   "왼쪽 회의 목록, 가운데 대화, 오른쪽 내 메모·요약·회의 페이지, 상단 언어와 설정, 하단 녹음 버튼.",
+                   "왼쪽 회의 목록, 가운데 대화, 오른쪽 내 메모·요약·회의록, 상단 언어와 설정, 하단 녹음 버튼.",
                    pins=[
                        (1, page.get_by_role("button", name="새 회의", exact=True), "회의 목록 · 새 회의"),
                        (2, page.get_by_role("combobox", name="음성 언어", exact=True), "음성 언어 · 번역 대상"),
                        (3, page.locator("#meeting-voice-panel"), "대화"),
-                       (4, page.get_by_role("tablist", name="회의 도구", exact=True), "내 메모 · 요약 · 회의 페이지"),
+                       (4, page.get_by_role("tablist", name="회의 도구", exact=True), "내 메모 · 요약 · 회의록"),
                        (5, page.get_by_role("button", name="녹음 시작", exact=True), "녹음 시작"),
                        (6, page.get_by_role("button", name="설정", exact=True), "설정"),
                    ])
@@ -518,25 +518,24 @@ async def run_capture(base, only=None):
         await page.get_by_role("button", name="빠른 번역 닫기", exact=True).click()
         await page.get_by_role("tab", name="요약", exact=True).click()
         await shot(page, "summary", "요약 방식을 선택한 뒤 새로 생성",
-                   "요약 탭. 요약 방식 선택, 요약 복사, MD, 새로 생성, 생성된 요약 방식과 내용.",
+                   "요약 탭. 요약 방식 선택, 요약 복사, 요약 재생성, 생성된 요약 방식과 내용.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
                    pins=[(1, page.get_by_role("combobox", name="요약 방식", exact=True), "요약 방식 선택"),
-                         (2, page.get_by_role("button", name="요약 새로 생성", exact=True), "새로 생성"),
-                         (3, page.get_by_role("button", name="요약 복사", exact=True), "서식 복사"),
-                         (4, page.get_by_role("button", name="마크다운 복사", exact=True), "마크다운 복사")])
-        await page.get_by_role("tab", name="회의 페이지", exact=True).click()
-        await shot(page, "page-create", "회의 페이지 만들기",
-                   "회의 페이지 탭. 페이지 만들기 버튼.",
+                         (2, page.get_by_role("button", name="요약 재생성", exact=True), "요약 재생성"),
+                         (3, page.get_by_role("button", name="요약 복사", exact=True), "요약 복사")])
+        await page.get_by_role("tab", name="회의록", exact=True).click()
+        await shot(page, "page-create", "회의록 만들기",
+                   "회의록 탭. 회의록 만들기 버튼.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
-                   pins=[(1, page.get_by_role("button", name="페이지 만들기", exact=True), "페이지 만들기")])
-        await page.get_by_role("button", name="페이지 만들기", exact=True).click()
+                   pins=[(1, page.get_by_role("button", name="회의록 만들기", exact=True), "회의록 만들기")])
+        await page.get_by_role("button", name="회의록 만들기", exact=True).click()
         await page.evaluate("""() => window.__guideSockets.findLast(s => s.readyState === 1).emit({
           type:'page_stream',phase:'status',started:true,meetingId:'guide-meeting',
           text:'대화와 결정 사항을 정리하고 있습니다.'
         })""")
         await expect(page.get_by_text("대화와 결정 사항을 정리하고 있습니다.", exact=True)).to_be_visible()
         await shot(page, "page-generating", "진행 상황 확인",
-                   "페이지 생성 중 표시, 경과 시간과 작업 진행 내역.",
+                   "회의록 생성 중 표시, 경과 시간과 작업 진행 내역.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True))
         meeting_page = {"pageId": "guide-page", "url": base + "/p/guide-meeting/example.html",
                         "title": TITLE, "generatedAt": f"{DAY}T09:10:00Z",
@@ -546,18 +545,18 @@ async def run_capture(base, only=None):
           type:'page_stream',phase:'done',meetingId:'guide-meeting',page:p
         })""", meeting_page)
         await expect(page.get_by_role("button", name="공유", exact=True)).to_be_visible()
-        await expect(page.get_by_role("button", name="서식 복사", exact=True)).to_be_visible()
+        await expect(page.get_by_role("button", name="마크다운 복사", exact=True)).to_be_visible()
         await shot(page, "page-share", "미리보기 후 링크 공유",
-                   "회의 페이지 미리보기 예제. 공유, 서식 복사, MD, 새 탭, 다시 만들기, 공유 해제.",
+                   "회의록 미리보기 예제. 공유, 링크 복사, 마크다운 복사, 새 탭, 다시 만들기, 공유 해제.",
                    scope=page.get_by_role("complementary", name="회의 도구", exact=True),
-                   pins=[(1, page.get_by_role("button", name="공유", exact=True), "공유 / 링크 복사"),
+                   pins=[(1, page.get_by_role("button", name="공유", exact=True), "공유"),
                          (2, page.get_by_role("link", name="새 탭", exact=False), "새 탭에서 열기"),
                          (3, page.get_by_role("button", name="다시 만들기", exact=True), "새 페이지 생성"),
                          (4, page.get_by_role("button", name="공유 해제", exact=True), "공유 링크 해제")])
         await page.get_by_role("button", name="다시 만들기", exact=True).click()
         await shot(page, "page-regenerate", "다시 만들면 기존 공유 링크가 만료",
                    "페이지 다시 만들기 확인 화면의 기존 링크 만료 안내, 취소와 다시 만들기.",
-                   scope=page.get_by_role("group", name="회의 페이지 작업", exact=True))
+                   scope=page.get_by_role("group", name="회의록 작업", exact=True))
         await page.get_by_role("button", name="취소", exact=True).click()
         await page.get_by_role("button", name="설정", exact=True).click()
         await shot(page, "settings-general", "설정 → 음성 · 번역",
@@ -669,7 +668,7 @@ async def run_capture(base, only=None):
 
         page, context, _ = await new_page(width=390, height=844)
         await shot(page, "mobile", "모바일에서는 네 개의 탭으로 이동",
-                   "모바일 TransMeet 화면. 왼쪽 회의 목록 버튼, 오른쪽 설정, 대화·내 메모·요약·회의 페이지 탭.",
+                   "모바일 TransMeet 화면. 왼쪽 회의 목록 버튼, 오른쪽 설정, 대화·내 메모·요약·회의록 탭.",
                    pins=[(1, page.get_by_role("button", name="회의 목록 열기", exact=True), "회의 목록"),
                          (2, page.get_by_role("tablist", name="회의 화면", exact=True), "화면 이동"),
                          (3, page.get_by_role("button", name="설정", exact=True), "빠른 설정")])

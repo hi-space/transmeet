@@ -141,23 +141,23 @@ def test_email_includes_a_published_page_in_both_formats():
     url = "https://transmeet.hi-yoo.com/p/m1/page1.html"
     mail = build(page_url=url)
     assert f'href="{url}"' in mail["html"]
-    assert "회의 페이지 보기" in mail["html"]
-    assert f"회의 페이지 보기: {url}" in mail["text"]
+    assert "회의록 보기" in mail["html"]
+    assert f"회의록 보기: {url}" in mail["text"]
     assert MEETING_URL in mail["html"]
     assert MEETING_URL in mail["text"]
 
 
 def test_email_omits_page_button_when_no_page_is_published():
     mail = build()
-    assert "회의 페이지 보기" not in mail["html"]
-    assert "회의 페이지 보기" not in mail["text"]
+    assert "회의록 보기" not in mail["html"]
+    assert "회의록 보기" not in mail["text"]
 
 
 @pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,test", "/p/m1/page1.html"])
 def test_email_does_not_turn_an_invalid_page_url_into_a_link(url):
     mail = build(page_url=url)
-    assert "회의 페이지 보기" not in mail["html"]
-    assert "회의 페이지 보기" not in mail["text"]
+    assert "회의록 보기" not in mail["html"]
+    assert "회의록 보기" not in mail["text"]
 
 
 def _second_cell(text):

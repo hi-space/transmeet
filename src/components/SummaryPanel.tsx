@@ -1,11 +1,12 @@
 'use client'
 
-import { useRef, type Ref } from 'react'
+import type { Ref } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkLineBreaks from '@/lib/remarkLineBreaks'
 import Icon from '@/components/ui/Icon'
-import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
+import CopyButton from '@/components/CopyButton'
+import { copyText } from '@/lib/clipboard'
 import {
   DEFAULT_SUMMARY_STYLE,
   SUMMARY_STYLES,
@@ -60,7 +61,6 @@ export default function SummaryPanel({
   summaryGeneratedLabel,
   onManageTemplates,
 }: Props) {
-  const contentRef = useRef<HTMLDivElement>(null)
   const style = normalizeSummaryStyle(summaryStyle)
   const custom = style === 'custom' ? summaryCustom : undefined
   const selectedValue = custom
@@ -151,11 +151,10 @@ export default function SummaryPanel({
         {(summary || onClose) && (
           <div className="flex shrink-0 items-center gap-1 lg:min-h-12 lg:flex-wrap lg:border-b lg:border-subtle lg:px-2.5 lg:py-1.5">
             {summary && (
-              <MarkdownCopyButtons
-                markdown={summary}
+              <CopyButton
                 label="요약 복사"
-                contentRef={contentRef}
-                compact
+                title="요약을 마크다운으로 복사"
+                onCopy={() => copyText(summary)}
               />
             )}
             {onSummarize && (summary || isSummarizing) && (
@@ -163,14 +162,13 @@ export default function SummaryPanel({
                 type="button"
                 onClick={onSummarize}
                 disabled={!hasMessages || isSavingStyle}
-                className="ui-icon-button ml-auto h-8 w-8 min-h-8"
-                aria-label={isSummarizing ? '요약 다시 시도' : '요약 새로 생성'}
-                title={isSummarizing ? '요약 다시 시도' : '요약 새로 생성'}
+                className="ui-button ml-auto gap-1.5 px-2"
               >
                 <Icon
                   name="refresh"
                   className={`h-3.5 w-3.5 ${isSummarizing ? 'animate-spin' : ''}`}
                 />
+                {isSummarizing ? '요약 다시 시도' : '요약 재생성'}
               </button>
             )}
             {onClose && (
@@ -196,10 +194,7 @@ export default function SummaryPanel({
             {isSummarizing ? '요약 업데이트 중' : '회의 요약'}
             <span>· {summaryStyleLabel(summaryGeneratedStyle, summaryGeneratedLabel)}</span>
           </div>
-          <div
-            ref={contentRef}
-            className="summary-prose prose max-w-none break-words text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
-          >
+          <div className="summary-prose prose max-w-none break-words text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
             <ReactMarkdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>{summary}</ReactMarkdown>
             {isSummarizing && (
               <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse rounded-sm bg-accent-500" />

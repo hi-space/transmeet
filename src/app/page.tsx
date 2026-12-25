@@ -1550,7 +1550,7 @@ export default function Home() {
           })
         } else if (msg.phase === 'status' || msg.phase === 'delta') {
           if (msg.started) {
-            // 자동 생성은 탭의 표시로만 알리고, 보고 있던 요약을 회의 페이지로 바꾸지 않는다.
+            // 자동 생성은 탭의 표시로만 알리고, 보고 있던 요약을 회의록으로 바꾸지 않는다.
             startPageGenFor(targetId)
           }
           const line = (msg.text ?? '').trim()
@@ -2575,7 +2575,7 @@ export default function Home() {
       } catch {
         setPageStyleErrors((prev) => ({
           ...prev,
-          [meetingId]: '페이지 스타일을 저장하지 못했습니다. 다시 선택해 주세요.',
+          [meetingId]: '회의록 스타일을 저장하지 못했습니다. 다시 선택해 주세요.',
         }))
       } finally {
         setPageStyleSaving((prev) => ({ ...prev, [meetingId]: false }))
@@ -3153,7 +3153,7 @@ export default function Home() {
       : null
   const voiceCount = spokenMessages(activeMeeting?.messages ?? []).length
   const noteCount = (activeMeeting?.messages.length ?? 0) - voiceCount
-  const panelLabels = { notes: '내 메모', summary: '요약', page: '회의 페이지', info: '회의 정보' }
+  const panelLabels = { notes: '내 메모', summary: '요약', page: '회의록', info: '회의 정보' }
   const visibleUtilityTab = getVisibleUtilityTab(desktopLayout, activeTab, rightPanel)
   // 메모 탭은 대화 목록을 그리므로 대화를, 요약·페이지 탭은 회의 정보만 기다린다.
   const utilityLoadState =
@@ -3461,7 +3461,7 @@ export default function Home() {
                         { value: 'summary', label: '요약' },
                         {
                           value: 'page',
-                          label: '회의 페이지',
+                          label: panelLabels.page,
                           badge: hasNewPage || pageGen.status === 'generating',
                         },
                         { value: 'info', label: '회의 정보' },
