@@ -1,5 +1,10 @@
-import type { NotionExportContent, NotionPlace } from '@/types/notion'
-export type { NotionPlace } from '@/types/notion'
+import type {
+  NotionExportContent,
+  NotionExportPreference,
+  NotionKind,
+  NotionPlace,
+} from '@/types/notion'
+export type { NotionKind, NotionPlace } from '@/types/notion'
 import type { Meeting, MeetingBrief, MeetingPage, Message } from '@/types/meeting'
 import { getIdToken } from '@/lib/cognito'
 import { spokenMessages } from '@/lib/notes'
@@ -177,12 +182,10 @@ export function toMeeting(m: ApiMeeting): Meeting {
 
 // ─── Notion ─────────────────────────────────────────────────────────────────
 
-/** inline: 구분선 아래에 펼쳐서 · toggle: 토글 하나로 · page: 새 하위 페이지로 */
-export type NotionKind = 'inline' | 'toggle' | 'page'
-
 export interface NotionConnection {
   connected: boolean
   exportContent?: NotionExportContent
+  exportKind?: NotionKind
   /** Notion 팝업으로 연결할 수 있는지 */
   oauth?: boolean
   last4?: string
@@ -416,12 +419,14 @@ export const api = {
         }
       )
     },
-    setExportContent: (exportContent: NotionExportContent) => {
-      const write = apiFetch<void>('/me/notion', {
-        method: 'PUT',
-        body: JSON.stringify({ exportContent }),
-        signal: AbortSignal.timeout(15_000),
-      })
+    setExportPreference: (preference: NotionExportPreference) => {
+      const write = pendingExportPreference.then(() =>
+        apiFetch<void>('/me/notion', {
+          method: 'PUT',
+          body: JSON.stringify(preference),
+          signal: AbortSignal.timeout(15_000),
+        })
+      )
       pendingExportPreference = write.catch(() => {})
       return write
     },

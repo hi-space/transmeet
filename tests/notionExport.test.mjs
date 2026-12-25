@@ -320,6 +320,14 @@ function setup() {
       }
       const item = store.get(key(input.Key))
       const values = input.ExpressionAttributeValues
+      if (input.Key.sk === 'export-content') {
+        const updated = { ...(item ?? input.Key) }
+        for (const assignment of input.UpdateExpression.slice('SET '.length).split(', ')) {
+          const [attribute, placeholder] = assignment.split(' = ')
+          updated[attribute] = values[placeholder]
+        }
+        return void store.set(key(input.Key), updated)
+      }
       if (values[':target']) {
         if (!item || Buffer.compare(item.token, values[':token'])) throw new ConditionalCheckFailedException()
         return void store.set(key(input.Key), { ...item, target: values[':target'] })
@@ -513,22 +521,28 @@ test('disconnecting while a location is being checked does not bring the token b
   assert.equal(app.store.size, 0)
 })
 
-test('the default export content belongs to the user and survives a Notion reconnect', async () => {
+test('export content and layout update independently per user and survive reconnecting', async () => {
   const app = setup()
-  const read = async (user = 'u1') =>
-    (await app.call('GET', ME, undefined, user, undefined, { exportPreference: '1' })).body.exportContent
-  assert.equal(await read(), undefined)
-  app.store.set('u1|export-content', { userId: 'u1', sk: 'export-content', exportContent: 'both' })
-  assert.equal(await read(), undefined)
-  for (const exportContent of ['summary', 'minutes']) {
-    assert.equal((await app.call('PUT', ME, { exportContent })).status, 204)
-    assert.equal(await read(), exportContent)
+  const read = async (user = 'u1') => {
+    const { exportContent, exportKind } = (await app.call('GET', ME, undefined, user, undefined, { exportPreference: '1' })).body
+    return [exportContent, exportKind]
   }
+  assert.deepEqual(await read(), [undefined, undefined])
+  app.store.set('u1|export-content', { userId: 'u1', sk: 'export-content', exportContent: 'both' })
+  assert.deepEqual(await read(), [undefined, undefined])
+  assert.equal((await app.call('PUT', ME, { exportContent: 'summary' })).status, 204)
+  for (const exportKind of ['toggle', 'inline', 'page']) {
+    assert.equal((await app.call('PUT', ME, { exportKind })).status, 204)
+    assert.deepEqual(await read(), ['summary', exportKind])
+  }
+  assert.equal((await app.call('PUT', ME, { exportContent: 'minutes' })).status, 204)
+  assert.deepEqual(await read(), ['minutes', 'page'])
   assert.equal((await app.call('PUT', ME, { exportContent: 'both' })).status, 400)
-  assert.equal(await read('u2'), undefined)
+  assert.equal((await app.call('PUT', ME, { exportContent: 'summary', exportKind: 'replace' })).status, 400)
+  assert.deepEqual(await read('u2'), [undefined, undefined])
   await app.call('PUT', ME, { token: TOKEN })
   await app.call('DELETE', ME)
-  assert.equal(await read(), 'minutes')
+  assert.deepEqual(await read(), ['minutes', 'page'])
 })
 
 test('a meeting becomes one toggle at the end of the page with the transcript nested', async () => {
