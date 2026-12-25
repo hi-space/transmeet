@@ -5,7 +5,11 @@ import {
   UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb'
-import type { MeetingSchedule, ScheduleEntry } from '../../../src/types/schedule'
+import type {
+  MeetingSchedule,
+  PastScheduleResults,
+  ScheduleEntry,
+} from '../../../src/types/schedule'
 import type { Notion } from './client'
 import {
   confirmSource,
@@ -194,6 +198,41 @@ export function scheduleStore(
     async get(meetingId: string) {
       return view(await load(meetingId))
     },
+    async findPast(
+      meetingId: string,
+      transcript: string,
+      zone?: string,
+      firstSpeechAt?: string
+    ): Promise<PastScheduleResults> {
+      const windows = await loadRecordingWindows(meetingId, [])
+      let timeBasis: PastScheduleResults['timeBasis'] = 'recording'
+      if (!windows.length) {
+        const at =
+          firstSpeechAt && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d\d:\d\d)$/.test(firstSpeechAt)
+            ? Date.parse(firstSpeechAt)
+            : NaN
+        if (!Number.isFinite(at)) return { connected: true, candidates: [], timeBasis: 'none' }
+        windows.push({ start: new Date(at).toISOString(), end: new Date(at + 1).toISOString() })
+        timeBasis = 'speech'
+      }
+      const deadline = Date.now() + 12_000
+      const result = await discoverSchedule(
+        await open(deadline),
+        {
+          windows,
+          sources,
+          transcript,
+          timeZone: validZone(zone) ?? defaultZone,
+        },
+        { deadline }
+      )
+      return {
+        connected: true,
+        candidates: result.candidates.map(entry),
+        incomplete: result.incomplete,
+        timeBasis,
+      }
+    },
     async warm() {
       const now = Date.now()
       const deadline = now + 22_000
@@ -304,7 +343,10 @@ export function scheduleStore(
           id,
           sources,
           validZone(input.timeZone) ?? defaultZone,
-          { pageId: parseNotionLink(enclosing.href) }
+          {
+            pageId: parseNotionLink(enclosing.href),
+            entryId: typeof input.entryId === 'string' ? input.entryId : undefined,
+          }
         )
         if (!selected)
           throw new UserError(400, '연결한 Notion에서 이 일정 페이지를 읽을 수 없습니다.')

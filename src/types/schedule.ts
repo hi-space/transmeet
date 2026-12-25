@@ -16,3 +16,10 @@ export interface MeetingSchedule {
   revision?: string
   incomplete?: boolean
 }
+
+export interface PastScheduleResults {
+  connected: boolean
+  candidates: ScheduleEntry[]
+  timeBasis?: 'recording' | 'speech' | 'none'
+  incomplete?: boolean
+}

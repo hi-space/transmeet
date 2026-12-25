@@ -13,9 +13,7 @@ import Header from '@/components/Header'
 import { MOCK_MEETINGS } from '@/lib/demoMeetings'
 import MeetingSidebar from '@/components/MeetingSidebar'
 import SummaryPanel from '@/components/SummaryPanel'
-import RecordingSchedulePanel, {
-  type ScheduleLookupStatus,
-} from '@/components/RecordingSchedulePanel'
+import MeetingSchedulePanel, { type ScheduleLookupStatus } from '@/components/MeetingSchedulePanel'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ControlPanel from '@/components/ControlPanel'
 import SettingsPanel, { type SettingsTab } from '@/components/SettingsPanel'
@@ -282,6 +280,7 @@ export default function Home() {
   const replyStreamRef = useRef<(message: MeetingReplyMessage) => void>(null)
   const utilityPanelRef = useRef<HTMLElement>(null)
   const notesComposerRef = useRef<HTMLFormElement>(null)
+  const summaryFooterRef = useRef<HTMLDivElement>(null)
   const pageFooterRef = useRef<HTMLDivElement>(null)
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null)
   const msgAudioRef = useRef<HTMLAudioElement | null>(null)
@@ -3034,7 +3033,9 @@ export default function Home() {
       .then((value) => {
         if (!controller.signal.aborted) setScheduleRecord({ id: activeMeetingId, value })
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!controller.signal.aborted) setLookup({ id: activeMeetingId, status: 'error' })
+      })
     return () => controller.abort()
   }, [activeMeetingId, scheduleVersion, summaryInProgress, wsStatus, user])
 
@@ -3142,6 +3143,12 @@ export default function Home() {
     scheduleRequest.current?.abort()
     setScheduleRecord({ id, value })
     setLookup({ id, status: 'ready' })
+    if (
+      activeMeeting?.summary &&
+      voiceCount &&
+      value.selected?.id !== meetingSchedule?.selected?.id
+    )
+      void handleSummarize(true)
   }
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
@@ -3157,9 +3164,11 @@ export default function Home() {
         ? undefined
         : activeTab === 'notes'
           ? notesComposerRef
-          : activeTab === 'page' && activeMeeting?.page && pageGen.status === 'idle'
-            ? pageFooterRef
-            : undefined
+          : visibleUtilityTab === 'summary' && activeMeeting?.summary && !summaryInProgress
+            ? summaryFooterRef
+            : activeTab === 'page' && activeMeeting?.page && pageGen.status === 'idle'
+              ? pageFooterRef
+              : undefined
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas font-sans">
@@ -3294,9 +3303,20 @@ export default function Home() {
                 )}
               </div>
             </div>
-            {isRecording && (
-              <RecordingSchedulePanel
+            {activeMeetingId &&
+            (isRecording ||
+              (HAS_API &&
+                (activeMeeting?.hasAudio ||
+                  activeMeeting?.summary ||
+                  activeMeeting?.messageCount ||
+                  voiceCount ||
+                  meetingSchedule?.connected))) ? (
+              <MeetingSchedulePanel
+                key={activeMeetingId + (isRecording ? '-live' : '-past')}
                 meetingId={activeMeetingId}
+                messages={activeMeeting?.messages ?? []}
+                recording={isRecording}
+                generating={summaryInProgress}
                 schedule={meetingSchedule}
                 status={lookupStatus}
                 offline={recordingOffline}
@@ -3311,7 +3331,7 @@ export default function Home() {
                   })
                 }}
               />
-            )}
+            ) : null}
             {desktopLayout && (activeMeeting?.brief || isBriefRefreshing) && (
               <div
                 role="status"
@@ -3518,10 +3538,7 @@ export default function Home() {
                     ) : visibleUtilityTab === 'summary' ? (
                       <SummaryPanel
                         key={activeMeetingId}
-                        scheduleMeetingId={HAS_API && !isRecording ? activeMeetingId : undefined}
-                        schedule={meetingSchedule}
-                        onScheduleSaved={saveMeetingSchedule}
-                        onScheduleReload={reloadSchedule}
+                        footerRef={summaryFooterRef}
                         relatedMeetingId={activeMeetingId}
                         summary={activeMeeting?.summary}
                         hasMessages={voiceCount > 0}

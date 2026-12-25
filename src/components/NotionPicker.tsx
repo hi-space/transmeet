@@ -23,13 +23,20 @@ function editedLabel(iso: string): string {
 interface Props {
   /** 팝업으로 연결했으면 여기서 페이지를 더 허용할 수 있다 */
   oauth: boolean
+  forSchedule?: boolean
   onPick: (url: string) => Promise<void>
-  onAccessChanged: () => void
+  onAccessChanged?: () => void
   onCancel?: () => void
 }
 
 /** 연결이 볼 수 있는 Notion 페이지나 그 안의 토글을 골라 저장 위치로 정한다. */
-export default function NotionPicker({ oauth, onPick, onCancel, onAccessChanged }: Props) {
+export default function NotionPicker({
+  oauth,
+  onPick,
+  onCancel,
+  onAccessChanged,
+  forSchedule,
+}: Props) {
   const [query, setQuery] = useState('')
   const [trail, setTrail] = useState<NotionPlace[]>([])
   const page = trail.at(-1)
@@ -100,6 +107,7 @@ export default function NotionPicker({ oauth, onPick, onCancel, onAccessChanged 
       await onPick(targetUrl)
     } catch (cause) {
       setError(apiErrorMessage(cause, '위치를 정하지 못했습니다. 다시 시도해 주세요.'))
+    } finally {
       setSaving(false)
     }
   }
@@ -165,7 +173,11 @@ export default function NotionPicker({ oauth, onPick, onCancel, onAccessChanged 
             disabled={saving}
             onClick={() => pick(page.url)}
           >
-            {page.kind === 'block' ? '이 블록 안에 저장' : '페이지 맨 아래'}
+            {forSchedule
+              ? '이 위치의 일정 연결'
+              : page.kind === 'block'
+                ? '이 블록 안에 저장'
+                : '페이지 맨 아래'}
           </button>
         )}
         {!items ? (
@@ -251,7 +263,7 @@ export default function NotionPicker({ oauth, onPick, onCancel, onAccessChanged 
             <NotionConnect
               label="Notion에서 페이지 더 허용하기"
               onConnected={() => {
-                onAccessChanged()
+                onAccessChanged?.()
                 setTrail([])
                 setReload((value) => value + 1)
               }}

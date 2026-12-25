@@ -30,13 +30,13 @@ test('capture windows use web/native part starts and byte lengths and preserve p
   assert.deepEqual(recordingWindows([], []), [])
 })
 
-function session({ singleEvent = false, beforeDiscovery } = {}) {
+function session({ singleEvent = false, beforeDiscovery, storedWindows = [] } = {}) {
   let saved, learned
   const calls = []
   const store = loadTypeScript('infra/lambda/notion/scheduleStore.ts', {
     crypto, '@aws-sdk/lib-dynamodb': { GetCommand, UpdateCommand, TransactWriteCommand },
     './recordingWindows': {
-      loadRecordingWindows: async (_id, live) => live,
+      loadRecordingWindows: async (_id, live) => [...storedWindows, ...live],
       recordingWindows: (parts, live) => { assert.deepEqual(parts, []); return live },
     },
     './schedule': {
@@ -152,4 +152,18 @@ test('an explicit recording retry scans the same capture window again and preser
   await store.choose('m', { id: 'b', revision: retried.revision })
   assert.equal((await store.resolve({ ...input, mode: 'recordingRetry' })).selected.id, 'b')
   assert.equal(s.calls.length, 2)
+})
+
+test('a past meeting search uses archived capture times first, then actual speech, and is read only', async () => {
+  const s = session({ singleEvent: true, storedWindows: [window] }), store = s.get()
+  const past = await store.findPast('m', '회고', 'Asia/Seoul', '2020-01-01T10:00:00Z')
+  assert.equal(past.timeBasis, 'recording')
+  assert.equal(past.candidates[0].id, a.id)
+  assert.deepEqual(s.calls[0].windows, [window])
+  assert.equal((await store.get('m')).revision, undefined)
+  const legacy = session(), first = '2020-01-01T10:00:00Z'
+  assert.equal((await legacy.get().findPast('m', '회의', 'Asia/Seoul', first)).timeBasis, 'speech')
+  assert.equal(legacy.calls[0].windows[0].start, '2020-01-01T10:00:00.000Z')
+  assert.equal((await legacy.get().findPast('m', '')).timeBasis, 'none')
+  assert.equal(legacy.calls.length, 1)
 })

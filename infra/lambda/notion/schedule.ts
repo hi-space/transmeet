@@ -611,7 +611,7 @@ export async function readSchedulePage(
   id: string,
   sourceHints: ScheduleSource[],
   timeZone: string,
-  options: Options & { pageId?: string } = {}
+  options: Options & { pageId?: string; entryId?: string } = {}
 ): Promise<ScheduleCandidate | undefined> {
   const deadline = options.deadline ?? Date.now() + 15_000
   let enclosingId = options.pageId ?? id
@@ -697,6 +697,7 @@ export async function readSchedulePage(
     // selected page. It is removed below before any metadata leaves the extractor.
     let events = sections(page, lines, sectionDay ?? '2000-01-15', timeZone, undefined, source)
     if (anchor) events = events.filter((e) => e.candidate.url === blockUrl(enclosingId, anchor))
+    if (anchor && options.entryId) events = events.filter((e) => e.candidate.id === options.entryId)
     if (events.length > 1 || (!anchor && read.state.incomplete && events.length))
       throw new UserError(
         400,

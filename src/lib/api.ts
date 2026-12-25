@@ -13,7 +13,7 @@ import {
   type SummaryTemplateKind,
 } from '@/lib/summaryStyles'
 import { parseMeetingTags, type MeetingTags } from '@/lib/meetingTags'
-import type { MeetingSchedule } from '@/types/schedule'
+import type { MeetingSchedule, PastScheduleResults } from '@/types/schedule'
 import { isPageStyle, type PageStyle } from '@/lib/pageStyles'
 
 // ─── Server-side types ──────────────────────────────────────────────────────
@@ -458,9 +458,25 @@ export const api = {
         signal,
         cache: 'no-store',
       }),
+    findPastSchedule: (
+      meetingId: string,
+      scheduleExcerpt: string,
+      firstSpeechAt: string | undefined,
+      signal: AbortSignal
+    ) =>
+      apiFetch<PastScheduleResults>(`/meetings/${meetingId}/notion/schedule`, {
+        method: 'POST',
+        signal,
+        body: JSON.stringify({
+          findPast: true,
+          scheduleExcerpt,
+          firstSpeechAt,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+      }),
     chooseSchedule: (
       meetingId: string,
-      input: ({ id: string | null } | { url: string }) & { revision?: string }
+      input: ({ id: string | null } | { url: string; entryId?: string }) & { revision?: string }
     ) =>
       apiFetch<MeetingSchedule>(`/meetings/${meetingId}/notion/schedule`, {
         method: 'PUT',

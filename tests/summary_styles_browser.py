@@ -80,6 +80,8 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
                 "timestamp": f"2026-10-28T00:0{i}:00Z",
             } for i in (1, 2)],
         }
+    if name == "schedule":
+        records["meeting-1"]["summary"] += "\n\n" + "\n\n".join(f"긴 회의록 {i}" for i in range(90))
     if name == "recording_schedule":
         records["meeting-1"].update(summary="", messages=[], messageCount=0)
     if initial_style:
@@ -108,14 +110,25 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
         request = route.request
         path = urlparse(request.url).path.removeprefix("/__ui_api")
         status = 200
-        if path.endswith("/notion/schedule"):
+        if path == "/me/notion/pages":
+            result = {"items": [{"id": schedule["id"], "kind": "page", "title": schedule["title"], "url": schedule["url"]}]}
+        elif path.endswith("/notion/schedule"):
+            if request.method == "POST":
+                body = request.post_data_json
+                assert body["findPast"] and body["timeZone"]
+                assert body.get("firstSpeechAt") == "2026-10-28T00:01:00Z", body
+                assert "데이터 팀" in body["scheduleExcerpt"]
+                result = {"connected": True, "candidates": [schedule], "timeBasis": "speech"}
+                await route.fulfill(status=200, content_type="application/json", body=json.dumps(result))
+                return
             if request.method == "PUT":
                 body = request.post_data_json
                 assert body["revision"] == schedule_state["revision"]
-                if body["id"] is None:
+                if "id" in body and body["id"] is None:
                     schedule_state.pop("selected", None)
                 else:
-                    assert body["id"] == schedule["id"]
+                    assert body.get("url") == schedule["url"]
+                    assert body.get("entryId", schedule["id"]) == schedule["id"]
                     schedule_state["selected"] = schedule
                 schedule_state["revision"] += "x"
             result = schedule_state
@@ -208,20 +221,43 @@ async def scenario(browser, name, *, auto_count=0, initial_style=None):
             schedule_state.update(revision="r2", selected=schedule)
             await event({"type": "schedule_updated", "schedule": schedule_state})
             await expect(header.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
+            await expect(header.get_by_text("참석 예정자 · 박서연")).to_have_count(0)
+            await header.get_by_role("button", name="일정 상세 보기").click()
             await expect(header).to_contain_text("참석 예정자 · 박서연")
             await expect(header).to_contain_text("초대 목적 · 일정 협의")
             await expect(header).to_contain_text("일정 시간")
             assert not await summary_requests()
         elif name == "schedule":
             panel = page.get_by_role("region", name="Notion 회의 일정")
-            await panel.get_by_role("button", name="일정 연결", exact=True).click()
+            footer = page.get_by_role("link", name="관련 회의 보기")
+            for width in (390, 1280):
+                await page.set_viewport_size({"width": width, "height": 820})
+                if width == 390:
+                    await page.get_by_role("tab", name="요약", exact=True).locator("visible=true").click()
+                await expect(footer).to_be_visible()
+                scroll = page.locator(".summary-scroll")
+                await scroll.evaluate("el => el.scrollTop = 0")
+                before = await footer.bounding_box()
+                await scroll.evaluate("el => el.scrollTop = el.scrollHeight")
+                assert await scroll.evaluate("el => el.scrollTop > 0")
+                after = await footer.bounding_box()
+                assert abs(before["y"] - after["y"]) < 2
+                await footer.click(trial=True)
+            await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+            await expect(panel).to_contain_text("첫 발언 시각 기준")
+
             await panel.get_by_role("button", name="고객 킥오프", exact=False).click()
             await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
             await expect(generated).to_contain_text("회의 요약")
-            await panel.get_by_role("button", name="변경", exact=True).click()
+            await panel.get_by_role("button", name="일정 상세 보기", exact=True).click()
             await panel.get_by_role("button", name="일정 연결 해제", exact=True).click()
-            await expect(panel.get_by_role("button", name="일정 연결", exact=True)).to_be_visible()
+            await expect(panel.get_by_role("button", name="일정 찾기", exact=True)).to_be_visible()
             await page.wait_for_function("window.__summaryRequests.filter(x=>x.action === 'summarize').length === 2")
+            await panel.get_by_role("button", name="일정 찾기", exact=True).click()
+            await panel.get_by_role("button", name="페이지 제목·링크로 찾기").click()
+            await panel.get_by_label("Notion 페이지 검색").fill("킥오프")
+            await panel.get_by_role("list", name="Notion 페이지").get_by_role("button", name="고객 킥오프", exact=True).click()
+            await expect(panel.get_by_role("link", name="연결된 일정 · 고객 킥오프")).to_be_visible()
         elif name == "choices":
             assert await selector.locator(":scope > option").count() == 4
             assert not await summary_requests()

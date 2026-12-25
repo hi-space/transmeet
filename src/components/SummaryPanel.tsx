@@ -1,11 +1,9 @@
 'use client'
 
-import { useRef } from 'react'
+import { useRef, type Ref } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkLineBreaks from '@/lib/remarkLineBreaks'
-import NotionSchedule from '@/components/NotionSchedule'
-import type { MeetingSchedule } from '@/types/schedule'
 import Icon from '@/components/ui/Icon'
 import MarkdownCopyButtons from '@/components/MarkdownCopyButtons'
 import {
@@ -23,10 +21,7 @@ const CUSTOM_PREFIX = 'custom:'
 const MANAGE_VALUE = '__manage__'
 
 interface Props {
-  scheduleMeetingId?: string
-  schedule?: MeetingSchedule
-  onScheduleSaved: (meetingId: string, schedule: MeetingSchedule) => void
-  onScheduleReload: () => void
+  footerRef?: Ref<HTMLDivElement>
   relatedMeetingId?: string
   summary?: string
   hasMessages?: boolean
@@ -48,10 +43,7 @@ interface Props {
 
 export default function SummaryPanel({
   summary,
-  scheduleMeetingId,
-  schedule,
-  onScheduleSaved,
-  onScheduleReload,
+  footerRef,
   relatedMeetingId,
   hasMessages = false,
   onClose,
@@ -194,18 +186,6 @@ export default function SummaryPanel({
           </div>
         )}
       </div>
-      {scheduleMeetingId && (
-        <NotionSchedule
-          key={scheduleMeetingId}
-          meetingId={scheduleMeetingId}
-          schedule={schedule}
-          onSaved={onScheduleSaved}
-          onReload={onScheduleReload}
-          showDetails={!summary}
-          generating={!!isSummarizing}
-          onChange={summary && hasMessages ? onSummarize : undefined}
-        />
-      )}
       {summary ? (
         <div className="summary-scroll scrollbar-thin min-h-0 flex-1 overflow-y-auto p-4">
           <div
@@ -225,19 +205,6 @@ export default function SummaryPanel({
               <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse rounded-sm bg-accent-500" />
             )}
           </div>
-          {relatedMeetingId && !isSummarizing && (
-            <a
-              href={`/archive/?relatedTo=${encodeURIComponent(relatedMeetingId)}`}
-              target="_blank"
-              rel="noopener"
-              className="mt-5 inline-flex items-center gap-2 border-t border-subtle pt-3 text-xs font-medium text-ink"
-            >
-              <Icon name="archive" />
-              관련 회의 보기
-              <Icon name="arrowRight" />
-            </a>
-          )}
-          <div aria-hidden="true" className="h-24 lg:hidden" />
         </div>
       ) : isSummarizing ? (
         <div className="ui-empty" role="status">
@@ -267,6 +234,20 @@ export default function SummaryPanel({
               요약 생성
             </button>
           )}
+        </div>
+      )}
+      {summary && relatedMeetingId && !isSummarizing && (
+        <div ref={footerRef} className="shrink-0 border-t border-subtle bg-panel px-3 py-1">
+          <a
+            href={`/archive/?relatedTo=${encodeURIComponent(relatedMeetingId)}`}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex min-h-10 items-center gap-2 text-xs font-medium text-ink"
+          >
+            <Icon name="archive" />
+            관련 회의 보기
+            <Icon name="arrowRight" />
+          </a>
         </div>
       )}
     </div>
