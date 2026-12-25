@@ -101,13 +101,10 @@ async def scenario(browser, width, dark):
         })""")
     await info.click()
     assert await page.locator("html").evaluate("el => el.classList.contains('dark')") == dark
-    nav = page.get_by_role("tablist", name="회의 정보 항목")
+    overview = page.get_by_role("tabpanel", name="회의 정보", exact=True)
+    await expect(overview.get_by_role("tablist")).to_have_count(0)
     toolbar = page.get_by_role("group", name="회의록 저장 및 내보내기")
-    start = await nav.bounding_box()
     toolbar_start = await toolbar.bounding_box()
-    assert archive == [], "Schedule view must not download the archive"
-    await nav.get_by_role("tab", name="일정", exact=True).press("ArrowRight")
-    await expect(nav.get_by_role("tab", name="태그")).to_be_focused()
     await expect(trigger).to_be_visible()
     dialog = page.get_by_role("dialog", name="태그 편집")
     options = dialog.get_by_role("option")
@@ -118,6 +115,7 @@ async def scenario(browser, width, dark):
     await trigger.click()
     await expect(box).to_be_focused()
     await expect(options).to_have_text(["한빛전자", "새봄물산건설"])
+    await dialog.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
     bounds = await dialog.bounding_box()
     assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
     assert bounds["y"] + bounds["height"] <= 800, bounds
@@ -141,7 +139,6 @@ async def scenario(browser, width, dark):
     await box.fill("새봄물상건설")
     await expect(options).to_have_text(["새봄물산건설", "‘새봄물상건설’ 새로 추가"])
     await box.press("Enter")
-    await nav.get_by_role("tab", name="지난 회의").click()
     await expect(past).to_be_visible()
     await expect(past.get_by_text("관로 데이터를 먼저 모으기로 함")).to_be_visible()
     await expect(past.get_by_text("장비 목록을 확정함")).to_be_hidden()
@@ -149,13 +146,13 @@ async def scenario(browser, width, dark):
     bounds = await past.bounding_box()
     assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
     await page.screenshot(path=str(ARTIFACTS / f"past-{width}.png"))
-    await past.get_by_text("킥오프", exact=True).click()
-    await expect(past.get_by_text("장비 목록을 확정함")).to_be_visible()
-    await expect(past.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
-
-    assert await nav.bounding_box() == start
+    await past.get_by_role("button", name="자세히").click()
+    history = page.get_by_role("dialog", name="지난 회의")
+    await history.get_by_text("킥오프", exact=True).click()
+    await expect(history.get_by_text("장비 목록을 확정함")).to_be_visible()
+    await expect(history.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
+    await history.get_by_role("button", name="닫기").click()
     assert await toolbar.bounding_box() == toolbar_start
-    await nav.get_by_role("tab", name="태그").click()
 
     # Escape changes nothing. A new name is added, then removal restores the automatic title.
     await trigger.click()
@@ -164,9 +161,7 @@ async def scenario(browser, width, dark):
     await trigger.click()
     await box.fill("푸른로봇")
     await options.last.click()
-    await nav.get_by_role("tab", name="지난 회의").click()
     await expect(past).to_contain_text("같은 그룹의 지난 회의가 없어요.")
-    await nav.get_by_role("tab", name="태그").click()
     await trigger.click()
     await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)

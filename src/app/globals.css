@@ -365,32 +365,66 @@
     color: rgb(var(--tab-active-ink));
     background: rgb(var(--tab-active-bg));
   }
-  .meeting-info-nav {
-    @apply grid grid-cols-4 gap-0 rounded-none bg-transparent px-2 py-0;
-  }
 
-  .meeting-info-nav .ui-tab {
-    @apply relative min-h-11 flex-col gap-1 whitespace-nowrap rounded-none px-0 pb-2 pt-1;
-  }
-
-  .meeting-info-nav .ui-tab[aria-selected='true'],
-  .dark .meeting-info-nav .ui-tab[aria-selected='true'] {
-    @apply bg-transparent shadow-none;
+  .meeting-export-action {
+    @apply relative grid min-w-0 flex-1 justify-items-start gap-y-0.5 p-3 text-left;
+    border-radius: var(--panel-radius);
+    background: rgb(var(--surface-hover));
     color: rgb(var(--ink));
   }
 
-  .meeting-info-nav .ui-tab[aria-selected='true']::after {
-    content: '';
-    @apply absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary dark:bg-accent-400;
+  .meeting-export-action:first-of-type:not(:only-child) {
+    background: rgb(var(--accent-500) / 0.12);
+  }
+
+  .meeting-export-action:hover {
+    box-shadow: inset 0 0 0 1px rgb(var(--muted) / 0.35);
+  }
+
+  .meeting-action-icon {
+    @apply mb-1.5 inline-grid h-7 w-7 place-items-center rounded-lg;
+  }
+
+  .meeting-action-label {
+    @apply text-sm font-semibold leading-tight;
+  }
+
+  .meeting-action-hint {
+    @apply text-[0.6875rem] leading-snug text-muted;
+  }
+
+  .meeting-action-arrow {
+    @apply absolute right-3 top-3 h-3.5 w-3.5 text-muted;
   }
 
   .meeting-info-sheet {
-    @apply mx-auto w-full max-w-2xl border border-subtle bg-panel p-4;
+    @apply min-w-0 border border-subtle bg-panel p-3.5;
     border-radius: var(--panel-radius);
   }
 
+  .meeting-info-heading {
+    @apply mb-2 flex min-h-8 items-center justify-between gap-2;
+  }
+
   .meeting-info-title {
-    @apply break-words text-base font-semibold tracking-tight text-ink;
+    @apply flex items-center gap-1.5 break-words text-sm font-semibold tracking-tight text-ink;
+  }
+
+  .meeting-info-control {
+    @apply inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-subtle px-3 py-1.5 text-xs font-medium text-ink;
+  }
+
+  .meeting-info-control:hover:not(:disabled) {
+    background: rgb(var(--surface-hover));
+  }
+
+  .meeting-info-control:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  .meeting-invite-preview dd,
+  .meeting-invite-preview a span {
+    @apply line-clamp-2;
   }
 
   .ui-badge {

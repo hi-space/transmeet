@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import MeetingInfoDialog from '@/components/MeetingInfoDialog'
 import Icon from '@/components/ui/Icon'
 import {
   cleanTopic,
@@ -15,7 +16,7 @@ interface Props {
   /** 버튼에 보일 내용 */
   children: React.ReactNode
   align?: 'left' | 'right'
-  inline?: boolean
+  modal?: boolean
   group: string
   /** 지금까지 쓴 그룹 이름, 최근 순 */
   knownGroups: string[]
@@ -37,7 +38,7 @@ const heading = 'mb-1 text-xs font-semibold text-muted'
 export default function TagEditor({
   children,
   align = 'left',
-  inline = false,
+  modal = false,
   group,
   knownGroups,
   topics,
@@ -106,6 +107,176 @@ export default function TagEditor({
     onTags({})
   }
 
+  const fields = (
+    <>
+      <section>
+        <div className="flex items-center justify-between">
+          <h2 className={heading}>그룹</h2>
+          {group && (
+            <button
+              type="button"
+              onClick={() => select('')}
+              className="mb-1 text-xs text-muted hover:underline"
+            >
+              그룹 지우기
+            </button>
+          )}
+        </div>
+        <input
+          ref={inputRef}
+          role="combobox"
+          aria-label="그룹 이름"
+          aria-expanded
+          aria-controls={`${id}-list`}
+          aria-activedescendant={choices[active] ? `${id}-${active}` : undefined}
+          aria-autocomplete="list"
+          autoComplete="off"
+          placeholder={group || '고객, 팀, 프로젝트 이름'}
+          maxLength={GROUP_MAX_LENGTH}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setActive(0)
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const next = active + (event.key === 'ArrowDown' ? 1 : -1)
+              setActive(Math.max(0, Math.min(choices.length - 1, next)))
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              if (choices[active]) select(choices[active].name)
+            }
+          }}
+          className="ui-input w-full py-1.5 text-sm"
+        />
+        <ul
+          ref={listRef}
+          id={`${id}-list`}
+          role="listbox"
+          aria-label="그룹"
+          className="mt-1 max-h-40 overflow-y-auto"
+        >
+          {choices.map(({ name, isNew }, index) => (
+            <li
+              key={isNew ? 'new' : name}
+              id={`${id}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              onPointerMove={() => setActive(index)}
+              onClick={() => select(name)}
+              className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-ink ${
+                index === active ? 'bg-accent-500/10' : ''
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {isNew ? `‘${name}’ 새로 추가` : name}
+              </span>
+              {!isNew && name === group && (
+                <Icon name="check" className="h-3.5 w-3.5 text-accent-700 dark:text-accent-300" />
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h2 className={heading}>태그</h2>
+        {topics.length > 0 && (
+          <ul className="mb-2 flex flex-wrap gap-1.5">
+            {topics.map((topic) => (
+              <li
+                key={topic}
+                className="flex max-w-full items-center rounded-md bg-subtle pl-2 text-xs text-ink"
+              >
+                <button
+                  type="button"
+                  aria-label={`${topic} 태그 고치기`}
+                  aria-pressed={editing === topic}
+                  onClick={() => {
+                    setEditing(topic)
+                    setTopicInput(topic)
+                    topicRef.current?.focus()
+                  }}
+                  className={`min-h-8 truncate hover:underline ${editing === topic ? 'font-semibold' : ''}`}
+                >
+                  {topic}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${topic} 태그 빼기`}
+                  onClick={() => {
+                    if (editing === topic) {
+                      setEditing('')
+                      setTopicInput('')
+                    }
+                    onTags({ ...tags, topics: topics.filter((t) => t !== topic) })
+                  }}
+                  className="flex h-8 w-7 items-center justify-center text-muted hover:text-ink"
+                >
+                  <Icon name="close" className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {(topics.length < TAG_TOPIC_LIMIT || editing) && (
+          <form
+            className="flex gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              saveTopic()
+            }}
+          >
+            <input
+              ref={topicRef}
+              aria-label={editing ? '태그 이름' : '태그 추가'}
+              list={`${id}-topics`}
+              autoComplete="off"
+              placeholder="태그 추가"
+              maxLength={TAG_TOPIC_MAX_LENGTH}
+              value={topicInput}
+              onChange={(event) => setTopicInput(event.target.value)}
+              className="ui-input min-w-0 flex-1 py-1.5 text-sm"
+            />
+            <datalist id={`${id}-topics`}>
+              {Array.from(new Set([...Object.values(MEETING_KINDS), ...knownTopics]))
+                .filter((topic) => !topics.includes(topic))
+                .map((topic) => (
+                  <option key={topic} value={topic} />
+                ))}
+            </datalist>
+            <button
+              type="submit"
+              disabled={!topicInput.trim()}
+              className="ui-button ui-button-secondary text-xs"
+            >
+              {editing ? '저장' : '추가'}
+            </button>
+          </form>
+        )}
+      </section>
+      <p className="flex items-center justify-between gap-2 text-xs text-muted">
+        <a
+          href="/archive/?view=tags"
+          {...(manageInNewTab && { target: '_blank', rel: 'noopener' })}
+          className="shrink-0 underline"
+        >
+          태그 관리
+        </a>
+        {tags.topics && (
+          <button
+            type="button"
+            onClick={reset}
+            title="직접 고친 태그 대신 AI가 정한 태그를 씁니다"
+            className="shrink-0 underline"
+          >
+            AI 설정
+          </button>
+        )}
+      </p>
+    </>
+  )
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
@@ -124,200 +295,31 @@ export default function TagEditor({
           setOpen(!open)
         }}
         className={
-          inline
-            ? 'ui-button ui-button-secondary min-h-10'
-            : 'ui-button min-h-8 gap-1 px-2 py-1 text-xs text-muted'
+          modal ? 'meeting-info-control' : 'ui-button min-h-8 gap-1 px-2 py-1 text-xs text-muted'
         }
       >
         {children}
       </button>
-      {open && (
-        <div
-          role="dialog"
-          aria-label="태그 편집"
-          className={
-            inline
-              ? 'mt-2 space-y-3 rounded-lg border border-subtle p-3'
-              : `ui-surface fixed inset-x-3 top-auto z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`
-          }
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            event.stopPropagation()
-            close()
-          }}
-        >
-          <section>
-            <div className="flex items-center justify-between">
-              <h2 className={heading}>그룹</h2>
-              {group && (
-                <button
-                  type="button"
-                  onClick={() => select('')}
-                  className="mb-1 text-xs text-muted hover:underline"
-                >
-                  그룹 지우기
-                </button>
-              )}
-            </div>
-            <input
-              ref={inputRef}
-              role="combobox"
-              aria-label="그룹 이름"
-              aria-expanded
-              aria-controls={`${id}-list`}
-              aria-activedescendant={choices[active] ? `${id}-${active}` : undefined}
-              aria-autocomplete="list"
-              autoComplete="off"
-              placeholder={group || '고객, 팀, 프로젝트 이름'}
-              maxLength={GROUP_MAX_LENGTH}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setActive(0)
-              }}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                  event.preventDefault()
-                  const next = active + (event.key === 'ArrowDown' ? 1 : -1)
-                  setActive(Math.max(0, Math.min(choices.length - 1, next)))
-                } else if (event.key === 'Enter') {
-                  event.preventDefault()
-                  if (choices[active]) select(choices[active].name)
-                }
-              }}
-              className="ui-input w-full py-1.5 text-sm"
-            />
-            <ul
-              ref={listRef}
-              id={`${id}-list`}
-              role="listbox"
-              aria-label="그룹"
-              className="mt-1 max-h-40 overflow-y-auto"
-            >
-              {choices.map(({ name, isNew }, index) => (
-                <li
-                  key={isNew ? 'new' : name}
-                  id={`${id}-${index}`}
-                  role="option"
-                  aria-selected={index === active}
-                  onPointerMove={() => setActive(index)}
-                  onClick={() => select(name)}
-                  className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-ink ${
-                    index === active ? 'bg-accent-500/10' : ''
-                  }`}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    {isNew ? `‘${name}’ 새로 추가` : name}
-                  </span>
-                  {!isNew && name === group && (
-                    <Icon
-                      name="check"
-                      className="h-3.5 w-3.5 text-accent-700 dark:text-accent-300"
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h2 className={heading}>태그</h2>
-            {topics.length > 0 && (
-              <ul className="mb-2 flex flex-wrap gap-1.5">
-                {topics.map((topic) => (
-                  <li
-                    key={topic}
-                    className="flex max-w-full items-center rounded-md bg-subtle pl-2 text-xs text-ink"
-                  >
-                    <button
-                      type="button"
-                      aria-label={`${topic} 태그 고치기`}
-                      aria-pressed={editing === topic}
-                      onClick={() => {
-                        setEditing(topic)
-                        setTopicInput(topic)
-                        topicRef.current?.focus()
-                      }}
-                      className={`min-h-8 truncate hover:underline ${editing === topic ? 'font-semibold' : ''}`}
-                    >
-                      {topic}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${topic} 태그 빼기`}
-                      onClick={() => {
-                        if (editing === topic) {
-                          setEditing('')
-                          setTopicInput('')
-                        }
-                        onTags({ ...tags, topics: topics.filter((t) => t !== topic) })
-                      }}
-                      className="flex h-8 w-7 items-center justify-center text-muted hover:text-ink"
-                    >
-                      <Icon name="close" className="h-3 w-3" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(topics.length < TAG_TOPIC_LIMIT || editing) && (
-              <form
-                className="flex gap-1.5"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  saveTopic()
-                }}
-              >
-                <input
-                  ref={topicRef}
-                  aria-label={editing ? '태그 이름' : '태그 추가'}
-                  list={`${id}-topics`}
-                  autoComplete="off"
-                  placeholder="태그 추가"
-                  maxLength={TAG_TOPIC_MAX_LENGTH}
-                  value={topicInput}
-                  onChange={(event) => setTopicInput(event.target.value)}
-                  className="ui-input min-w-0 flex-1 py-1.5 text-sm"
-                />
-                <datalist id={`${id}-topics`}>
-                  {Array.from(new Set([...Object.values(MEETING_KINDS), ...knownTopics]))
-                    .filter((topic) => !topics.includes(topic))
-                    .map((topic) => (
-                      <option key={topic} value={topic} />
-                    ))}
-                </datalist>
-                <button
-                  type="submit"
-                  disabled={!topicInput.trim()}
-                  className="ui-button ui-button-secondary text-xs"
-                >
-                  {editing ? '저장' : '추가'}
-                </button>
-              </form>
-            )}
-          </section>
-          <p className="flex items-center justify-between gap-2 text-xs text-muted">
-            <a
-              href="/archive/?view=tags"
-              {...(manageInNewTab && { target: '_blank', rel: 'noopener' })}
-              className="shrink-0 underline"
-            >
-              태그 관리
-            </a>
-            {tags.topics && (
-              <button
-                type="button"
-                onClick={reset}
-                title="직접 고친 태그 대신 AI가 정한 태그를 씁니다"
-                className="shrink-0 underline"
-              >
-                AI 설정
-              </button>
-            )}
-          </p>
-        </div>
-      )}
+      {open &&
+        (modal ? (
+          <MeetingInfoDialog title="태그 편집" onClose={close} initialFocusRef={inputRef}>
+            {fields}
+          </MeetingInfoDialog>
+        ) : (
+          <div
+            role="dialog"
+            aria-label="태그 편집"
+            className={`ui-surface fixed inset-x-3 top-auto z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              event.stopPropagation()
+              close()
+            }}
+          >
+            {fields}
+          </div>
+        ))}
     </div>
   )
 }

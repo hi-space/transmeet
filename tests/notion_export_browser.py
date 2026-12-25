@@ -44,7 +44,9 @@ async def check(browser, width):
         method = route.request.method
         body = route.request.post_data_json if method in ("PUT", "POST") and route.request.post_data else {}
         status, result = 200, {}
-        if path == "/me/notion":
+        if path == "/archive":
+            result = {"stamps": {}}
+        elif path == "/me/notion":
             if method == "PUT" and body.get("token") == "bad":
                 status, result = 400, {"error": "Notion이 이 토큰을 받지 않았습니다. 다시 복사해 주세요."}
             else:

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { api, apiErrorMessage } from '@/lib/api'
+import Icon from '@/components/ui/Icon'
 import NotionPicker from '@/components/NotionPicker'
 import type { MeetingSchedule } from '@/types/schedule'
 
@@ -111,16 +112,16 @@ export default function NotionSchedule({
             />
           </div>
         ) : (
-          <button
-            className="ui-button ui-button-secondary min-h-10"
-            type="button"
-            onClick={() => setPicking(true)}
-          >
-            페이지 제목·링크로 찾기
+          <button className="meeting-info-control" type="button" onClick={() => setPicking(true)}>
+            <Icon name="search" className="h-3.5 w-3.5" /> 페이지 제목·링크로 찾기
           </button>
         )}
         {selected && (
-          <button type="button" className="ui-button" onClick={() => void choose({ id: null })}>
+          <button
+            type="button"
+            className="meeting-info-control"
+            onClick={() => void choose({ id: null })}
+          >
             일정 연결 해제
           </button>
         )}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import MeetingInfoDialog from '@/components/MeetingInfoDialog'
 import Icon from '@/components/ui/Icon'
 import NotionSchedule, { scheduleTime } from '@/components/NotionSchedule'
 import { api, apiErrorMessage } from '@/lib/api'
@@ -70,6 +71,7 @@ export function RecordingScheduleStatus(
 export default function MeetingSchedulePanel(props: Props) {
   const { meetingId, schedule, recording, generating, status, demo, offline, onSaved, onReload } =
     props
+  const [showDetails, setShowDetails] = useState(false)
   const [past, setPast] = useState<PastScheduleResults>()
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
@@ -107,121 +109,144 @@ export default function MeetingSchedulePanel(props: Props) {
   }
 
   const message = searching ? '당시 녹음 시각으로 일정을 찾는 중…' : lookupMessage(props)
-  return (
-    <section aria-label="Notion 회의 일정" className="space-y-4">
-      <h2 className="meeting-info-title">Notion 일정</h2>
-      {selected && (
-        <div className="rounded-lg border-l-2 border-primary bg-subtle px-3 py-3">
-          <a
-            href={selected.url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={'연결된 일정 · ' + selected.title}
-            className="group flex items-start justify-between gap-2 text-sm font-semibold leading-5 text-ink"
-          >
-            <span className="min-w-0 break-words group-hover:underline">{selected.title}</span>
-            <Icon
-              name="arrowUpRight"
-              className="mt-0.5 h-3.5 w-3.5 text-accent-700 dark:text-accent-300"
-            />
-          </a>
-          {(selected.startsAt || selected.invitees.length > 0 || selected.purpose) && (
-            <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-xs leading-relaxed">
-              {selected.startsAt && (
-                <>
-                  <dt className="text-muted">일정 시간</dt>
-                  <dd>{scheduleTime(selected.startsAt, selected.endsAt)}</dd>
-                </>
-              )}
-              {selected.invitees.length > 0 && (
-                <>
-                  <dt className="text-muted">참석 예정자</dt>
-                  <dd className="break-words">{selected.invitees.join(', ')}</dd>
-                </>
-              )}
-              {selected.purpose && (
-                <>
-                  <dt className="text-muted">초대 목적</dt>
-                  <dd className="whitespace-pre-line break-words">{selected.purpose}</dd>
-                </>
-              )}
-            </dl>
+  const invitation = selected && (
+    <div className="space-y-2">
+      <a
+        href={selected.url}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={'연결된 일정 · ' + selected.title}
+        className="group flex items-start justify-between gap-2 text-sm font-semibold leading-5 text-ink"
+      >
+        <span className="min-w-0 break-words group-hover:underline">{selected.title}</span>
+        <Icon
+          name="arrowUpRight"
+          className="mt-0.5 h-3.5 w-3.5 text-accent-700 dark:text-accent-300"
+        />
+      </a>
+      {(selected.startsAt || selected.invitees.length > 0 || selected.purpose) && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-xs leading-relaxed">
+          {selected.startsAt && (
+            <>
+              <dt className="text-muted">일정 시간</dt>
+              <dd>{scheduleTime(selected.startsAt, selected.endsAt)}</dd>
+            </>
           )}
-        </div>
+          {selected.invitees.length > 0 && (
+            <>
+              <dt className="text-muted">참석 예정자</dt>
+              <dd className="break-words">{selected.invitees.join(', ')}</dd>
+            </>
+          )}
+          {selected.purpose && (
+            <>
+              <dt className="text-muted">초대 목적</dt>
+              <dd className="whitespace-pre-line break-words">{selected.purpose}</dd>
+            </>
+          )}
+        </dl>
       )}
+    </div>
+  )
+  const canOpen = schedule?.connected && !demo && !offline
+  const retry = (
+    <button
+      type="button"
+      className="meeting-info-control"
+      onClick={recording ? props.onRetry : onReload}
+    >
+      <Icon name="refresh" className="h-3.5 w-3.5" /> 다시 찾기
+    </button>
+  )
+  return (
+    <section aria-label="Notion 회의 일정">
+      <div className="meeting-info-heading">
+        <h2 className="meeting-info-title">
+          <Icon name="calendar" className="h-4 w-4 text-accent-700 dark:text-accent-300" /> Notion
+          일정
+        </h2>
+        {canOpen ? (
+          <button
+            type="button"
+            className="meeting-info-control"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setShowDetails(true)
+              if (!selected && !recording && !past && !searching && !props.messagesLoading)
+                void findPast()
+            }}
+          >
+            {selected ? '상세' : '일정 찾기'} <Icon name="chevronRight" className="h-3 w-3" />
+          </button>
+        ) : (
+          !demo &&
+          !offline &&
+          (schedule?.connected === false ? (
+            <button type="button" className="meeting-info-control" onClick={props.onSettings}>
+              <Icon name="settings" className="h-3.5 w-3.5" /> Notion 연결 설정
+            </button>
+          ) : canRetry ? (
+            retry
+          ) : null)
+        )}
+      </div>
+      {selected && <div className="meeting-invite-preview">{invitation}</div>}
       {message && (
-        <p
-          role="status"
-          className="rounded-lg bg-subtle px-3 py-2.5 text-xs leading-relaxed text-muted"
-        >
+        <p role="status" className="text-xs leading-relaxed text-muted">
           {message}
         </p>
       )}
-      {!demo && !offline && (
-        <>
-          {schedule?.connected === false ? (
-            <button
-              type="button"
-              className="ui-button ui-button-secondary"
-              onClick={props.onSettings}
-            >
-              Notion 연결 설정
-            </button>
-          ) : canRetry ? (
-            <button
-              type="button"
-              className="ui-button ui-button-secondary"
-              onClick={recording ? props.onRetry : onReload}
-            >
-              다시 찾기
-            </button>
-          ) : null}
-          {schedule?.connected && (
-            <>
-              {!recording && (
-                <div className="space-y-1.5 text-xs text-muted">
-                  <button
-                    type="button"
-                    className="ui-button ui-button-tinted min-h-10"
-                    disabled={searching || props.messagesLoading}
-                    onClick={() => void findPast()}
-                  >
-                    <Icon name="search" className="h-3.5 w-3.5" />
-                    {past || selected ? '녹음 시각으로 다시 찾기' : '녹음 시각으로 일정 찾기'}
-                  </button>
-                  {past && (
-                    <p role="status">
-                      {past.timeBasis === 'none'
-                        ? '저장된 녹음 시각이 없어요. 페이지 제목이나 링크로 찾아주세요.'
-                        : (past.timeBasis === 'speech' ? '첫 발언 시각 기준' : '녹음 구간 기준') +
-                          ' · 후보 ' +
-                          past.candidates.length +
-                          '개' +
-                          (past.incomplete ? ' (일부 조회)' : '')}
-                    </p>
-                  )}
-                </div>
-              )}
-              {error && (
-                <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-                  {error}
+      {canOpen && canRetry && <div className="mt-2">{retry}</div>}
+      {showDetails && canOpen && (
+        <MeetingInfoDialog title="Notion 일정 상세" onClose={() => setShowDetails(false)}>
+          {invitation}
+          {message && (
+            <p role="status" className="text-xs text-muted">
+              {message}
+            </p>
+          )}
+          {!recording && (
+            <div className="space-y-1.5 text-xs text-muted">
+              <button
+                type="button"
+                className="meeting-info-control"
+                disabled={searching || props.messagesLoading}
+                onClick={() => void findPast()}
+              >
+                <Icon name="search" className="h-3.5 w-3.5" />
+                {past || selected ? '녹음 시각으로 다시 찾기' : '녹음 시각으로 일정 찾기'}
+              </button>
+              {past && (
+                <p role="status">
+                  {past.timeBasis === 'none'
+                    ? '저장된 녹음 시각이 없어요. 페이지 제목이나 링크로 찾아주세요.'
+                    : (past.timeBasis === 'speech' ? '첫 발언 시각 기준' : '녹음 구간 기준') +
+                      ' · 후보 ' +
+                      past.candidates.length +
+                      '개' +
+                      (past.incomplete ? ' (일부 조회)' : '')}
                 </p>
               )}
-              <NotionSchedule
-                meetingId={meetingId}
-                schedule={schedule}
-                candidates={candidates}
-                preview={!recording && !!past}
-                disabled={generating}
-                onReload={onReload}
-                onSaved={(id, value) => {
-                  onSaved(id, value)
-                  setPast(undefined)
-                }}
-              />
-            </>
+            </div>
           )}
-        </>
+          {error && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          )}
+          <NotionSchedule
+            meetingId={meetingId}
+            schedule={schedule}
+            candidates={candidates}
+            preview={!recording && !!past}
+            disabled={generating}
+            onReload={onReload}
+            onSaved={(id, value) => {
+              onSaved(id, value)
+              setPast(undefined)
+            }}
+          />
+        </MeetingInfoDialog>
       )}
     </section>
   )
