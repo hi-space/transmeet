@@ -113,6 +113,7 @@ function TagChip({ label, count, active, href }: Parameters<typeof Option>[0]) {
   )
 }
 
+const card = 'ui-surface p-2 pt-3 xl:p-3 xl:pt-3.5'
 const heading = 'px-2.5 pb-1.5 text-[0.8125rem] font-semibold text-ink'
 const list = 'flex gap-1.5 overflow-x-auto scrollbar-thin max-sm:pb-1 sm:flex-col sm:gap-0'
 
@@ -136,8 +137,8 @@ export default function ArchiveFilters({
   const tagList = useShortList(topics, LEADING_TOPICS, (t) => chosen.includes(t.key))
 
   return (
-    <div className="ui-surface min-w-0 space-y-3 p-2 pt-3 scrollbar-thin xl:p-3 xl:pt-4 sm:space-y-5 sm:h-full sm:overflow-y-auto">
-      <nav aria-label="기간별 회의">
+    <div className="min-w-0 space-y-2 scrollbar-thin sm:h-full sm:space-y-3 sm:overflow-y-auto">
+      <nav aria-label="기간별 회의" className={card}>
         <h2 className={heading}>기간</h2>
         <div className="flex gap-0.5 rounded-lg bg-subtle p-0.5">
           {[{ key: '', label: '전체' }, ...ARCHIVE_PERIODS].map(({ key, label }) => (
@@ -155,7 +156,7 @@ export default function ArchiveFilters({
         </div>
       </nav>
       {groups.length > 0 && (
-        <nav aria-label="그룹별 회의">
+        <nav aria-label="그룹별 회의" className={card}>
           <h2 className={heading}>그룹</h2>
           <ListSearch name="그룹" list={groupList} />
           <div className={`${list} ${groupList.expanded ? 'sm:max-h-72 sm:overflow-y-auto' : ''}`}>
@@ -185,7 +186,7 @@ export default function ArchiveFilters({
           </div>
         </nav>
       )}
-      <nav aria-label="태그별 회의">
+      <nav aria-label="태그별 회의" className={card}>
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={heading}>태그</h2>
           {chosen.length > 0 && (
