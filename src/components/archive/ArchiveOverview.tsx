@@ -13,7 +13,8 @@ import {
 import { archiveDay } from '@/lib/archiveDates'
 import { splitTitle } from '@/lib/meetingTitle'
 
-const heading = 'mb-2.5 text-[0.9375rem] font-bold text-ink'
+const heading = 'mb-3 border-b border-subtle pb-2.5 text-[0.9375rem] font-bold text-ink'
+const card = 'ui-surface break-keep p-4'
 const empty = 'text-[0.8125rem] text-muted'
 
 function MeetingLine({
@@ -63,19 +64,22 @@ export function SelectedMeeting({
   related,
   byId,
   sameGroup,
+  separate,
 }: {
   doc: ArchiveDocument
   related: ArchiveResult[]
   byId: Map<string, ArchiveDocument>
   /** 같은 그룹의 다른 회의 */
   sameGroup: ArchiveDocument[]
+  /** 항목마다 카드로 나눈다. 회의 카드 안에 펼칠 때는 나누지 않는다. */
+  separate: boolean
 }) {
   const { group, rest } = splitTitle(doc.title)
   return (
-    <div className="space-y-6">
-      <section aria-label="비슷한 회의">
+    <div className={separate ? 'space-y-3' : 'space-y-6'}>
+      <section aria-label="비슷한 회의" className={separate ? card : ''}>
         <h2 className={heading}>비슷한 회의</h2>
-        <p className={`-mt-1.5 mb-3 break-words ${empty}`}>‘{rest || doc.title}’ 기준</p>
+        <p className={`mb-3 break-words ${empty}`}>‘{rest || doc.title}’ 기준</p>
         {related.length ? (
           <ul>
             {related.slice(0, 5).map((row) => {
@@ -111,7 +115,7 @@ export function SelectedMeeting({
         )}
       </section>
       {group && (
-        <section aria-label="같은 그룹의 결정">
+        <section aria-label="같은 그룹의 결정" className={separate ? card : ''}>
           <h2 className={heading}>{group}의 다른 결정</h2>
           {sameGroup.some((d) => d.digest?.decisions.length) ? (
             <Decisions docs={sameGroup} />
@@ -137,8 +141,8 @@ export default function ArchiveOverview({
   const mostTopics = Math.max(1, ...topics.map((t) => t.count))
   const mostMeetings = Math.max(1, ...months.map((m) => m.count))
   return (
-    <div className="grid gap-6 sm:max-xl:grid-cols-2">
-      <section aria-label="최근 결정">
+    <div className="grid gap-3 sm:max-xl:grid-cols-2">
+      <section aria-label="최근 결정" className={card}>
         <h2 className={heading}>최근 결정</h2>
         {decisions.length ? (
           <Decisions docs={docs} />
@@ -146,9 +150,9 @@ export default function ArchiveOverview({
           <p className={empty}>기록된 결정이 없습니다.</p>
         )}
       </section>
-      <div className="space-y-6">
+      <div className="space-y-3">
         {topics.length > 0 && (
-          <section aria-label="자주 다룬 태그">
+          <section aria-label="자주 다룬 태그" className={card}>
             <h2 className={heading}>자주 다룬 태그</h2>
             <ul>
               {topics.map((t) => (
@@ -173,7 +177,7 @@ export default function ArchiveOverview({
             </ul>
           </section>
         )}
-        <section aria-label="월별 회의">
+        <section aria-label="월별 회의" className={card}>
           <h2 className={heading}>월별 회의</h2>
           <ol className="grid grid-cols-6 items-end gap-2 text-center text-xs text-muted">
             {months.map((m) => (

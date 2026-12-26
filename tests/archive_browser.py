@@ -318,12 +318,47 @@ async def filters(browser, width):
         await ctx.close()
 
 
+async def many_groups(browser, width):
+    """A long group list stays short until it is opened, and never hides the chosen group."""
+    docs = {f"g{i}": meeting(f"g{i}", f"[고객 {i:02d}] 검토", f"2026-12-{28 - i:02d}T03:00:00Z", ["평가"], ["정함"]) for i in range(20)}
+    ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
+    page = await ctx.new_page()
+
+    async def api(route):
+        params = parse_qs(urlparse(route.request.url).query)
+        await route.fulfill(json={"stamps": {i: "v" for i in docs}} if "stamps" in params
+                            else {"entries": {i: {"stamp": "v", "doc": docs[i]} for i in params.get("ids", [""])[0].split(",") if i}})
+
+    await ctx.route("**/__ui_api/**", api)
+    try:
+        await page.goto(BASE + "/archive/")
+        groups = page.get_by_role("navigation", name="그룹별 회의")
+        await expect(groups.get_by_role("link")).to_have_count(7)
+        await page.screenshot(path=f"{ARTIFACTS}/groups-{width}.png")
+        await groups.get_by_role("button", name="그룹 14개 더 보기").click()
+        await expect(groups.get_by_role("link")).to_have_count(21)
+        assert (await groups.bounding_box())["height"] < 440, "An open group list must not push the tags away"
+        await page.screenshot(path=f"{ARTIFACTS}/groups-open-{width}.png")
+        await groups.get_by_role("searchbox", name="그룹 찾기").fill("없는 이름")
+        await expect(groups.get_by_text("일치하는 이름이 없습니다.")).to_be_visible()
+        await groups.get_by_role("searchbox", name="그룹 찾기").fill("15")
+        await groups.get_by_role("link", name="고객 15").click()
+        await expect(page.get_by_role("heading", name="고객 15 1건")).to_be_visible()
+        await groups.get_by_role("button", name="그룹 접기").click()
+        await expect(groups.get_by_role("link")).to_have_count(8)
+        await expect(groups.get_by_role("link", name="고객 15")).to_have_attribute("aria-current", "true")
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print(f"OK {width}px: long group list")
+    finally:
+        await ctx.close()
+
+
 async def main():
     os.makedirs(ARTIFACTS, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         try:
-            await asyncio.gather(*(run(browser, width) for run in (scenario, filters) for width in (1280, 390)))
+            await asyncio.gather(*(run(browser, width) for run in (scenario, filters, many_groups) for width in (1280, 390)))
         finally:
             await browser.close()
 

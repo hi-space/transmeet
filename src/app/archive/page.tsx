@@ -284,6 +284,7 @@ function ArchiveBrowser({
   ]
   const detail = selected && (
     <SelectedMeeting
+      separate={wide}
       doc={selected}
       related={similar}
       byId={byId}
@@ -443,9 +444,11 @@ function ArchiveBrowser({
           ) : (
             <div className="space-y-3 pb-1">
               {!wide && !selected && !busy && items.length > 0 && (
-                <details className="ui-surface px-4 py-3">
-                  <summary className="text-sm font-semibold text-ink">한눈에 보기</summary>
-                  <div className="pt-4">
+                <details>
+                  <summary className="ui-surface px-4 py-3 text-sm font-semibold text-ink">
+                    한눈에 보기
+                  </summary>
+                  <div className="pt-3">
                     <ArchiveOverview docs={shownDocs} overview={overview} query={query} />
                   </div>
                 </details>
@@ -473,17 +476,14 @@ function ArchiveBrowser({
         {wide && !managing && (
           <div className="relative min-h-0 min-w-0">
             <PanelResizer label="한눈에 보기 너비 조절" side="left" panel={panels.overview} />
-            <aside
-              aria-label="한눈에 보기"
-              className="ui-surface h-full overflow-y-auto break-keep p-4 scrollbar-thin"
-            >
+            <aside aria-label="한눈에 보기" className="h-full overflow-y-auto scrollbar-thin">
               {selected ? (
                 <>
                   {detail}
                   <button
                     type="button"
                     onClick={() => setSelectedId('')}
-                    className="ui-button ui-button-secondary mt-6"
+                    className="ui-button ui-button-secondary mt-3"
                   >
                     전체 현황 보기
                   </button>

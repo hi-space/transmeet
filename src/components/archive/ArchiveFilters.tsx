@@ -12,7 +12,65 @@ import {
 } from '@/lib/archive'
 import { groupKey } from '@/lib/meetingTitle'
 
+const LEADING_GROUPS = 6
 const LEADING_TOPICS = 18
+// 한두 개만 숨기려고 더 보기를 두지는 않는다.
+const SPARE = 2
+
+/** 앞쪽 몇 개와 고른 것만 보이다가, 펼치면 전부 보이고 이름으로 찾는다. */
+function useShortList(items: ArchiveFacet[], limit: number, chosen: (f: ArchiveFacet) => boolean) {
+  const [expanded, setExpanded] = useState(false)
+  const [search, setSearch] = useState('')
+  const short = items.length > limit + SPARE
+  const leading = short ? items.filter((item, i) => i < limit || chosen(item)) : items
+  const word = search.trim().toLowerCase()
+  return {
+    expanded: short && expanded,
+    search,
+    setSearch,
+    hidden: items.length - leading.length,
+    shown: short && expanded ? items.filter((f) => f.label.toLowerCase().includes(word)) : leading,
+    toggle() {
+      setExpanded(!expanded)
+      setSearch('')
+    },
+  }
+}
+
+type ShortList = ReturnType<typeof useShortList>
+
+function ListSearch({ name, list }: { name: string; list: ShortList }) {
+  if (!list.expanded) return null
+  return (
+    <>
+      <input
+        type="search"
+        aria-label={`${name} 찾기`}
+        placeholder={`${name} 찾기`}
+        value={list.search}
+        onChange={(e) => list.setSearch(e.target.value)}
+        className="ui-input mb-2 py-1.5 text-[0.8125rem]"
+      />
+      {!list.shown.length && (
+        <p className="px-2.5 py-1 text-[0.8125rem] text-muted">일치하는 이름이 없습니다.</p>
+      )}
+    </>
+  )
+}
+
+function MoreButton({ name, list }: { name: string; list: ShortList }) {
+  if (!list.expanded && !list.hidden) return null
+  return (
+    <button
+      type="button"
+      className="py-2 text-xs text-muted hover:text-ink hover:underline"
+      aria-expanded={list.expanded}
+      onClick={list.toggle}
+    >
+      {list.expanded ? `${name} 접기` : `${name} ${list.hidden}개 더 보기`}
+    </button>
+  )
+}
 
 function Option({
   label,
@@ -68,20 +126,14 @@ export default function ArchiveFilters({
   query: ArchiveFilter
   canManage: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const [search, setSearch] = useState('')
   const { groups, topics } = facets
   const { q, relatedTo, group = '', topic, period = '' } = query
   const chosen = topicKeys(topic)
   const href = (change: ArchiveFilter) =>
     archiveUrl({ q, topic, relatedTo, group, period, ...change })
 
-  const leading = topics.slice(0, LEADING_TOPICS)
-  leading.push(...topics.filter((t) => chosen.includes(t.key) && !leading.includes(t)))
-  const hidden = topics.length - leading.length
-  const shown: ArchiveFacet[] = expanded
-    ? topics.filter((t) => t.label.toLowerCase().includes(search.trim().toLowerCase()))
-    : leading
+  const groupList = useShortList(groups, LEADING_GROUPS, (g) => groupKey(group) === g.key)
+  const tagList = useShortList(topics, LEADING_TOPICS, (t) => chosen.includes(t.key))
 
   return (
     <div className="ui-surface min-w-0 space-y-3 p-2 pt-3 scrollbar-thin xl:p-3 xl:pt-4 sm:space-y-5 sm:h-full sm:overflow-y-auto">
@@ -105,14 +157,17 @@ export default function ArchiveFilters({
       {groups.length > 0 && (
         <nav aria-label="그룹별 회의">
           <h2 className={heading}>그룹</h2>
-          <div className={list}>
-            <Option
-              label="전체"
-              count={facets.groupTotal}
-              active={!group}
-              href={href({ group: '' })}
-            />
-            {groups.map((g) => {
+          <ListSearch name="그룹" list={groupList} />
+          <div className={`${list} ${groupList.expanded ? 'sm:max-h-72 sm:overflow-y-auto' : ''}`}>
+            {!groupList.search && (
+              <Option
+                label="전체"
+                count={facets.groupTotal}
+                active={!group}
+                href={href({ group: '' })}
+              />
+            )}
+            {groupList.shown.map((g) => {
               const on = groupKey(group) === g.key
               return (
                 <Option
@@ -124,6 +179,9 @@ export default function ArchiveFilters({
                 />
               )
             })}
+          </div>
+          <div className="px-2.5">
+            <MoreButton name="그룹" list={groupList} />
           </div>
         </nav>
       )}
@@ -140,20 +198,11 @@ export default function ArchiveFilters({
             </Link>
           )}
         </div>
-        {expanded && (
-          <input
-            type="search"
-            aria-label="태그로 찾기"
-            placeholder="태그로 찾기"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="ui-input mb-2 py-1.5 text-[0.8125rem]"
-          />
-        )}
+        <ListSearch name="태그" list={tagList} />
         <div
-          className={`flex gap-1.5 scrollbar-thin max-sm:pb-1 sm:flex-wrap sm:px-1 sm:pb-1 ${expanded ? 'flex-wrap max-sm:max-h-60 max-sm:overflow-y-auto' : 'max-sm:overflow-x-auto'}`}
+          className={`flex gap-1.5 scrollbar-thin max-sm:pb-1 sm:flex-wrap sm:px-1 sm:pb-1 ${tagList.expanded ? 'flex-wrap max-sm:max-h-60 max-sm:overflow-y-auto' : 'max-sm:overflow-x-auto'}`}
         >
-          {shown.map((t) => (
+          {tagList.shown.map((t) => (
             <TagChip
               key={t.key}
               label={t.label}
@@ -164,19 +213,7 @@ export default function ArchiveFilters({
           ))}
         </div>
         <div className="flex items-center justify-between gap-3 px-2.5 text-xs text-muted">
-          {hidden > 0 && (
-            <button
-              type="button"
-              className="py-2 hover:text-ink hover:underline"
-              aria-expanded={expanded}
-              onClick={() => {
-                setExpanded(!expanded)
-                setSearch('')
-              }}
-            >
-              {expanded ? '태그 접기' : `태그 ${hidden}개 더 보기`}
-            </button>
-          )}
+          <MoreButton name="태그" list={tagList} />
           {canManage && (
             <Link
               href={archiveUrl({ view: 'tags' })}
