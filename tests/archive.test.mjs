@@ -7,6 +7,10 @@ const { readArchive, refreshArchive, syncArchive } = loadTypeScript('src/lib/arc
 const {
   archiveFacets,
   archiveOverview,
+  inPeriod,
+  archiveUrl,
+  toggleTopic,
+  parsePeriod,
   archiveView,
   libraryDocument,
   buildArchiveDocument,
@@ -482,7 +486,23 @@ test('groups and tags are counted under each other without shrinking either list
     plain.topics.map((t) => t.key)
   )
   assert.deepEqual(Object.fromEntries(counts(both.topics)), { RAG: 2, 평가: 1, 보안: 0 })
-  assert.deepEqual([both.groupTotal, both.topicTotal], [2, 2])
+  assert.equal(both.groupTotal, 2)
+})
+
+test('several tags gather the meetings that carry any of them', () => {
+  const docs = [
+    tagged('a', '가', ['RAG', '평가']),
+    tagged('b', '나', ['RAG']),
+    tagged('c', '다', ['평가', '보안']),
+  ]
+  const ids = (topic) => archiveView(docs, { topic }).items.map((r) => r.meetingId)
+  assert.deepEqual(ids(['평가', '보안']).sort(), ['a', 'c'])
+  assert.deepEqual(ids(['rag', '보안']).sort(), ['a', 'b', 'c'])
+  assert.equal(ids([]).length, 3)
+  assert.deepEqual(toggleTopic(toggleTopic('rag', '평가'), 'rag'), ['평가'])
+  const url = new URL(archiveUrl({ topic: ['a,b', 'c'], group: '' }), 'http://x')
+  assert.deepEqual(url.searchParams.getAll('topic'), ['a,b', 'c'])
+  assert.equal(archiveUrl({ topic: [] }), '/archive/')
 })
 
 test('a group filter leaves the ranking of related meetings to the whole archive', () => {
@@ -499,6 +519,39 @@ test('a group filter leaves the ranking of related meetings to the whole archive
   assert.deepEqual(
     archiveFacets(docs, all, {}).groups.map((g) => g.count),
     [1, 1]
+  )
+})
+
+test('a period is recent days or one month, and unknown values are dropped', () => {
+  const now = new Date(2026, 11, 25, 15)
+  const at = (...date) => ({ createdAt: new Date(...date).toISOString() })
+  assert.equal(inPeriod(at(2026, 11, 19, 0, 1), '7d', now), true)
+  assert.equal(inPeriod(at(2026, 11, 18, 23, 59), '7d', now), false)
+  assert.equal(inPeriod(at(2026, 10, 30, 23), '2026-11', now), true)
+  assert.equal(inPeriod(at(2026, 11, 1), '2026-11', now), false)
+  assert.equal(inPeriod({ createdAt: '' }, '90d', now), false)
+  assert.equal(inPeriod({ createdAt: '' }, '', now), true)
+  assert.deepEqual(['30d', '2026-12', '2026-13', '5d', null].map(parsePeriod), [
+    '30d',
+    '2026-12',
+    '',
+    '',
+    '',
+  ])
+})
+
+test('month counts ignore the chosen month so another can be picked', () => {
+  const docs = [
+    tagged('a', '가', [], new Date(2026, 11, 5).toISOString()),
+    tagged('b', '나', [], new Date(2027, 0, 5).toISOString()),
+  ]
+  const { months } = archiveOverview([docs[1]], [], new Date(2027, 0, 25), docs)
+  assert.deepEqual(
+    months.slice(-2).map((m) => [m.key, m.label, m.count]),
+    [
+      ['2026-12', '12월', 1],
+      ['2027-01', '1월', 1],
+    ]
   )
 })
 

@@ -5,6 +5,8 @@ import {
   matchedParts,
   queryTerms,
   type ArchiveDocument,
+  toggleTopic,
+  topicKeys,
   type ArchiveFilter,
   type ArchiveResult,
 } from '@/lib/archive'
@@ -59,6 +61,7 @@ export default function ArchiveMeetingCard({
   children?: React.ReactNode
 }) {
   const { group, rest } = splitTitle(item.title)
+  const chosen = topicKeys(query.topic)
   const matched = item.topics.filter((t) => item.matchedTopics.includes(t.key))
   const tags = item.topics.filter((t) => groupKey(t.label) !== groupKey(group))
   const terms = [
@@ -137,7 +140,7 @@ export default function ArchiveMeetingCard({
       )}
       {topics.length > 0 || decisions.length > 0 ? (
         <div
-          className={`mt-3 grid gap-x-6 gap-y-3 text-[0.9375rem] leading-normal text-ink ${topics.length && decisions.length ? 'lg:grid-cols-2' : ''}`}
+          className={`mt-3 grid gap-x-6 gap-y-3 text-[0.9375rem] leading-normal text-ink ${topics.length && decisions.length ? '[@container(min-width:36rem)]:grid-cols-2' : ''}`}
         >
           {topics.length > 0 && (
             <section>
@@ -176,9 +179,9 @@ export default function ArchiveMeetingCard({
           <Link
             key={t.key}
             prefetch={false}
-            aria-current={query.topic === t.key ? 'true' : undefined}
-            className={`rounded-md px-2 py-1 text-xs ${query.topic === t.key ? 'bg-accent-100 font-semibold text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'bg-[rgb(var(--surface-hover))] text-ink hover:bg-accent-100 dark:hover:bg-accent-900'}`}
-            href={archiveUrl({ ...query, topic: t.key })}
+            aria-current={chosen.includes(t.key) ? 'true' : undefined}
+            className={`rounded-md px-2 py-1 text-xs ${chosen.includes(t.key) ? 'bg-accent-100 font-semibold text-accent-900 dark:bg-accent-900 dark:text-accent-100' : 'bg-[rgb(var(--surface-hover))] text-ink hover:bg-accent-100 dark:hover:bg-accent-900'}`}
+            href={archiveUrl({ ...query, topic: toggleTopic(query.topic, t.key) })}
           >
             {t.label}
           </Link>

@@ -5,6 +5,8 @@ import {
   recentDecisions,
   type archiveOverview,
   type ArchiveDocument,
+  toggleTopic,
+  topicKeys,
   type ArchiveFilter,
   type ArchiveResult,
 } from '@/lib/archive'
@@ -153,9 +155,10 @@ export default function ArchiveOverview({
                 <li key={t.key}>
                   <Link
                     prefetch={false}
-                    href={archiveUrl({ ...query, topic: t.key })}
+                    href={archiveUrl({ ...query, topic: toggleTopic(query.topic, t.key) })}
+                    aria-current={topicKeys(query.topic).includes(t.key) ? 'true' : undefined}
                     title={`${t.label} ${t.count}건`}
-                    className="group grid grid-cols-[7rem_minmax(0,1fr)_1.75rem] items-center gap-2 py-1 text-[0.8125rem] text-ink"
+                    className="group grid grid-cols-[minmax(7rem,2fr)_minmax(0,3fr)_1.75rem] items-center gap-2 py-1 text-[0.8125rem] text-ink aria-[current]:font-semibold"
                   >
                     <span className="truncate group-hover:underline">{t.label}</span>
                     <span
@@ -174,14 +177,22 @@ export default function ArchiveOverview({
           <h2 className={heading}>월별 회의</h2>
           <ol className="grid grid-cols-6 items-end gap-2 text-center text-xs text-muted">
             {months.map((m) => (
-              <li key={m.label} title={`${m.label} 회의 ${m.count}건`}>
-                <span className="font-semibold tabular-nums text-ink">{m.count}</span>
-                <span
-                  aria-hidden="true"
-                  className="mx-auto mb-1 mt-0.5 block w-6 rounded-t bg-accent-500"
-                  style={{ height: `${(m.count / mostMeetings) * 4.5}rem` }}
-                />
-                {m.label}
+              <li key={m.key}>
+                <Link
+                  prefetch={false}
+                  href={archiveUrl({ ...query, period: query.period === m.key ? '' : m.key })}
+                  aria-label={`${m.label} 회의 ${m.count}건`}
+                  aria-current={query.period === m.key ? 'true' : undefined}
+                  className={`group block rounded-md pb-1 hover:text-ink ${query.period === m.key ? 'bg-accent-100 font-semibold text-accent-900 dark:bg-accent-900 dark:text-accent-100' : ''}`}
+                >
+                  <span className="font-semibold tabular-nums text-ink">{m.count}</span>
+                  <span
+                    aria-hidden="true"
+                    className="mx-auto mb-1 mt-0.5 block w-6 rounded-t bg-accent-500 group-hover:bg-accent-600"
+                    style={{ height: `${(m.count / mostMeetings) * 4.5}rem` }}
+                  />
+                  {m.label}
+                </Link>
               </li>
             ))}
           </ol>

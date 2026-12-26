@@ -81,7 +81,8 @@ export function usePanelResize({ storageKey, defaultWidth, minWidth, maxWidth, e
         document.removeEventListener('pointercancel', finish)
         document.body.style.cursor = cursor
         document.body.style.userSelect = userSelect
-        persistWidth(widthRef.current)
+        // 움직이지 않고 누르기만 했으면 기본 폭을 저장하지 않는다.
+        if (widthRef.current !== startWidth) persistWidth(widthRef.current)
         dragCleanup.current = null
       }
       document.body.style.cursor = 'col-resize'
@@ -109,5 +110,15 @@ export function usePanelResize({ storageKey, defaultWidth, minWidth, maxWidth, e
     [direction, minWidth, maxWidth, persistWidth, updateWidth]
   )
 
-  return { width, minWidth, maxWidth, handlePointerDown, handleKeyDown, persistWidth }
+  /** 저장한 폭을 지우고 기본 폭으로 돌아간다. */
+  const reset = useCallback(() => {
+    updateWidth(defaultWidth)
+    try {
+      localStorage.removeItem(storageKey)
+    } catch {
+      // The default width still applies when browser storage is unavailable.
+    }
+  }, [defaultWidth, storageKey, updateWidth])
+
+  return { width, minWidth, maxWidth, handlePointerDown, handleKeyDown, persistWidth, reset }
 }

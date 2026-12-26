@@ -67,19 +67,34 @@ export interface ArchivePage {
 
 export interface ArchiveQuery {
   q?: string
-  topic?: string
+  /** 여러 개면 하나라도 다룬 회의를 고른다. */
+  topic?: string | string[]
   relatedTo?: string
 }
 
 export interface ArchiveFilter extends ArchiveQuery {
   group?: string
+  /** 최근 일수(7d) 또는 한 달(2026-12) */
+  period?: string
   /** tags: 태그 관리. 나머지 값은 예전 주소라 회의 목록으로 연다. */
   view?: string
 }
 
+export const topicKeys = (topic: ArchiveQuery['topic']) => [topic ?? []].flat().filter(Boolean)
+
+/** 고른 태그에 더하거나, 이미 골랐으면 뺀다. */
+export function toggleTopic(topic: ArchiveQuery['topic'], key: string) {
+  const keys = topicKeys(topic)
+  return keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]
+}
+
+const hasAnyTopic = (row: { topics: ArchiveTopic[] }, keys: string[]) =>
+  !keys.length || row.topics.some((t) => keys.includes(t.key))
+
 export function archiveUrl(query: ArchiveFilter) {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  for (const [key, value] of Object.entries(query))
+    for (const item of [value ?? []].flat()) if (item) params.append(key, item)
   return params.size ? '/archive/?' + params : '/archive/'
 }
 
@@ -375,6 +390,7 @@ export function searchArchive(
   semanticMatches?: ReadonlyMap<string, SemanticMatch>
 ): ArchivePage {
   const terms = queryTerms(query.q || '')
+  const chosen = topicKeys(query.topic)
   const sourceKeys = new Set(source?.topics.filter((t) => !isKindTag(t.label)).map((t) => t.key))
   const corpus = { meetings: documents.length, counts: {} as Record<string, number> }
   for (const { key } of documents.flatMap((doc) => doc.topics)) {
@@ -394,7 +410,7 @@ export function searchArchive(
       const text = value.normalize('NFKC').toLowerCase()
       return terms.reduce((hits, term) => hits + Number(text.includes(term)), 0)
     }
-    const links = [...shared, ...topicMatch, ...doc.topics.filter((t) => t.key === query.topic)]
+    const links = [...shared, ...topicMatch, ...doc.topics.filter((t) => chosen.includes(t.key))]
     const ids = new Set(links.map((t) => t.messageId))
     const quotes = doc.evidence
       .map((e) => ({ e, hits: scoreText(e.quote + ' ' + (e.translation ?? '')) }))
@@ -418,7 +434,7 @@ export function searchArchive(
     for (const { key, label } of doc.topics) {
       facets.set(key, { key, label, count: (facets.get(key)?.count ?? 0) + 1 })
     }
-    if (query.topic && !doc.topics.some((t) => t.key === query.topic)) continue
+    if (!hasAnyTopic(doc, chosen)) continue
     results.push({
       meetingId: doc.meetingId,
       title: doc.title,
@@ -543,7 +559,7 @@ export function archiveView(
   found?: ArchiveResult[]
 ) {
   const source = relatedTo ? docs.find((doc) => doc.meetingId === relatedTo) : undefined
-  function rowsFor(topicKey?: string) {
+  function rowsFor(topicKey?: ArchiveQuery['topic']) {
     const page = searchArchive(docs, { topic: topicKey, relatedTo }, source)
     const rows = page.corpus ? rankRelated(page.results, page.corpus) : page.results
     if (!found) return rows
@@ -560,7 +576,7 @@ export function archiveView(
     topics.set(key, { key, label, count: (topics.get(key)?.count ?? 0) + 1 })
   return {
     all,
-    items: (topic ? rowsFor(topic) : all).sort(compareArchiveResults),
+    items: (topicKeys(topic).length ? rowsFor(topic) : all).sort(compareArchiveResults),
     topics: Array.from(topics.values()).sort(
       (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ko')
     ),
@@ -639,6 +655,39 @@ export function archiveMeetingUrl(meetingId: string, messageId?: string) {
 export const inGroup = (row: { title: string }, group: string) =>
   groupKey(splitTitle(row.title).group) === groupKey(group)
 
+export const ARCHIVE_PERIODS = [
+  { key: '7d', label: '7일' },
+  { key: '30d', label: '30일' },
+  { key: '90d', label: '90일' },
+]
+
+const monthKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+
+/** 주소에서 읽은 기간. 모르는 값은 버린다. */
+export const parsePeriod = (value: string | null) =>
+  ARCHIVE_PERIODS.some((p) => p.key === value) || /^\d{4}-(0[1-9]|1[0-2])$/.test(value ?? '')
+    ? value!
+    : ''
+
+export function periodLabel(period: string) {
+  const recent = ARCHIVE_PERIODS.find((p) => p.key === period)
+  if (recent) return `최근 ${recent.label}`
+  const [year, month] = period.split('-')
+  return `${year}년 ${Number(month)}월`
+}
+
+/** 날짜를 모르는 회의는 어느 기간에도 들지 않는다. */
+export function inPeriod(row: { createdAt: string }, period: string, now: Date) {
+  if (!period) return true
+  const at = Date.parse(row.createdAt)
+  if (!Number.isFinite(at)) return false
+  if (!period.endsWith('d')) return monthKey(new Date(at)) === period
+  // 오늘을 포함해 날짜 단위로 센다.
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - parseInt(period) + 1)
+  return at >= from.getTime()
+}
+
 export interface ArchiveFacet {
   key: string
   label: string
@@ -649,9 +698,9 @@ export interface ArchiveFacet {
 export function archiveFacets(
   docs: ArchiveDocument[],
   rows: Pick<ArchiveResult, 'title' | 'topics'>[],
-  { group, topic }: { group?: string; topic?: string }
+  { group, topic }: Pick<ArchiveFilter, 'group' | 'topic'>
 ) {
-  const forGroups = topic ? rows.filter((r) => r.topics.some((t) => t.key === topic)) : rows
+  const forGroups = rows.filter((r) => hasAnyTopic(r, topicKeys(topic)))
   const forTopics = group ? rows.filter((r) => inGroup(r, group)) : rows
   const facet = ({ key, name }: MeetingGroup, count: number): ArchiveFacet => ({
     key,
@@ -666,7 +715,6 @@ export function archiveFacets(
       facet(t, forTopics.filter((r) => r.topics.some(({ key }) => key === t.key)).length)
     ),
     groupTotal: forGroups.length,
-    topicTotal: forTopics.length,
   }
 }
 
@@ -684,10 +732,13 @@ export const recentDecisions = (docs: ArchiveDocument[]) =>
     .flatMap((doc) => (doc.digest?.decisions ?? []).slice(0, 2).map((text) => ({ text, doc })))
     .slice(0, OVERVIEW_DECISIONS)
 
-/** 지금 거른 회의를 한눈에 보는 값 */
-export function archiveOverview(docs: ArchiveDocument[], topics: ArchiveFacet[], now: Date) {
-  const monthOf = (date: Date) => date.getFullYear() * 12 + date.getMonth()
-  const last = monthOf(now)
+/** 지금 거른 회의를 한눈에 보는 값. 월별 건수는 기간을 고르는 데 쓰므로 기간으로 거르기 전 회의에서 센다. */
+export function archiveOverview(
+  docs: ArchiveDocument[],
+  topics: ArchiveFacet[],
+  now: Date,
+  anyPeriod: Pick<ArchiveDocument, 'createdAt'>[] = docs
+) {
   return {
     decisions: recentDecisions(docs),
     topics: topics
@@ -700,10 +751,12 @@ export function archiveOverview(docs: ArchiveDocument[], topics: ArchiveFacet[],
       .sort((a, b) => b.count - a.count)
       .slice(0, OVERVIEW_TOPICS),
     months: Array.from({ length: OVERVIEW_MONTHS }, (_, i) => {
-      const month = last - OVERVIEW_MONTHS + 1 + i
+      const month = new Date(now.getFullYear(), now.getMonth() - OVERVIEW_MONTHS + 1 + i, 1)
+      const key = monthKey(month)
       return {
-        label: `${(month % 12) + 1}월`,
-        count: docs.filter((doc) => monthOf(new Date(doc.createdAt)) === month).length,
+        key,
+        label: `${month.getMonth() + 1}월`,
+        count: anyPeriod.filter((doc) => inPeriod(doc, key, now)).length,
       }
     }),
   }

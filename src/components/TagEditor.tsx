@@ -309,7 +309,7 @@ export default function TagEditor({
           <div
             role="dialog"
             aria-label="태그 편집"
-            className={`ui-surface fixed inset-x-3 top-auto z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`}
+            className={`ui-surface fixed inset-x-3 bottom-3 z-50 mt-1 max-h-[70dvh] space-y-3 overflow-y-auto p-3 shadow-lg sm:absolute sm:inset-x-auto sm:bottom-auto sm:w-80 ${align === 'right' ? 'sm:right-0' : 'sm:left-0'}`}
             onKeyDown={(event) => {
               if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
               event.preventDefault()

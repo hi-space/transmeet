@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import AuthScreen from '@/components/AuthScreen'
@@ -9,6 +9,7 @@ import TagEditor from '@/components/TagEditor'
 import TagManager from '@/components/TagManager'
 import ArchiveFilters from '@/components/archive/ArchiveFilters'
 import ArchiveMeetingCard from '@/components/archive/ArchiveMeetingCard'
+import PanelResizer from '@/components/archive/PanelResizer'
 import ArchiveOverview, { SelectedMeeting } from '@/components/archive/ArchiveOverview'
 import Icon from '@/components/ui/Icon'
 import { useAuth } from '@/context/AuthContext'
@@ -21,8 +22,12 @@ import {
   dropWeakMatches,
   groupByName,
   inGroup,
+  inPeriod,
+  parsePeriod,
+  periodLabel,
   relatedCounts,
   searchArchive,
+  toggleTopic,
   topicLabels,
   topicUses,
   type ArchiveDocument,
@@ -30,6 +35,7 @@ import {
   type ArchivePage,
   type ArchiveResult,
 } from '@/lib/archive'
+import { useArchivePanels } from '@/hooks/useArchivePanels'
 import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { demoArchive, demoDocuments } from '@/lib/demoArchive'
@@ -73,18 +79,22 @@ async function searchAll(
 
 function ArchiveBrowser({
   q = '',
-  topic = '',
+  topic,
   relatedTo = '',
   group = '',
+  period = '',
   view: viewMode = '',
   library,
+  panels,
   searches,
-}: ArchiveFilter & {
+}: Omit<ArchiveFilter, 'topic'> & {
+  topic: string[]
   library: ReturnType<typeof useArchiveLibrary>
+  panels: ReturnType<typeof useArchivePanels>
   searches: Map<string, SearchResult & { at: number }>
 }) {
   const router = useRouter()
-  const query = { q, topic, relatedTo, group, view: viewMode }
+  const query = { q, topic, relatedTo, group, period, view: viewMode }
   const [input, setInput] = useState(q)
   const [found, setFound] = useState<SearchResult | undefined>()
   const [searching, setSearching] = useState(!!q)
@@ -142,14 +152,19 @@ function ArchiveBrowser({
   const missing = !!relatedTo && library.loaded && !library.syncing && !view.source
   // Without its source meeting a related search would list everything.
   const unknown = !!relatedTo && !view.source
-  const items = useMemo(
+  const anyPeriod = useMemo(
     () => (unknown ? [] : view.items.filter((row) => !group || inGroup(row, group))),
     [unknown, view, group]
   )
-  const facets = useMemo(
-    () => archiveFacets(docs, unknown ? [] : view.all, { group, topic }),
-    [docs, unknown, view, group, topic]
-  )
+  const items = useMemo(() => {
+    const now = new Date()
+    return anyPeriod.filter((row) => inPeriod(row, period, now))
+  }, [anyPeriod, period])
+  const facets = useMemo(() => {
+    const now = new Date()
+    const all = unknown ? [] : view.all.filter((row) => inPeriod(row, period, now))
+    return archiveFacets(docs, all, { group, topic })
+  }, [docs, unknown, view, group, topic, period])
   const source = view.source?.title ?? ''
   const { topicsPending } = library
   // A saved list is shown at once and refreshed quietly.
@@ -180,8 +195,8 @@ function ArchiveBrowser({
     [items, byId]
   )
   const overview = useMemo(
-    () => archiveOverview(shownDocs, facets.topics, new Date()),
-    [shownDocs, facets]
+    () => archiveOverview(shownDocs, facets.topics, new Date(), anyPeriod),
+    [shownDocs, facets, anyPeriod]
   )
   // A filter may take the selected card away.
   const selected = items.some((row) => row.meetingId === selectedId)
@@ -193,9 +208,9 @@ function ArchiveBrowser({
   )
   useEffect(() => {
     resultsRef.current?.scrollTo({ top: 0 })
-  }, [topic, relatedTo, group, viewMode])
+  }, [topic, relatedTo, group, period, viewMode])
 
-  const filtered = !!(q || topic || relatedTo || group)
+  const filtered = !!(q || topic.length || relatedTo || group || period)
   const managing = viewMode === 'tags' && !filtered
   const tagUses = useMemo(
     () => ({
@@ -244,7 +259,10 @@ function ArchiveBrowser({
     )
   }
 
-  const topicLabel = facets.topics.find((t) => t.key === topic)?.label || topic
+  const chosenTopics = topic.map((key) => ({
+    key,
+    label: facets.topics.find((t) => t.key === key)?.label || key,
+  }))
   const conditions = [
     ...(q ? [{ name: '검색', label: `‘${q}’`, without: { q: '' } }] : []),
     ...(relatedTo
@@ -256,8 +274,13 @@ function ArchiveBrowser({
           },
         ]
       : []),
+    ...(period ? [{ name: '기간', label: periodLabel(period), without: { period: '' } }] : []),
     ...(group ? [{ name: '그룹', label: group, without: { group: '' } }] : []),
-    ...(topic ? [{ name: '태그', label: topicLabel, without: { topic: '' } }] : []),
+    ...chosenTopics.map(({ key, label }) => ({
+      name: '태그',
+      label,
+      without: { topic: toggleTopic(topic, key) },
+    })),
   ]
   const detail = selected && (
     <SelectedMeeting
@@ -273,6 +296,7 @@ function ArchiveBrowser({
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-canvas font-sans">
       <header className="app-header relative z-20 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-panel px-3 py-2 lg:h-14 lg:px-4 lg:py-0">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 회의 화면은 새로 불러와 연다 */}
         <a
           href="/?from=archive"
           aria-label="TransMeet 회의 화면으로 이동"
@@ -303,19 +327,31 @@ function ArchiveBrowser({
           <button className="ui-button ui-button-primary min-h-8 px-4 py-1 text-xs">검색</button>
         </form>
       </header>
-      <main className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-2 sm:grid-cols-[13rem_minmax(0,1fr)] sm:content-stretch sm:overflow-hidden sm:p-3 xl:grid-cols-[14rem_minmax(0,1fr)_21rem]">
-        <ArchiveFilters facets={facets} query={query} canManage={!DEMO} />
+      <main
+        style={
+          {
+            '--archive-filters': `${panels.filters.width}px`,
+            '--archive-overview': `${panels.overview.width}px`,
+          } as CSSProperties
+        }
+        className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-2 sm:grid-cols-[var(--archive-filters)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden sm:p-3 xl:grid-cols-[var(--archive-filters)_minmax(0,1fr)_var(--archive-overview)]"
+      >
+        <div className="relative min-w-0 sm:min-h-0">
+          <ArchiveFilters facets={facets} query={query} canManage={!DEMO} />
+          <PanelResizer label="거르기 너비 조절" side="right" panel={panels.filters} />
+        </div>
         <section
           ref={resultsRef}
           aria-label="검색 결과"
-          className={`min-w-0 scrollbar-thin sm:overflow-y-auto sm:px-px ${managing ? 'ui-surface p-4 sm:p-5 xl:col-span-2' : ''}`}
+          className={`min-w-0 scrollbar-thin sm:overflow-y-auto sm:px-px sm:[container-type:inline-size] ${managing ? 'ui-surface p-4 sm:p-5 xl:col-span-2' : ''}`}
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-3">
             <h2 className="min-w-0 break-words text-lg font-bold leading-snug text-ink">
               {managing
                 ? '태그 관리'
-                : [group, topicLabel].filter(Boolean).join(' · ') ||
-                  (relatedTo ? '관련 회의' : q ? '검색 결과' : '전체 회의')}{' '}
+                : [group, chosenTopics.map((t) => t.label).join(', ')]
+                    .filter(Boolean)
+                    .join(' · ') || (relatedTo ? '관련 회의' : q ? '검색 결과' : '전체 회의')}{' '}
               <span className="ml-1 text-sm font-normal tabular-nums text-muted">
                 {shown}
                 {!managing && '건'}
@@ -323,7 +359,7 @@ function ArchiveBrowser({
             </h2>
             {conditions.map(({ name, label, without }) => (
               <Link
-                key={name}
+                key={name + label}
                 prefetch={false}
                 href={archiveUrl({ ...query, ...without })}
                 aria-label={`${name} 조건 해제 · ${label}`}
@@ -396,7 +432,7 @@ function ArchiveBrowser({
             <p className="py-12 text-sm text-muted">
               {relatedTo
                 ? '함께 다룬 태그가 있는 회의를 찾지 못했습니다.'
-                : q || topic || group
+                : q || topic.length || group || period
                   ? '검색 조건에 맞는 회의가 없습니다.'
                   : '저장된 회의가 없습니다.'}
             </p>
@@ -435,25 +471,28 @@ function ArchiveBrowser({
           )}
         </section>
         {wide && !managing && (
-          <aside
-            aria-label="한눈에 보기"
-            className="ui-surface min-w-0 overflow-y-auto break-keep p-4 scrollbar-thin"
-          >
-            {selected ? (
-              <>
-                {detail}
-                <button
-                  type="button"
-                  onClick={() => setSelectedId('')}
-                  className="ui-button ui-button-secondary mt-6"
-                >
-                  전체 현황 보기
-                </button>
-              </>
-            ) : (
-              !busy && <ArchiveOverview docs={shownDocs} overview={overview} query={query} />
-            )}
-          </aside>
+          <div className="relative min-h-0 min-w-0">
+            <PanelResizer label="한눈에 보기 너비 조절" side="left" panel={panels.overview} />
+            <aside
+              aria-label="한눈에 보기"
+              className="ui-surface h-full overflow-y-auto break-keep p-4 scrollbar-thin"
+            >
+              {selected ? (
+                <>
+                  {detail}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId('')}
+                    className="ui-button ui-button-secondary mt-6"
+                  >
+                    전체 현황 보기
+                  </button>
+                </>
+              ) : (
+                !busy && <ArchiveOverview docs={shownDocs} overview={overview} query={query} />
+              )}
+            </aside>
+          </div>
         )}
       </main>
     </div>
@@ -464,16 +503,20 @@ function ArchiveScreen({ owner }: { owner: string }) {
   const params = useSearchParams()
   // Held above the keyed browser so that a new search keeps the list and past searches.
   const library = useArchiveLibrary(owner, { demo: demoArchive })
+  const panels = useArchivePanels()
+  const topic = useMemo(() => Array.from(new Set(params.getAll('topic').filter(Boolean))), [params])
   const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
   return (
     <ArchiveBrowser
       key={params.get('q')?.trim() || ''}
       group={params.get('group')?.trim() || ''}
+      period={parsePeriod(params.get('period'))}
       view={params.get('view') === 'tags' ? 'tags' : ''}
       q={params.get('q')?.trim() || ''}
-      topic={params.get('topic') || ''}
+      topic={topic}
       relatedTo={params.get('relatedTo') || ''}
       library={library}
+      panels={panels}
       searches={searches}
     />
   )
