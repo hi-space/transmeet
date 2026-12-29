@@ -8,7 +8,7 @@ from app import lookup_tools, note_answers
 from app.config import config
 
 SAID = [
-    {"id": "a", "speaker": "speaker1", "original": "Launch is March 2.", "translation": "출시는 3월 2일입니다.",
+    {"id": "a", "speaker": "speaker1", "original": "Launch is March 2.",
      "at": "2026-12-29T01:00:00Z", "time": "10:00"},
     {"id": "n", "speaker": "me", "original": "3월 말일 듯"},
     {"id": "b", "speaker": "speaker2", "original": "3월 23일로 미뤘습니다.", "at": "2026-12-29T01:01:00Z", "time": "10:01"},
@@ -70,7 +70,7 @@ def test_notes_have_no_number_so_they_cannot_be_cited():
     text, sources = note_answers.build_transcript(SAID)
     assert text.splitlines() == ["[U1] 10:00 speaker1: Launch is March 2.", "[내 메모] 3월 말일 듯",
                                  "[U2] 10:01 speaker2: 3월 23일로 미뤘습니다."]
-    assert sources["U1"] == {"kind": "meeting", "messageId": "a", "at": "2026-12-29T01:00:00Z", "text": "출시는 3월 2일입니다."}
+    assert sources["U1"] == {"kind": "meeting", "messageId": "a", "at": "2026-12-29T01:00:00Z", "text": "Launch is March 2."}
     assert sources["U2"]["messageId"] == "b"
 
 

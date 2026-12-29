@@ -106,7 +106,7 @@ def build_transcript(messages: List[dict]) -> Tuple[str, Dict[str, dict]]:
             "kind": "meeting",
             "messageId": str(message.get("id") or ""),
             "at": at,
-            "text": _one_line(message.get("translation") or text)[:MAX_QUOTE_CHARS],
+            "text": text[:MAX_QUOTE_CHARS],
         }
         clock = _one_line(message.get("time"))[:8]
         lines.append(f"[{ref}] {clock + ' ' if clock else ''}{message.get('speaker', '')}: {text}")

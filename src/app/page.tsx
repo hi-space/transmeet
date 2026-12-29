@@ -1859,7 +1859,6 @@ export default function Home() {
           id: item.id,
           speaker: item.speaker,
           original: item.original,
-          translation: item.translation,
           at,
           time: formatTime(at),
         }

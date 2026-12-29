@@ -59,7 +59,6 @@ export interface QaContextMessage {
   id: string
   speaker: string
   original: string
-  translation?: string
   /** 말하기 시작한 시각(ISO)과 화면에 보이는 시각 */
   at: string
   time: string
