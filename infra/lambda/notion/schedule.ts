@@ -407,6 +407,8 @@ interface Input {
   transcript: string
   sources: ScheduleSource[]
   timeZone: string
+  /** 녹음을 막 켰을 때. 구간이 실제 녹음이 아니라 앞으로의 짐작이다 */
+  starting?: boolean
 }
 
 export async function discoverSchedule(
@@ -612,7 +614,10 @@ export async function discoverSchedule(
     } else {
       // A neighbour that only brushes the recording does not make the main event ambiguous.
       const sure = overlapping.filter((p) => p.confident)
-      if (sure.length === 1 && meetingEntry(sure[0])) matchId = sure[0].candidate.id
+      // At the start nobody knows whether the recording is the meeting that is ending or the next
+      // one, so two events stay undecided until the whole recording is known.
+      const clear = input.starting ? overlapping.length === 1 : true
+      if (clear && sure.length === 1 && meetingEntry(sure[0])) matchId = sure[0].candidate.id
     }
   }
   const ordered = new Map<string, ScheduleSource>()

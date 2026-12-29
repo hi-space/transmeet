@@ -21,7 +21,7 @@ import {
   type ScheduleSource,
 } from './schedule'
 import { loadRecordingWindows, recordingWindows, type RecordingWindow } from './recordingWindows'
-import { startWindows } from './scheduleTime'
+import { meetingWindows, startWindows, timeFit } from './scheduleTime'
 import { parseNotionLink, UserError } from './target'
 
 export interface ScheduleSettings {
@@ -342,7 +342,7 @@ export function scheduleStore(
         previous?.manual ||
         (!retry &&
           previous?.selectedId &&
-          (starting || previous.atRecordingStart || reuseSelection)) ||
+          (starting || reuseSelection)) ||
         (starting && !retry && previous?.atRecordingStart)
       )
         return savedView(input.meetingId, previous)
@@ -351,6 +351,21 @@ export function scheduleStore(
         : await loadRecordingWindows(input.meetingId, input.live ?? [])
       if (!windows.length) return savedView(input.meetingId, previous)
       const timeZone = validZone(input.timeZone) ?? defaultZone
+      // The automatic pick at recording start was a guess. Keep it only if the real recording fits,
+      // measured from first to last sound so that a short piece before a gap cannot confirm it.
+      const guess =
+        !starting && previous?.atRecordingStart
+          ? previous.candidates.find((c) => c.id === previous.selectedId)
+          : undefined
+      if (
+        guess &&
+        timeFit(
+          Date.parse(guess.startsAt),
+          guess.endsAt ? Date.parse(guess.endsAt) : undefined,
+          meetingWindows([{ start: windows[0].start, end: windows.at(-1)!.end }], timeZone)
+        ).confident
+      )
+        return savedView(input.meetingId, previous)
       const fingerprint = createHash('sha256')
         .update(JSON.stringify([windows, input.transcript, timeZone]))
         .digest('hex')
@@ -363,9 +378,10 @@ export function scheduleStore(
       const deadline = Date.now() + 12_000
       const result = await discoverSchedule(
         await open(deadline),
-        { windows, sources, transcript: input.transcript, timeZone },
+        { windows, sources, transcript: input.transcript, timeZone, starting },
         { deadline }
       )
+      const only = result.candidates.length === 1 ? result.candidates[0].id : undefined
       const next: Saved = {
         connectionId: connectionId,
         revision: randomUUID(),
@@ -373,8 +389,12 @@ export function scheduleStore(
         fingerprint,
         atRecordingStart: starting,
         incomplete: result.incomplete,
-        candidates: result.candidates.slice(0, 16),
-        selectedId: result.matchId,
+        candidates:
+          guess && result.incomplete && !result.candidates.some((c) => c.id === guess.id)
+            ? [guess, ...result.candidates].slice(0, 16)
+            : result.candidates.slice(0, 16),
+        // With no other event in reach, or an unfinished lookup, the start pick is still the best answer.
+        selectedId: result.matchId ?? (guess && (result.incomplete || only === guess.id) ? guess.id : undefined),
       }
       let expected = previous
       let resultView: MeetingSchedule

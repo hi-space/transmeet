@@ -65,7 +65,7 @@ export function instant(value: unknown, zone: string): number | undefined {
 }
 
 // At recording start only the first instant is known, and people often start a few minutes early.
-// Judge by the 20 minutes ahead: an event about to begin fits, one about to end does not.
+// Look 20 minutes ahead so that an event about to begin also counts.
 const START_LOOKAHEAD = 20 * MINUTE
 export const startWindows = (windows: { start: string; end: string }[]) =>
   windows.map(({ start, end }) => ({

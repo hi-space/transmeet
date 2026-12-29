@@ -664,7 +664,7 @@ test('Meeting Notes heading blocks supply the invitation without a model or a tr
   assert.equal(result.candidates[0].purpose, 'Atlas 파일럿의 영문 자막과 용어집을 검토합니다.')
 })
 
-test('a recording started shortly before the event links to it, not to the one that is ending', async () => {
+test('a recording started shortly before the event links to it, but two events in reach stay undecided until the end', async () => {
   const started = (h, m) => {
     const start = new Date(at(h, m)).toISOString()
     return startWindows([{ start, end: new Date(Date.parse(start) + 1).toISOString() }])
@@ -672,10 +672,14 @@ test('a recording started shortly before the event links to it, not to the one t
   const sync = row('sync', 'RAINBOW ROBOTICS 온보딩 회의', at('14', '00'), at('14', '30'))
   const before = row('before', '앞 회의', at('13', '00'), at('14', '00'))
   const find = async (rows, h, m) =>
-    (await discoverSchedule(workspace({ rows }), { ...input, transcript: '', windows: started(h, m) }, modelOff)).matchId
+    (await discoverSchedule(workspace({ rows }), { ...input, transcript: '', starting: true, windows: started(h, m) }, modelOff)).matchId
   assert.equal(await find([sync], '13', '57'), 'sync')
   assert.equal(await find([sync], '14', '05'), 'sync')
-  assert.equal(await find([before, sync], '13', '57'), 'sync')
+  for (const m of ['48', '57']) assert.equal(await find([before, sync], '13', m), undefined)
+  const recorded = async (from, to) =>
+    (await discoverSchedule(workspace({ rows: [before, sync] }), { ...input, windows: [{ start: at(...from), end: at(...to) }] }, modelOff)).matchId
+  assert.equal(await recorded(['13', '48'], ['14', '35']), 'sync')
+  assert.equal(await recorded(['13', '05'], ['14', '04']), 'before')
   assert.equal(await find([before, sync], '13', '20'), 'before')
   assert.equal(await find([sync], '13', '46'), undefined) // 너무 이르면 끝난 뒤 녹음 구간으로 다시 찾는다
 })

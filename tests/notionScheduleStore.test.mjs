@@ -209,3 +209,24 @@ test('a past meeting search uses archived capture times first, then actual speec
   assert.equal((await legacy.get().findPast('m', '')).timeBasis, 'none')
   assert.equal(legacy.calls.length, 1)
 })
+
+test('a recording-start pick is replaced when the finished recording fits another event, but a manual one is not', async () => {
+  // a 는 녹음 앞부분에만 걸친다
+  const early = new Date(Date.parse(a.startsAt) + 50 * 60_000).toISOString()
+  const late = new Date(Date.parse(early) + 90 * 60_000).toISOString()
+  const picked = { ...a, endsAt: new Date(Date.parse(a.startsAt) + 3600_000).toISOString() }
+  const base = { connectionId: 'w1', revision: 'old', selectedId: a.id, candidates: [picked], titleApplied: true }
+  const input = { meetingId: 'm', transcript: '', live: [{ start: early, end: late }] }
+  const changed = session({ initialSchedule: { ...base, atRecordingStart: true } })
+  await changed.get().resolve(input)
+  assert.equal(changed.calls.length, 1)
+  assert.equal((await changed.get().get('m')).selected, undefined) // 둘 중 정할 수 없으면 후보로 둔다
+  const only = session({ singleEvent: true, initialSchedule: { ...base, atRecordingStart: true } })
+  assert.equal((await only.get().resolve(input)).selected.id, a.id)
+  const fits = session({ initialSchedule: { ...base, atRecordingStart: true } })
+  assert.equal((await fits.get().resolve({ ...input, live: [{ start: date, end: early }] })).selected.id, a.id)
+  assert.equal(fits.calls.length, 0) // 실제 녹음과 맞으면 다시 찾지 않는다
+  const manual = session({ initialSchedule: { ...base, manual: true } })
+  assert.equal((await manual.get().resolve(input)).selected.id, a.id)
+  assert.equal(manual.calls.length, 0)
+})
