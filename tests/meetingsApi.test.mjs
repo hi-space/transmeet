@@ -451,6 +451,9 @@ test('sharing publishes both files, and stopping removes them from the public pa
   assert.equal(JSON.parse(res.body).page.shared, true)
   assert.deepEqual(on.keys(CopyObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
   assert.deepEqual(on.keys(DeleteObjectCommand), [])
+  const saved = on.sent.find((c) => c instanceof UpdateCommand).input
+  assert.match(saved.UpdateExpression, /SET #shared = /) // shared 는 예약어라 그대로 쓰면 거절된다
+  assert.equal(saved.ExpressionAttributeNames['#shared'], 'shared')
 
   // 비공개가 생기기 전 페이지는 원본을 남기고 링크만 끊는다
   const off = pageCall(pageRecord())

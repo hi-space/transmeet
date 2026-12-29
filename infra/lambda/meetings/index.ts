@@ -150,8 +150,9 @@ async function setPageShared(page: PageRecord, shared: boolean): Promise<boolean
       new UpdateCommand({
         TableName: PAGES_TABLE,
         Key: { meetingId: page.meetingId },
-        UpdateExpression: 'SET shared = :shared, updatedAt = :now',
+        UpdateExpression: 'SET #shared = :shared, updatedAt = :now',
         ConditionExpression: 'pageId = :pageId',
+        ExpressionAttributeNames: { '#shared': 'shared' }, // DynamoDB 예약어
         ExpressionAttributeValues: {
           ':shared': shared,
           ':now': new Date().toISOString(),
