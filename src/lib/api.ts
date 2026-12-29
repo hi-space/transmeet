@@ -184,6 +184,8 @@ export interface NotionConnection {
   connected: boolean
   exportContent?: NotionExportContent
   exportKind?: NotionKind
+  /** 요약이 만들어지면 자동으로 저장할지 */
+  autoExport?: boolean
   /** Notion 팝업으로 연결할 수 있는지 */
   oauth?: boolean
   last4?: string
@@ -201,6 +203,7 @@ export interface NotionRecord {
   saved?: { id: string; url: string; kind: NotionKind; savedAt: string }
   job?: {
     id: string
+    auto?: boolean
     status: 'running' | 'done' | 'failed'
     startedAt: string
     done: number

@@ -34,3 +34,14 @@ async def test_finished_meeting_sends_the_whole_transcript(monkeypatch, mode, th
     text = "가" * 40_000
     assert await notion_schedule.resolve_schedule("m", "u", text, [], None, mode=mode) is None
     assert sent[0]["transcript"] == text and sent[0].get("thorough") is thorough and sent[0].get("mode") == mode
+
+
+async def test_auto_export_reports_a_failed_start(monkeypatch):
+    @asynccontextmanager
+    async def client():
+        raise RuntimeError("down")
+        yield
+    monkeypatch.setattr(notion_schedule, "lambda_client", client)
+    monkeypatch.setattr(notion_schedule.config, "NOTION_FUNCTION", "f")
+    assert (await notion_schedule.auto_export("m", "u"))["status"] == "failed"
+    assert await notion_schedule.auto_export("m", "") is None

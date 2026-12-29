@@ -3,6 +3,8 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionConnection } from '@/lib/api'
 import NotionConnect from '@/components/NotionConnect'
+import Switch from '@/components/ui/Switch'
+import { notionKindOptions, type NotionExportPreference } from '@/types/notion'
 
 const TOKEN_URL = 'https://www.notion.so/developers/tokens'
 
@@ -26,7 +28,7 @@ export default function NotionSetting({ initial, onChange }: Props) {
     if (initial) return
     let active = true
     setLoadFailed(false)
-    api.notion.status().then(
+    api.notion.status(true).then(
       (next) => active && setInfo(next),
       () => active && setLoadFailed(true)
     )
@@ -35,12 +37,36 @@ export default function NotionSetting({ initial, onChange }: Props) {
     }
   }, [initial, attempt])
 
+  // 연결 응답에는 저장 기본값이 없다
+  const keepDefaults = (next: NotionConnection) =>
+    setInfo((current) => ({
+      exportKind: current?.exportKind,
+      autoExport: current?.autoExport,
+      ...next,
+    }))
+  const setDefault = async (
+    preference: Exclude<NotionExportPreference, { exportContent: unknown }>
+  ) => {
+    const before = info
+    setInfo((current) => current && { ...current, ...preference })
+    setBusy(true)
+    setError(null)
+    try {
+      await api.notion.setExportPreference(preference)
+    } catch (cause) {
+      setInfo(before)
+      setError(apiErrorMessage(cause, '저장 기본값을 바꾸지 못했습니다. 다시 시도해 주세요.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const run = async (action: () => Promise<NotionConnection>, fallback: string) => {
     setBusy(true)
     setError(null)
     try {
       const next = await action()
-      setInfo(next)
+      keepDefaults(next)
       setToken('')
       onChange?.(next)
     } catch (cause) {
@@ -58,7 +84,7 @@ export default function NotionSetting({ initial, onChange }: Props) {
     )
   }
   const update = (next: NotionConnection) => {
-    setInfo(next)
+    keepDefaults(next)
     setError(null)
     onChange?.(next)
   }
@@ -162,6 +188,45 @@ export default function NotionSetting({ initial, onChange }: Props) {
                 <p className="ui-setting-hint">
                   Notion에서 일정이 있는 페이지의 연결 메뉴에 이 통합을 추가해 주세요.
                 </p>
+              )}
+              {!initial && (
+                <div className="space-y-3 border-t border-subtle pt-3">
+                  <fieldset disabled={busy}>
+                    <legend className="ui-setting-label mb-1">기본 저장 방식</legend>
+                    {notionKindOptions.map(({ value, label }) => (
+                      <label
+                        key={value}
+                        className="flex min-h-9 items-center gap-2 text-xs text-ink"
+                      >
+                        <input
+                          type="radio"
+                          name={`${id}-kind`}
+                          checked={(info.exportKind ?? 'inline') === value}
+                          onChange={() => void setDefault({ exportKind: value })}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                    <p className="ui-setting-hint">
+                      저장할 때 이번만 다른 방식을 고를 수도 있어요.
+                    </p>
+                  </fieldset>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="ui-setting-label">요약이 만들어지면 자동 저장</p>
+                      <p className="ui-setting-hint">
+                        회의에 연결된 일정 페이지에 요약을 저장해요. 회의마다 한 번만 저장하고, 녹음
+                        중에는 저장하지 않아요.
+                      </p>
+                    </div>
+                    <Switch
+                      label="요약이 만들어지면 자동 저장"
+                      checked={info.autoExport === true}
+                      disabled={busy}
+                      onChange={(autoExport) => void setDefault({ autoExport })}
+                    />
+                  </div>
+                </div>
               )}
             </>
           )}

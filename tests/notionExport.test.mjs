@@ -288,11 +288,12 @@ function setup() {
   const store = new Map()
   const jobs = []
   const logs = []
+  const meeting = {}
   const key = ({ userId, sk }) => `${userId}|${sk}`
   const ddb = {
     send: async ({ name, input }) => {
       if (input.TableName === 'meetings')
-        return { Item: ['m1', 'm2'].includes(input.Key.meetingId) ? { userId: 'u1' } : undefined }
+        return { Item: ['m1', 'm2'].includes(input.Key.meetingId) ? { userId: 'u1', ...meeting } : undefined }
       if (name === 'TransactWrite') {
         const [{ ConditionCheck: owner }, { ConditionCheck: check }, { Update: update }] = input.TransactItems
         assert.equal(owner.ExpressionAttributeValues[':user'], check.Key.userId)
@@ -342,6 +343,8 @@ function setup() {
         })
       }
       if (values[':sid'] && (item?.schedule?.selectedId !== values[':sid'] || item.schedule.connectionId !== values[':cid']))
+        throw new ConditionalCheckFailedException()
+      if (input.ConditionExpression?.includes('attribute_not_exists(saved)') && item?.saved)
         throw new ConditionalCheckFailedException()
       const allowed = values[':id']
         ? item?.job?.id === values[':id']
@@ -474,7 +477,8 @@ function setup() {
       console.error = original
     }
   }
-  return { server, store, jobs, logs, call, work, params, oauthCalls, setSchedule }
+  const auto = (meetingId, userId = 'u1') => handler({ notionAutoExport: { userId, meetingId } })
+  return { auto, meeting, server, store, jobs, logs, call, work, params, oauthCalls, setSchedule }
 }
 const ME = '/me/notion'
 const MEETING = '/meetings/{id}/notion'
@@ -543,6 +547,29 @@ test('export content and layout update independently per user and survive reconn
   await app.call('PUT', ME, { token: TOKEN })
   await app.call('DELETE', ME)
   assert.deepEqual(await read(), ['minutes', 'page'])
+})
+
+test('a new summary is saved once with the default layout, only when the user turned it on', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  const key = 'm1'
+  Object.assign(app.meeting, { title: '주간 회의', createdAt: '2026-12-29T16:30:00Z', summary: '# 결론\n\n- 출시 연기' })
+  assert.deepEqual(await app.auto(key), { status: 'skipped' }) // 기본은 꺼짐
+  assert.equal((await app.call('PUT', ME, { autoExport: 'yes' })).status, 400)
+  assert.equal((await app.call('PUT', ME, { autoExport: true, exportKind: 'toggle' })).status, 204)
+  assert.equal((await app.call('GET', ME, undefined, 'u1', undefined, { exportPreference: '1' })).body.autoExport, true)
+  const missing = await app.auto(key)
+  assert.equal(missing.status, 'failed')
+  assert.match(missing.message, /연결된 일정이 없어/)
+  app.setSchedule('event', link(PAGE))
+  assert.deepEqual(await app.auto(key), { status: 'started' })
+  assert.deepEqual(await app.auto(key), { status: 'skipped' }) // 쓰는 중
+  await app.work()
+  const { saved, job } = (await app.call('GET', MEETING)).body
+  assert.deepEqual([job.status, job.auto, saved.kind], ['done', true, 'toggle'])
+  assert.equal(app.server.text(saved.id), '2026-12-30 주간 회의') // 한국 날짜
+  assert.deepEqual(await app.auto(key), { status: 'skipped' }) // 다시 요약해도 또 저장하지 않는다
+  assert.deepEqual(await app.auto(key, 'u2'), { status: 'skipped' })
 })
 
 test('a meeting becomes one toggle at the end of the page with the transcript nested', async () => {

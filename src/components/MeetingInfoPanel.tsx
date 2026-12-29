@@ -18,6 +18,8 @@ export type InfoJump = { meetingId: string; section: 'schedule' | 'related' }
 interface Props {
   mobile: boolean
   onExport: (mode: Exclude<ExportMode, 'all'>) => void
+  /** 요약 뒤 자동 저장의 진행 상태 */
+  notionSave?: { status: string; message?: string; url?: string }
   owner: string
   meeting: Meeting
   meetings: Meeting[]
@@ -38,6 +40,7 @@ export default function MeetingInfoPanel({
   meetings,
   jump,
   onExport,
+  notionSave,
   summarizing,
   children,
   onTitle,
@@ -270,6 +273,33 @@ export default function MeetingInfoPanel({
               <button type="button" onClick={library.sync} className={archiveLink}>
                 다시 시도
               </button>
+            </p>
+          )}
+          {notionSave && (
+            <p
+              role={notionSave.status === 'failed' ? 'alert' : 'status'}
+              className={
+                notionSave.status === 'failed'
+                  ? 'text-xs leading-relaxed text-amber-700 dark:text-amber-300'
+                  : empty
+              }
+            >
+              {notionSave.status === 'started'
+                ? '요약을 Notion에 자동 저장하는 중…'
+                : (notionSave.message ??
+                  (notionSave.status === 'done'
+                    ? '요약을 Notion에 자동 저장했어요.'
+                    : '요약을 Notion에 자동 저장하지 못했어요.'))}{' '}
+              {notionSave.url && (
+                <a
+                  className="text-primary underline"
+                  href={notionSave.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Notion에서 열기
+                </a>
+              )}
             </p>
           )}
           <div role="group" aria-label="회의록 저장 및 내보내기" className="flex gap-2 pt-1">

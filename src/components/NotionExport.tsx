@@ -16,8 +16,8 @@ import type { ScheduleEntry } from '@/types/schedule'
 import {
   isNotionExportContent,
   isNotionKind,
+  notionKindOptions,
   type NotionExportContent,
-  type NotionExportPreference,
 } from '@/types/notion'
 import Icon from '@/components/ui/Icon'
 
@@ -216,17 +216,15 @@ export default function NotionExport({
     setPicking(false)
     setError(null)
   }
-  const choosePreference = async (preference: NotionExportPreference) => {
+  const chooseContent = async (exportContent: NotionExportContent) => {
     preferenceVersion.current++
     setSavingPreference(true)
     setError(null)
-    if ('exportContent' in preference) onContentChange(preference.exportContent)
-    else setKind(preference.exportKind)
+    onContentChange(exportContent)
     try {
-      await api.notion.setExportPreference(preference)
+      await api.notion.setExportPreference({ exportContent })
     } catch (cause) {
-      if ('exportContent' in preference) onContentChange(selectedContent)
-      else setKind(kind)
+      onContentChange(selectedContent)
       setError(
         apiErrorMessage(cause, '다음 회의에 쓸 기본값을 저장하지 못했어요. 다시 선택해 주세요.')
       )
@@ -287,7 +285,7 @@ export default function NotionExport({
                 type="radio"
                 name={`${id}-content`}
                 checked={selectedContent === value}
-                onChange={() => void choosePreference({ exportContent: value })}
+                onChange={() => void chooseContent(value)}
                 className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
               />
               <span
@@ -330,30 +328,24 @@ export default function NotionExport({
           </div>
         )}
         {!(replacing && saved?.kind === 'page') && (
-          <div className="flex flex-wrap gap-x-4">
-            <Option
-              name={`${id}-kind`}
-              checked={layout === 'inline'}
-              onSelect={() => void choosePreference({ exportKind: 'inline' })}
-            >
-              펼쳐서 추가
-            </Option>
-            <Option
-              name={`${id}-kind`}
-              checked={layout === 'toggle'}
-              onSelect={() => void choosePreference({ exportKind: 'toggle' })}
-            >
-              토글로 접어서 추가
-            </Option>
-            {!replacing && (
-              <Option
-                name={`${id}-kind`}
-                checked={layout === 'page'}
-                onSelect={() => void choosePreference({ exportKind: 'page' })}
-              >
-                새 하위 페이지로 만들기
-              </Option>
-            )}
+          <div>
+            <div className="flex flex-wrap gap-x-4">
+              {notionKindOptions
+                .filter(({ value }) => !(replacing && value === 'page'))
+                .map(({ value, label }) => (
+                  <Option
+                    key={value}
+                    name={`${id}-kind`}
+                    checked={layout === value}
+                    onSelect={() => setKind(value)}
+                  >
+                    {label}
+                  </Option>
+                ))}
+            </div>
+            <p className="ui-setting-hint">
+              이번 저장에만 적용돼요. 기본 방식은 설정의 계정·연결에서 바꿀 수 있어요.
+            </p>
           </div>
         )}
         {replacing ? (
@@ -457,7 +449,7 @@ export default function NotionExport({
           </p>
         )}
       </div>
-      {(error || (watching && job?.status === 'failed')) && (
+      {(error || ((watching || job?.auto) && job?.status === 'failed')) && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
           {error ?? job?.message}
         </p>

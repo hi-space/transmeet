@@ -13,6 +13,7 @@ import {
 import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import type { ResolveSchedule, ScheduleSettings } from './scheduleStore'
+import { buildMeetingMarkdown, meetingLabel } from '../../../src/lib/meetingExport'
 import { isNotionExportContent, isNotionKind, type NotionKind, type NotionPlace } from '../../../src/types/notion'
 import { callerId, ownsMeeting } from '../shared/owner'
 import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
@@ -40,13 +41,15 @@ import {
 // 회의록을 사용자의 Notion 에 저장한다.
 //   GET    /me/notion             → { connected, oauth, last4?, workspace, target }. exportPreference=1 이면 내보내기 기본값도 반환
 //   PUT    /me/notion             { token?, targetUrl? } → 같은 모양. 둘 다 Notion 에 확인한 뒤 저장한다
-//   PUT    /me/notion             { exportContent?, exportKind? } → 204. 지정한 사용자 기본값만 갱신
+//   PUT    /me/notion             { exportContent?, exportKind?, autoExport? } → 204. 지정한 사용자 기본값만 갱신
 //   DELETE /me/notion             → 204
 //   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글
 //   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
 //   PUT    /me/notion/oauth       { code, state } → 연결 정보. 팝업을 연 사용자 본인만 끝낼 수 있다
 //   GET    /meetings/{id}/notion  → { saved?, job? }
 //   POST   /meetings/{id}/notion  { label, markdown, transcript?, kind, replace?, targetUrl? } → 202 { saved?, job }
+//
+//   직접 호출 { notionAutoExport: { userId, meetingId } } → { status, message? } 요약이 만들어진 뒤 백엔드가 부른다
 //
 // 쓰기는 초당 3회 제한 때문에 API Gateway 의 29초를 넘길 수 있어, 자리만 확인하고 자기 자신을 비동기로 불러 쓴다.
 // 토큰은 KMS 로 암호화해 두고(암호화 컨텍스트 = userId) 응답과 로그에 남기지 않는다.
@@ -95,6 +98,8 @@ interface Saved {
 
 interface Job {
   id: string
+  /** 요약이 만들어진 뒤 자동으로 시작한 저장 */
+  auto?: boolean
   status: 'running' | 'done' | 'failed'
   startedAt: string
   done: number
@@ -115,6 +120,7 @@ export interface WorkerEvent {
     jobId: string
     connectionId?: string
     startedAt: string
+    auto?: boolean
     kind: NotionKind
     label: string
     target: Target
@@ -635,7 +641,56 @@ async function scheduleTarget(notion: Notion, entry: { url: string; title: strin
   return { parentId: pageId, pageId, position: { type: 'end' }, title: entry.title, place: 'page' }
 }
 
-async function startExport(userId: string, meetingId: string, input: Record<string, unknown>) {
+export interface AutoExportEvent {
+  notionAutoExport: { userId: string; meetingId: string }
+}
+
+/** Lambda 는 UTC 로 돈다. 시간대를 뺀 현지 시각으로 바꿔 두면 화면에서 저장할 때와 같은 날짜가 나온다. */
+function localTime(value: string, timeZone: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')
+}
+
+/**
+ * 새 요약을 설정의 기본 방식으로 저장한다. 회의마다 한 번만 한다. 이미 저장한 것을 바꾸면
+ * 사용자가 Notion 에서 고친 내용이 사라질 수 있어, 그 뒤로는 저장 버튼에 맡긴다.
+ */
+async function autoExport({ userId, meetingId }: AutoExportEvent['notionAutoExport']) {
+  const skipped = (message?: string) => ({ status: 'skipped' as const, ...(message && { message }) })
+  if (!(await ownsMeeting(ddb, meetingId, userId))) return skipped()
+  const [{ Item: preference }, connection, record, { Item: meeting }] = await Promise.all([
+    ddb.send(new GetCommand({ TableName: TABLE, Key: { userId, sk: EXPORT_PREFERENCE }, ConsistentRead: true })),
+    loadConnection(userId),
+    loadRecord(userId, meetingId),
+    ddb.send(new GetCommand({
+      TableName: process.env.MEETINGS_TABLE, Key: { meetingId }, ConsistentRead: true,
+      ProjectionExpression: 'title, createdAt, summary',
+    })),
+  ])
+  if (preference?.autoExport !== true || !connection || !meeting?.summary?.trim()) return skipped()
+  if (record.saved || record.job?.status === 'running') return skipped()
+  const source = {
+    title: String(meeting.title ?? ''),
+    startedAt: localTime(String(meeting.createdAt ?? ''), connection.scheduleTimeZone ?? 'Asia/Seoul'),
+    summary: String(meeting.summary),
+    messages: [],
+  }
+  try {
+    await startExport(userId, meetingId, {
+      label: meetingLabel(source),
+      markdown: buildMeetingMarkdown({ meeting: source, includeTranscript: false, omitTitle: true, content: 'summary' }),
+      kind: isNotionKind(preference.exportKind) ? preference.exportKind : 'inline',
+    }, true)
+    return { status: 'started' as const }
+  } catch (error) {
+    if (error instanceof UserError)
+      return error.code === 'running' ? skipped() : { status: 'failed' as const, message: error.message }
+    if (error instanceof NotionError) return { status: 'failed' as const, message: notionMessage(error) }
+    throw error
+  }
+}
+
+async function startExport(userId: string, meetingId: string, input: Record<string, unknown>, auto = false) {
   const label = text(input.label, 500)
   const markdown = typeof input.markdown === 'string' ? input.markdown : ''
   const transcript = typeof input.transcript === 'string' ? input.transcript : ''
@@ -664,7 +719,12 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   let selected: { id: string; url: string; title: string } | undefined
   if (!previous && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
     const store = await schedules(userId, connection)
-    if (input.scheduleEntryId !== undefined) {
+    if (auto) {
+      // 요약을 만들면서 이미 찾았다. 여기서 또 찾지 않는다.
+      selected = (await store?.get(meetingId))?.selected
+      if (!selected)
+        throw new UserError(400, '연결된 일정이 없어 Notion에 자동 저장하지 못했어요. 회의 정보에서 일정이나 저장 위치를 골라 주세요.')
+    } else if (input.scheduleEntryId !== undefined) {
       selected = (await store?.get(meetingId))?.selected
       if (!selected || selected.id !== input.scheduleEntryId)
         throw new UserError(409, '연결된 일정이 바뀌었습니다. 저장 위치를 다시 확인해 주세요.')
@@ -691,6 +751,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
     startedAt: new Date().toISOString(),
     done: 0,
     total: 0,
+    ...(auto && { auto }),
   }
   try {
     await ddb.send(
@@ -700,6 +761,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
         UpdateExpression: 'SET job = :job',
         // 두 번 눌러도 한 번만 쓴다
         ConditionExpression: '(attribute_not_exists(job) OR job.#status <> :running OR job.startedAt < :stale)' +
+          (auto ? ' AND attribute_not_exists(saved)' : '') +
           (selected ? ' AND #schedule.connectionId = :cid AND #schedule.selectedId = :sid' : ''),
         ExpressionAttributeNames: { '#status': 'status', ...(selected ? { '#schedule': 'schedule' } : {}) },
         ExpressionAttributeValues: {
@@ -729,6 +791,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       jobId: job.id,
       connectionId: connection.scheduleId,
       startedAt: job.startedAt,
+      ...(auto && { auto }),
       kind,
       label,
       target,
@@ -799,6 +862,7 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
     startedAt: input.startedAt,
     done: 0,
     total: 0,
+    ...(input.auto && { auto: true }),
   }
   const endsAt = Date.now() + context.getRemainingTimeInMillis()
   let connection: Connection | undefined
@@ -904,17 +968,23 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
             }))
           : undefined,
       ])
-      const { exportContent, exportKind } = preference?.Item ?? {}
+      const { exportContent, exportKind, autoExport } = preference?.Item ?? {}
       return respond(200, {
         ...connection,
         ...(isNotionExportContent(exportContent) && { exportContent }),
         ...(isNotionKind(exportKind) && { exportKind }),
+        ...(typeof autoExport === 'boolean' && { autoExport }),
       })
     }
-    if (method === 'PUT' && ('exportContent' in input || 'exportKind' in input)) {
-      const { exportContent, exportKind } = input
+    if (method === 'PUT' && ('exportContent' in input || 'exportKind' in input || 'autoExport' in input)) {
+      const { exportContent, exportKind, autoExport } = input
       const updates = []
-      const values: Record<string, string> = {}
+      const values: Record<string, string | boolean> = {}
+      if ('autoExport' in input) {
+        if (typeof autoExport !== 'boolean') throw new UserError(400, '자동 저장 설정이 올바르지 않습니다.')
+        updates.push('autoExport = :auto')
+        values[':auto'] = autoExport
+      }
       if ('exportContent' in input) {
         if (!isNotionExportContent(exportContent)) throw new UserError(400, '저장할 내용을 선택해 주세요.')
         updates.push('exportContent = :content')
@@ -969,10 +1039,10 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
 }
 
 export async function handler(
-  event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule },
+  event: APIGatewayProxyEvent | WorkerEvent | { scheduleWarm: string } | { scheduleResolve: ResolveSchedule } | AutoExportEvent,
   context: Context
 ): Promise<APIGatewayProxyResult | void | (import('../../../src/types/schedule').ScheduleEntry & { meetingTitle?: string }) |
-  import('../../../src/types/schedule').MeetingSchedule | null> {
+  import('../../../src/types/schedule').MeetingSchedule | Awaited<ReturnType<typeof autoExport>> | null> {
   // API Gateway 이벤트의 최상위 키는 요청자가 정할 수 없어 HTTP 로 작업을 흉내 낼 수 없다
   if ('scheduleWarm' in event) {
     const store = await schedules(event.scheduleWarm)
@@ -989,6 +1059,7 @@ export async function handler(
       ? await store.get(input.meetingId) : await store.resolve(input)
     return live ? schedule : schedule.selected ? { ...schedule.selected, meetingTitle: schedule.meetingTitle } : null
   }
+  if ('notionAutoExport' in event) return autoExport(event.notionAutoExport)
   if ('notionJob' in event) return runExport(event.notionJob, context)
   try {
     return await handleRequest(event)

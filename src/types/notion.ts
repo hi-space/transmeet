@@ -11,8 +11,19 @@ export function isNotionKind(value: unknown): value is NotionKind {
 }
 
 export type NotionExportPreference =
-  | { exportContent: NotionExportContent }
-  | { exportKind: NotionKind }
+  { exportContent: NotionExportContent } | { exportKind: NotionKind } | { autoExport: boolean }
+
+/** 요약 뒤 자동 저장의 결과. 시작하지 않은 까닭은 message 에 있다 */
+export interface NotionAutoExport {
+  status: 'started' | 'skipped' | 'failed'
+  message?: string
+}
+
+export const notionKindOptions: { value: NotionKind; label: string }[] = [
+  { value: 'inline', label: '펼쳐서 추가' },
+  { value: 'toggle', label: '토글로 접어서 추가' },
+  { value: 'page', label: '새 하위 페이지로 만들기' },
+]
 
 export interface NotionPlace {
   kind?: 'page' | 'block' | 'container' | 'database' | 'data_source'

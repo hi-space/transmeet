@@ -417,6 +417,36 @@ export default function Home() {
   const lastWsErrorRef = useRef<string | null>(null)
   // 녹음 중 서버 오류는 alert 대신 이 문구로 보인다 — 모달이 메인 스레드를 막으면 안 된다.
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null)
+  // 요약 뒤 서버가 시작한 Notion 자동 저장. 시작했으면 끝날 때까지 결과를 물어본다
+  const [notionSave, setNotionSave] = useState<{
+    meetingId: string
+    status: 'started' | 'skipped' | 'failed' | 'done'
+    message?: string
+    url?: string
+  } | null>(null)
+  useEffect(() => {
+    if (notionSave?.status !== 'started') return
+    const { meetingId } = notionSave
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    const poll = async () => {
+      const { job, saved } = await api.notion.record(meetingId).catch(() => ({
+        job: undefined,
+        saved: undefined,
+      }))
+      if (!active) return
+      if (job?.status === 'done' && saved)
+        setNotionSave({ meetingId, status: 'done', url: saved.url, message: job.message })
+      else if (job?.status === 'failed')
+        setNotionSave({ meetingId, status: 'failed', message: job.message })
+      else timer = setTimeout(poll, 3_000)
+    }
+    timer = setTimeout(poll, 2_000)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [notionSave])
   const isRecordingRef = useRef(false)
   // sendTranslate ref: handleWsMessage보다 먼저 선언되어야 하므로 ref 패턴 사용
   const sendTranslateRef = useRef<
@@ -886,6 +916,10 @@ export default function Home() {
   const importEventRef = useRef<(msg: WsServerMessage) => boolean>(() => false)
   const handleWsMessage = useCallback(
     (msg: WsServerMessage) => {
+      if (msg.type === 'notion_export') {
+        setNotionSave({ meetingId: msg.meetingId, status: msg.status, message: msg.message })
+        return
+      }
       if (msg.type === 'schedule_lookup' || msg.type === 'schedule_updated') {
         if (msg.meetingId !== activeMeetingIdRef.current) return
         if (msg.type === 'schedule_lookup') setLookup({ id: msg.meetingId, status: msg.status })
@@ -3627,6 +3661,9 @@ export default function Home() {
                             meetings={meetings}
                             jump={infoJump}
                             onExport={setExportMode}
+                            notionSave={
+                              notionSave?.meetingId === activeMeeting.id ? notionSave : undefined
+                            }
                             summarizing={summaryInProgress}
                             onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
                             onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
@@ -3889,6 +3926,7 @@ export default function Home() {
           onNotionConnectionChange={onNotionConnectionChange}
           onClose={() => {
             setExportMode(null)
+            setNotionSave((current) => (current?.status === 'started' ? current : null))
             if (exportMode !== 'markdown') reloadSchedule()
           }}
         />

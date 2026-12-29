@@ -89,7 +89,7 @@ from .page_agent import (
     run_unpublish,
     start_page_generation,
 )
-from .notion_schedule import resolve_schedule
+from .notion_schedule import auto_export, resolve_schedule
 from .summary_prompt import (
     schedule_header,
     SUMMARY_SYSTEM_PROMPT,
@@ -1816,6 +1816,19 @@ async def _generate_title_if_default(
 SUMMARY_RETRY_BACKOFF_S: tuple = (2.0, 5.0)
 
 
+def _is_recording(meeting_id: str) -> bool:
+    return any(c.meeting_id == meeting_id and (c.stt_ready or c.native_recording) for c in active_connections.values())
+
+
+_auto_exports: set[asyncio.Task] = set()
+
+
+async def _auto_export_summary(send, meeting_id: str, owner: str) -> None:
+    result = await auto_export(meeting_id, owner)
+    if result and result.get("status") in ("started", "failed"):
+        await send({"type": "notion_export", "meetingId": meeting_id, **result})
+
+
 class SummaryModelUnavailable(Exception):
     """기본·대체 모델이 모두 일시 거절(ServiceUnavailable/Throttling)을 반복했다."""
 
@@ -1993,6 +2006,11 @@ async def _stream_summary(
             done_payload["title"] = new_title
         await emit(done_payload)
         logger.info("[ws] summary done meeting_id=%s chars=%d", meeting_id, len(summary))
+        # 녹음 중 요약은 중간 결과라 저장하지 않는다. 끝난 뒤의 요약이 저장된다.
+        if not _is_recording(meeting_id):
+            task = asyncio.create_task(_auto_export_summary(send, meeting_id, item.get("userId", {}).get("S", "")))
+            _auto_exports.add(task)
+            task.add_done_callback(_auto_exports.discard)
         return summary
 
     except SummaryModelUnavailable as e:

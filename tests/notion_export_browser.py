@@ -58,12 +58,14 @@ async def check(browser, width):
                     state["exportContent"] = body["exportContent"]
                 if method == "PUT" and "exportKind" in body:
                     state["exportKind"] = body["exportKind"]
+                if method == "PUT" and "autoExport" in body:
+                    state["autoExport"] = body["autoExport"]
                 assert "targetUrl" not in body
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
                 result = dict(state["connection"])
                 if "exportPreference" in parse_qs(urlparse(route.request.url).query):
-                    result.update({key: state[key] for key in ("exportContent", "exportKind") if key in state})
+                    result.update({key: state[key] for key in ("exportContent", "exportKind", "autoExport") if key in state})
         elif path == "/me/notion/oauth":
             if method == "POST":
                 assert body["origin"] == BASE
@@ -236,14 +238,14 @@ async def check(browser, width):
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[1]["replace"] is True and saves[1]["kind"] == "toggle"
     assert "회의록 고유 본문" in saves[1]["markdown"] and "출시 연기" not in saves[1]["markdown"]
-    assert "[그림] 출시 일정표 — 검토 후 출시" in saves[1]["markdown"] and "12월 계획" in saves[1]["markdown"]
+    assert "출시 일정표" in saves[1]["markdown"] and "검토 후 출시" in saves[1]["markdown"] and "12월 계획" in saves[1]["markdown"]
     assert "<svg" not in saves[1]["markdown"]
     # 닫았다 열어도 진행 중인 저장을 이어서 보여 준다
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
-    await expect(dialog.get_by_label("토글로 접어서 추가")).to_be_checked()
+    await expect(dialog.get_by_label("펼쳐서 추가")).to_be_checked()  # 저장 창에서 고른 방식은 그때 한 번만 쓴다
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_text("찾는 페이지가 없나요?").click()
     await dialog.get_by_label("페이지나 블록 링크로 지정").fill(PAGE_URL + "#x")
@@ -272,11 +274,11 @@ async def check(browser, width):
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["scheduleEntryId"] == "event" and "targetUrl" not in saves[-1]
-    assert saves[-1]["kind"] == "page"
+    assert saves[-1]["kind"] == "inline"
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
     await dialog.get_by_role("button", name="바꾸기").click()
     await dialog.get_by_role("button", name="팀 회의록 오늘").click()
-    await expect(dialog.get_by_text("이 회의의 저장 위치 · ‘팀 회의록’ 페이지의 하위")).to_be_visible()
+    await expect(dialog.get_by_text("이 회의의 저장 위치 · ‘팀 회의록’ 페이지 맨 아래")).to_be_visible()
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 쓰는 중")).to_be_visible()
     assert saves[-1]["targetUrl"] == PAGE_URL and "scheduleEntryId" not in saves[-1]
@@ -291,20 +293,20 @@ async def check(browser, width):
     dialog = await open_export()
     await expect(dialog.get_by_role("radio", name="회의록", exact=True)).to_be_checked()
     await expect(dialog.get_by_text("아직 생성된 회의록이 없어요.")).to_be_visible()
-    await expect(dialog.get_by_label("새 하위 페이지로 만들기")).to_be_checked()
+    await expect(dialog.get_by_label("펼쳐서 추가")).to_be_checked()
     await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_disabled()
     await dialog.get_by_role("radio", name="요약", exact=True).check()
     await expect(dialog.get_by_role("button", name="Notion에 저장")).to_be_enabled()
     assert state["exportContent"] == "summary"
     await dialog.get_by_role("button", name="Notion에 저장").click()
     await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
-    assert saves[-1]["kind"] == "page" and "replace" not in saves[-1]
-    await dialog.get_by_label("펼쳐서 추가").check()
+    assert saves[-1]["kind"] == "inline" and "replace" not in saves[-1]
+    await dialog.get_by_label("새 하위 페이지로 만들기").check()
     await dialog.get_by_role("button", name="닫기").click()
     dialog = await open_export()
     await expect(dialog.get_by_role("radio", name="요약", exact=True)).to_be_checked()
     await expect(dialog.get_by_label("펼쳐서 추가")).to_be_checked()
-    assert state["exportKind"] == "inline"
+    assert "exportKind" not in state
     await dialog.get_by_role("button", name="닫기").click()
 
     await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()
@@ -316,7 +318,26 @@ async def check(browser, width):
     await settings.get_by_text("연결됨 · 우리 팀").scroll_into_view_if_needed()
     await expect(settings.get_by_role("button", name="허용할 페이지 변경")).to_be_visible()
     await expect(settings.get_by_label("Notion 페이지 검색")).to_have_count(0)
+    await expect(settings.get_by_label("펼쳐서 추가")).to_be_checked()
+    await settings.get_by_label("토글로 접어서 추가").check()
+    auto = settings.get_by_role("switch", name="요약이 만들어지면 자동 저장")
+    await expect(auto).to_have_attribute("aria-checked", "false")
+    await expect(auto).to_be_enabled()
+    await auto.click()
+    await expect(auto).to_have_attribute("aria-checked", "true")
+    await expect(auto).to_be_enabled()
+    assert state["exportKind"] == "toggle" and state["autoExport"] is True
+    await auto.scroll_into_view_if_needed()
     await shot("settings")
+    await settings.get_by_role("button", name="설정 닫기").click()
+    dialog = await open_export()
+    await expect(dialog.get_by_label("토글로 접어서 추가")).to_be_checked()
+    await shot("default-kind")
+    await dialog.get_by_role("button", name="닫기").click()
+    await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()
+    if width < 1024:
+        await page.get_by_role("button", name="전체 설정").click()
+    await settings.get_by_role("tab", name="계정·연결", exact=True).click()
     await settings.get_by_role("button", name="연결 해제").click()
     await expect(settings.get_by_role("button", name="Notion 연결하기")).to_be_visible()
     await settings.get_by_role("button", name="설정 닫기").click()

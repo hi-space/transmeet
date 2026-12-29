@@ -1,3 +1,4 @@
+import type { NotionAutoExport } from '@/types/notion'
 import type { MeetingPage } from '@/types/meeting'
 import type { MeetingSchedule } from '@/types/schedule'
 import type { SummaryStyle } from '@/lib/summaryStyles'
@@ -140,12 +141,7 @@ export interface RecoverAckServerMessage {
 
 // ─── 파일 가져오기 ────────────────────────────────────────────────────────────
 export type ImportPhase =
-  | 'uploading'
-  | 'reading'
-  | 'transcribing'
-  | 'translating'
-  | 'done'
-  | 'error'
+  'uploading' | 'reading' | 'transcribing' | 'translating' | 'done' | 'error'
 
 export interface ImportUploadUrlServerMessage {
   type: 'import_upload_url'
@@ -194,6 +190,7 @@ export interface MessagesClearedServerMessage {
 }
 
 export type WsServerMessage =
+  | ({ type: 'notion_export'; meetingId: string } & NotionAutoExport)
   | { type: 'schedule_updated'; meetingId: string; schedule?: MeetingSchedule }
   | { type: 'schedule_lookup'; meetingId: string; status: 'searching' | 'error' | 'waiting' }
   | MessagesClearedServerMessage
