@@ -148,15 +148,22 @@ def ddb_item_to_dict(item: Dict[str, Any]) -> Dict[str, Any]:
     return {k: _plain(_deserializer.deserialize(v)) for k, v in (item or {}).items()}
 
 
-def page_key(meeting_id: str, page_id: str) -> str:
-    return f"p/{meeting_id}/{page_id}.html"
+def is_shared(page: Dict[str, Any]) -> bool:
+    """링크로 열리는 페이지인지. `shared` 가 없는 기록은 비공개가 생기기 전에 공개된 페이지다."""
+    return page.get("shared") is not False
+
+
+def page_key(meeting_id: str, page_id: str, *, shared: bool = True) -> str:
+    """CloudFront 는 `p/` 만 내보낸다. 비공개 페이지와 공유한 페이지의 원본은 `drafts/` 에 있다."""
+    return f"{'p' if shared else 'drafts'}/{meeting_id}/{page_id}.html"
 
 
 async def unpublish_page(meeting_id: str, *, s3, ddb, bucket: str, pages_table: str, page_id: str) -> None:
     # S3 삭제가 실패하면 DynamoDB 는 건드리지 않는다 — 링크가 살아 있는데 "해제됨"으로 보이면 안 된다.
     # 간결판과 함께 발행한 시각판은 `<pageId>-full.html` 에 있다. 없던 페이지여도 S3 삭제는 성공한다.
-    for key in (page_key(meeting_id, f"{page_id}-full"), page_key(meeting_id, page_id)):
-        await s3.delete_object(Bucket=bucket, Key=key)
+    for shared in (True, False):
+        for name in (f"{page_id}-full", page_id):
+            await s3.delete_object(Bucket=bucket, Key=page_key(meeting_id, name, shared=shared))
     await ddb.delete_item(TableName=pages_table, Key={"meetingId": {"S": meeting_id}})
 
 
@@ -569,4 +576,4 @@ async def run_unpublish(send: Sender, meeting_id: str, *, deps: Optional[PageAge
         await emit("unpublished")
     except Exception:
         logger.exception("[page] unpublish failed meeting=%s", meeting_id)
-        await emit("error", error="공유 해제에 실패했습니다")
+        await emit("error", error="회의록을 삭제하지 못했습니다")

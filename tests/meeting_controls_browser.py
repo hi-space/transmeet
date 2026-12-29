@@ -351,9 +351,9 @@ async def scenario(browser, name, *, width, paused_end=False, disconnected=False
                 "generatedAt": "2026-10-29T00:00:00Z", "title": "자동 생성 회의록",
             }
             records["meeting-1"]["page"] = published
-            await page.route(published["url"], lambda route: route.fulfill(
-                content_type="text/html",
-                body="<!doctype html><html lang='ko'><title>회의록</title><h1>회의 결과</h1></html>",
+            await page.route("**/meetings/meeting-1/page?*", lambda route: route.fulfill(
+                content_type="application/json",
+                body=json.dumps({"html": "<!doctype html><html lang='ko'><title>회의록</title><h1>회의 결과</h1></html>"}),
             ))
             await page.evaluate("""published => {
               window.__recordingSockets.filter(s => s.readyState === 1).forEach(s =>

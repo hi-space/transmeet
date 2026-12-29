@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState, type Ref } from 'react'
-import { fetchPageHtml } from '@/lib/pageHtml'
+import { useEffect, useRef, useState, type Ref } from 'react'
+import { api } from '@/lib/api'
+import { isPageShared, privatePageUrls } from '@/lib/pageHtml'
 import { copyText } from '@/lib/clipboard'
 import {
   DEFAULT_PAGE_STYLE,
@@ -13,6 +14,7 @@ import {
 import type { MeetingPage } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
 import CopyButton from '@/components/CopyButton'
+import MeetingPagePreview from '@/components/MeetingPagePreview'
 
 export type PageGenStatus = 'idle' | 'generating' | 'error'
 
@@ -27,6 +29,7 @@ export interface PageGenState {
 export const PAGE_GEN_IDLE: PageGenState = { status: 'idle', log: [] }
 
 interface Props {
+  meetingId: string
   page?: MeetingPage
   gen: PageGenState
   pageStyle?: PageStyle // 회의에서 고른 값. 없으면 기본 스타일
@@ -39,7 +42,8 @@ interface Props {
   unpublishing?: boolean
   unpublishError?: string
   onGenerate: () => void
-  onUnpublish: () => void
+  onShare: (shared: boolean) => Promise<void>
+  onUnpublish: () => void // 회의록 삭제
   onClose?: () => void
   footerRef?: Ref<HTMLDivElement>
 }
@@ -61,6 +65,7 @@ const btnNeutral = 'ui-button ui-button-secondary'
 const btnPrimary = 'ui-button ui-button-primary'
 
 export default function MeetingPagePanel({
+  meetingId,
   page,
   gen,
   defaultStyle = DEFAULT_PAGE_STYLE,
@@ -73,6 +78,7 @@ export default function MeetingPagePanel({
   unpublishing = false,
   unpublishError,
   onGenerate,
+  onShare,
   onUnpublish,
   onClose,
   footerRef,
@@ -108,42 +114,75 @@ export default function MeetingPagePanel({
     }
   }
 
-  // 페이지 본문의 마크다운은 페이지가 보일 때 미리 만들어 둔다. iframe 은 sandbox 라 문서를 직접
-  // 읽을 수 없어 같은 오리진(/p/…) URL 을 다시 받아 변환한다. 클릭 시점에 fetch 를 await 하고
-  // 나서 클립보드에 쓰면 Safari 가 사용자 제스처 밖이라고 거부하므로, 클릭 핸들러는 await 없이
-  // 준비된 마크다운만 바로 쓴다.
-  const [markdown, setMarkdown] = useState<{
-    url: string
-    text?: string
+  // 본문은 보일 때 미리 받아 둔다. 클릭 시점에 fetch 를 await 하고 나서 클립보드에 쓰거나 새 탭을 열면
+  // Safari 가 사용자 제스처 밖이라고 거부하므로, 클릭 핸들러는 준비된 내용만 바로 쓴다.
+  const [loaded, setLoaded] = useState<{
+    pageId: string
+    brief?: string
+    full?: string
+    markdown?: string
     error?: string
   } | null>(null)
-  const [mdRetry, setMdRetry] = useState(0)
-  const pageUrl = page?.fullUrl ?? page?.url // 복사는 간결판이 아니라 전체 내용으로
+  const [retry, setRetry] = useState(0)
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const pageId = page?.pageId
+  const shared = !!page && isPageShared(page)
   useEffect(() => {
-    if (!pageUrl) {
-      setMarkdown(null)
-      return
-    }
+    const current = pageRef.current
+    if (!pageId || !current) return
     const ctrl = new AbortController()
-    setMarkdown({ url: pageUrl })
-    Promise.all([fetchPageHtml(pageUrl, ctrl.signal), import('@/lib/htmlToMarkdown')])
-      .then(([html, { htmlToMarkdown }]) => {
+    setLoaded({ pageId })
+    Promise.all([
+      api.meetings.pageHtml(meetingId, current, 'brief', ctrl.signal),
+      current.fullUrl
+        ? api.meetings.pageHtml(meetingId, current, 'full', ctrl.signal)
+        : Promise.resolve(undefined),
+      import('@/lib/htmlToMarkdown'),
+    ])
+      .then(([brief, full, { htmlToMarkdown }]) => {
         if (ctrl.signal.aborted) return
-        const text = htmlToMarkdown(html, new URL(pageUrl, window.location.href).href)
-        if (!text.trim()) throw new Error('회의록 내용이 비어 있습니다')
-        setMarkdown({ url: pageUrl, text })
+        // 그림은 원본 링크로 대신한다. 비공개 회의록에는 열 수 있는 링크가 없다. 복사는 전체 내용으로.
+        const source = shared ? (current.fullUrl ?? current.url) : undefined
+        setLoaded({ pageId, brief, full, markdown: htmlToMarkdown(full ?? brief, source) })
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return
-        console.error('Failed to load page as markdown:', err)
-        setMarkdown({ url: pageUrl, error: err instanceof Error ? err.message : String(err) })
+        console.error('Failed to load page:', err)
+        setLoaded({ pageId, error: err instanceof Error ? err.message : String(err) })
       })
     return () => ctrl.abort()
-  }, [pageUrl, mdRetry])
+  }, [meetingId, pageId, shared, retry])
 
-  const currentMarkdown = markdown?.url === pageUrl ? markdown : null
-  const markdownText = currentMarkdown?.text
-  const mdLoading = !markdownText && !currentMarkdown?.error
+  const content = loaded?.pageId === pageId ? loaded : null
+  const markdownText = content?.markdown
+
+  const openPrivateTab = () => {
+    if (!page || !content?.brief) return
+    const urls = privatePageUrls(page, content.brief, content.full)
+    window.open(urls[0], '_blank', 'noopener')
+    // 새 탭이 읽고, 간결판에서 전체 내용으로 넘어갈 시간을 둔다
+    setTimeout(() => urls.forEach((url) => URL.revokeObjectURL(url)), 10 * 60_000)
+  }
+
+  const [sharing, setSharing] = useState(false)
+  const [shareError, setShareError] = useState('')
+  const changeSharing = async (next: boolean) => {
+    setSharing(true)
+    setShareError('')
+    try {
+      await onShare(next)
+    } catch (err) {
+      console.error('Failed to change page sharing:', err)
+      setShareError(
+        next
+          ? '공유 링크를 만들지 못했습니다. 다시 시도해 주세요.'
+          : '공유를 해제하지 못했습니다. 링크가 아직 열릴 수 있으니 다시 시도해 주세요.'
+      )
+    } finally {
+      setSharing(false)
+    }
+  }
 
   const canGenerate = hasMessages && wsConnected && !generating && !isSavingStyle
 
@@ -180,24 +219,39 @@ export default function MeetingPagePanel({
         <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2.5 py-1.5">
           {page && !generating && (
             <>
-              <button
-                type="button"
-                onClick={handleShare}
-                title="회의록 공유"
-                className="ui-button ui-button-tinted gap-1.5 px-2"
-              >
-                <Icon name={copied ? 'check' : 'send'} className="h-3.5 w-3.5" />
-                {copied ? '링크 복사됨' : '공유'}
-              </button>
-              <CopyButton
-                key={page.url}
-                label="링크 복사"
-                title="회의록 링크 복사"
-                onCopy={() => copyText(page.url)}
-              />
+              {shared ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    title="회의록 공유"
+                    className="ui-button ui-button-tinted gap-1.5 px-2"
+                  >
+                    <Icon name={copied ? 'check' : 'send'} className="h-3.5 w-3.5" />
+                    {copied ? '링크 복사됨' : '공유'}
+                  </button>
+                  <CopyButton
+                    key={page.url}
+                    label="링크 복사"
+                    title="회의록 링크 복사"
+                    onCopy={() => copyText(page.url)}
+                  />
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void changeSharing(true)}
+                  disabled={sharing}
+                  title="링크가 있는 사람은 로그인 없이 볼 수 있게 합니다"
+                  className="ui-button ui-button-tinted gap-1.5 px-2"
+                >
+                  <Icon name="send" className="h-3.5 w-3.5" />
+                  {sharing ? '링크 만드는 중…' : '공유 링크 만들기'}
+                </button>
+              )}
               {markdownText ? (
                 <CopyButton
-                  key={`md-${pageUrl}`}
+                  key={`md-${pageId}`}
                   label="내용 복사하기"
                   title="회의록 전체 내용을 마크다운으로 복사"
                   onCopy={() => copyText(markdownText)}
@@ -205,29 +259,41 @@ export default function MeetingPagePanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setMdRetry((n) => n + 1)}
-                  disabled={mdLoading}
-                  aria-busy={mdLoading}
+                  onClick={() => setRetry((n) => n + 1)}
+                  disabled={!content?.error}
+                  aria-busy={!content?.error}
                   title={
-                    currentMarkdown?.error
-                      ? `회의록을 불러오지 못했습니다: ${currentMarkdown.error}`
+                    content?.error
+                      ? `회의록을 불러오지 못했습니다: ${content.error}`
                       : '복사할 내용 준비 중'
                   }
-                  className={`ui-button gap-1.5 px-2 ${currentMarkdown?.error ? 'text-red-600 dark:text-red-400' : ''}`}
+                  className={`ui-button gap-1.5 px-2 ${content?.error ? 'text-red-600 dark:text-red-400' : ''}`}
                 >
                   <Icon name="copy" className="h-3.5 w-3.5" />
-                  {currentMarkdown?.error ? '불러오기 실패 · 재시도' : '준비 중…'}
+                  {content?.error ? '불러오기 실패 · 재시도' : '준비 중…'}
                 </button>
               )}
-              <a
-                href={page.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="새 탭에서 열기"
-                className="ui-button ml-auto px-2"
-              >
-                새 탭<Icon name="arrowRight" className="h-3 w-3 -rotate-45" />
-              </a>
+              {shared ? (
+                <a
+                  href={page.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="새 탭에서 열기"
+                  className="ui-button ml-auto px-2"
+                >
+                  새 탭<Icon name="arrowRight" className="h-3 w-3 -rotate-45" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openPrivateTab}
+                  disabled={!content?.brief}
+                  title="새 탭에서 열기"
+                  className="ui-button ml-auto px-2"
+                >
+                  새 탭<Icon name="arrowRight" className="h-3 w-3 -rotate-45" />
+                </button>
+              )}
             </>
           )}
           {onClose && (
@@ -308,21 +374,29 @@ export default function MeetingPagePanel({
         )}
         {!generating && gen.status !== 'error' && page && (
           <>
-            <iframe
-              title="회의록 미리보기"
-              src={page.url}
-              sandbox=""
-              className="min-h-0 w-full flex-1 border-0 bg-white"
-            />
+            {content?.brief ? (
+              <MeetingPagePreview
+                key={page.pageId}
+                page={page}
+                brief={content.brief}
+                full={content.full}
+              />
+            ) : (
+              <div className="ui-empty">
+                <p role="status" className="text-sm text-muted">
+                  {content?.error ? '회의록을 불러오지 못했습니다.' : '회의록을 불러오는 중…'}
+                </p>
+              </div>
+            )}
             <div
               ref={footerRef}
               role="group"
               aria-label="회의록 작업"
               className="shrink-0 border-t border-subtle p-3"
             >
-              {unpublishError && (
+              {(shareError || unpublishError) && (
                 <p role="alert" className="mb-2 text-xs text-red-600 dark:text-red-400">
-                  {unpublishError}
+                  {shareError || unpublishError}
                 </p>
               )}
               {confirmRegen || confirmUnpublish ? (
@@ -330,8 +404,10 @@ export default function MeetingPagePanel({
                   {confirmRegen && stylePicker}
                   <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                     {confirmRegen
-                      ? '다시 만들면 기존 공유 링크는 만료됩니다.'
-                      : '이 회의록의 공유 링크를 삭제할까요?'}
+                      ? shared
+                        ? '다시 만들면 기존 공유 링크는 만료되고, 새 회의록은 비공개로 시작합니다.'
+                        : '지금 회의록은 새 회의록으로 바뀝니다.'
+                      : '이 회의록을 삭제할까요? 되돌릴 수 없습니다.'}
                   </p>
                   <div className="flex justify-end gap-1.5">
                     <button
@@ -366,7 +442,7 @@ export default function MeetingPagePanel({
                         disabled={unpublishing}
                         className={`${btn} bg-red-600 text-white hover:!bg-red-700 hover:!text-white`}
                       >
-                        공유 해제
+                        삭제
                       </button>
                     )}
                   </div>
@@ -376,6 +452,9 @@ export default function MeetingPagePanel({
                   <span className="text-[0.6875rem] text-muted">
                     {new Date(page.generatedAt).toLocaleDateString('ko-KR')} 생성
                     {page.style && ` · ${pageStyleLabel(page.style)}`}
+                    <span className="block">
+                      {shared ? '링크가 있으면 누구나 볼 수 있음' : '나만 볼 수 있음'}
+                    </span>
                   </span>
                   <div className="ml-auto flex gap-1">
                     <button
@@ -386,14 +465,25 @@ export default function MeetingPagePanel({
                     >
                       다시 만들기
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmUnpublish(true)}
-                      disabled={unpublishing}
-                      className="ui-button"
-                    >
-                      {unpublishing ? '해제 중…' : '공유 해제'}
-                    </button>
+                    {shared ? (
+                      <button
+                        type="button"
+                        onClick={() => void changeSharing(false)}
+                        disabled={sharing}
+                        className="ui-button"
+                      >
+                        {sharing ? '해제 중…' : '공유 해제'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmUnpublish(true)}
+                        disabled={unpublishing}
+                        className="ui-button"
+                      >
+                        {unpublishing ? '삭제 중…' : '삭제'}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

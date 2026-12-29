@@ -8,6 +8,7 @@ import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ses from 'aws-cdk-lib/aws-ses';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
@@ -47,6 +48,8 @@ const NOTION_FUNCTION = 'transmeet-notion';
 const NOTION_OAUTH_PREFIX = '/transmeet/notion';
 // 발행된 미팅 페이지 기록. 페이지 기록(수백 바이트)은 미팅 항목에 얹지 않고 별도 테이블에 둔다.
 const PAGES_TABLE = 'transmeet-pages';
+// 로그에 회의 내용이 섞여도 오래 남지 않게 한다
+const LOG_RETENTION = logs.RetentionDays.ONE_MONTH;
 const ROOT_DOMAIN = 'hi-yoo.com';
 const APP_DOMAIN = 'transmeet.hi-yoo.com';
 // 미팅 종료 메일 발신. hi-yoo.com 은 SES 도메인 identity(DKIM)로 인증한다.
@@ -94,6 +97,7 @@ export class TransmeetStack extends cdk.Stack {
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -119,6 +123,7 @@ export class TransmeetStack extends cdk.Stack {
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -126,6 +131,8 @@ export class TransmeetStack extends cdk.Stack {
       stream: dynamodb.StreamViewType.KEYS_ONLY,
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -133,6 +140,8 @@ export class TransmeetStack extends cdk.Stack {
     const tagRulesTable = new dynamodb.Table(this, 'ArchiveTagRules', {
       partitionKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -140,6 +149,7 @@ export class TransmeetStack extends cdk.Stack {
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'chunkId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
     // The pinned CDK L2 predates CloudFormation's VectorIndexes property.
@@ -162,6 +172,7 @@ export class TransmeetStack extends cdk.Stack {
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -172,6 +183,7 @@ export class TransmeetStack extends cdk.Stack {
       sortKey: { name: 'templateId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -181,6 +193,7 @@ export class TransmeetStack extends cdk.Stack {
       partitionKey: { name: 'userId', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -190,6 +203,7 @@ export class TransmeetStack extends cdk.Stack {
       partitionKey: { name: 'meetingId', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecovery: true,
+      deletionProtection: true,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
@@ -292,6 +306,7 @@ export class TransmeetStack extends cdk.Stack {
         sourceMap: false,
         externalModules: [],
       },
+      logRetention: LOG_RETENTION,
     };
 
     // ─── Lambda Functions (REST only) ───────────────────────────────────────────
@@ -322,6 +337,7 @@ export class TransmeetStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(10),
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
+      logRetention: LOG_RETENTION,
       environment: { ...archiveEnv, BEDROCK_MODEL_ID, TAG_MODEL_ID, TIDY_MODEL_ID },
     });
     meetingsTable.grant(vectorWorker, 'dynamodb:GetItem', 'dynamodb:Query');
@@ -339,6 +355,7 @@ export class TransmeetStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(28),
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
+      logRetention: LOG_RETENTION,
       environment: { ...archiveEnv, TIDY_MODEL_ID },
     });
     const embeddingArn = this.formatArn({ service: 'bedrock', account: '', resource: 'foundation-model', resourceName: EMBEDDING_MODEL });
@@ -473,6 +490,10 @@ export class TransmeetStack extends cdk.Stack {
     // /meetings/{id}/summary-style — selection is saved without invoking a model
     meetingResource.addResource('summary-style').addMethod('PUT', meetingsIntegration, authed);
     // /meetings/{id}/page-style — 다음 페이지(종료 시 자동 생성 포함)의 스타일
+    // /meetings/{id}/page — GET 본문 · PUT 공유 켜기/끄기
+    const meetingPageResource = meetingResource.addResource('page');
+    meetingPageResource.addMethod('GET', meetingsIntegration, authed);
+    meetingPageResource.addMethod('PUT', meetingsIntegration, authed);
     meetingResource.addResource('page-style').addMethod('PUT', meetingsIntegration, authed);
 
     // /tts
@@ -638,6 +659,9 @@ export class TransmeetStack extends cdk.Stack {
     pagesBucket.grantRead(oai);
     // 미팅 삭제(REST DELETE) 때 페이지 기록과 함께 발행된 HTML 도 지운다
     pagesBucket.grantDelete(lambdaRole);
+    // 소유자에게 본문을 주고(GET /page), 공유할 때 drafts/ → p/ 로 복사한다
+    pagesBucket.grantRead(lambdaRole);
+    pagesBucket.grantPut(lambdaRole);
     meetingsFn.addEnvironment('PAGES_BUCKET', pagesBucket.bucketName);
 
     // ─── Meeting audio bucket ──────────────────────────────────────────────────
@@ -705,6 +729,25 @@ export class TransmeetStack extends cdk.Stack {
       validation: acm.CertificateValidation.fromDns(hostedZone),
     });
 
+    // 모델이 쓴 글에 바깥 이미지가 섞여도 브라우저가 부르지 않게 한다(회의 내용을 주소에 실어 보내는 길).
+    // 스크립트·연결 대상은 제한하지 않는다 — 앱이 Cognito·API·기기 번역 모델 등 여러 곳에 연결한다.
+    const appHeadersPolicy = new cloudfront.ResponseHeadersPolicy(this, 'AppHeadersPolicy', {
+      comment: 'TransMeet app: no external images, no framing by other sites',
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy:
+            "img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+        strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(365), override: true },
+      },
+    });
+
     const distribution = new cloudfront.Distribution(
       this,
       'FrontendDistribution',
@@ -729,6 +772,7 @@ export class TransmeetStack extends cdk.Stack {
           viewerProtocolPolicy:
             cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: appHeadersPolicy,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
         },
         defaultRootObject: 'index.html',
@@ -1037,6 +1081,11 @@ export class TransmeetStack extends cdk.Stack {
     runtime.addDependency(webSearchTarget);
     runtime.node.addDependency(runtimeRole);
     const runtimeArn = runtime.attrAgentRuntimeArn;
+    // 로그 그룹은 Runtime 이 만든다. 보존 기간만 맞춘다.
+    new logs.LogRetention(this, 'MeetingPageRuntimeLogRetention', {
+      logGroupName: `/aws/bedrock-agentcore/runtimes/${runtime.attrAgentRuntimeId}-DEFAULT`,
+      retention: LOG_RETENTION,
+    });
 
     // ─── Task role: invoke the agent runtime + unpublish pages ────────────────
 
@@ -1118,7 +1167,7 @@ export class TransmeetStack extends cdk.Stack {
         COGNITO_USER_POOL_ID: userPool.userPoolId,
         COGNITO_CLIENT_ID: userPoolClient.userPoolClientId,
       },
-      logging: ecs.LogDrivers.awsLogs({ streamPrefix: 'transmeet-ws' }),
+      logging: ecs.LogDrivers.awsLogs({ streamPrefix: 'transmeet-ws', logRetention: LOG_RETENTION }),
     });
 
     // ─── Security Groups ────────────────────────────────────────────────────────

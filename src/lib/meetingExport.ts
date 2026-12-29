@@ -1,3 +1,4 @@
+import { isPageShared } from '@/lib/pageHtml'
 import type { Meeting, Message } from '@/types/meeting'
 import type { NotionExportContent } from '@/types/notion'
 
@@ -79,7 +80,7 @@ export function buildMeetingMarkdown({
   const title = meeting.title.trim() || '제목 없는 회의'
   const info = [
     started && `- 일시: ${started.date} ${started.time}`,
-    meeting.page?.url && `- 회의록: ${meeting.page.url}`,
+    meeting.page?.url && isPageShared(meeting.page) && `- 회의록: ${meeting.page.url}`,
   ].filter(Boolean)
   const sections: string[] = omitTitle ? [] : [`# ${title}`]
   if (info.length) sections.push(info.join('\n'))

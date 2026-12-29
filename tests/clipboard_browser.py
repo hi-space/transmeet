@@ -145,6 +145,11 @@ async def main():
                 result = MEETING
             elif method == "GET" and path == "/meetings/copy-meeting/messages":
                 result = {"messages": MEETING["messages"]}
+            elif method == "GET" and path == "/meetings/copy-meeting/page":
+                full = "version=full" in route.request.url
+                if full:
+                    await allow_page_body.wait()
+                result = {"html": full_html if full else "<!doctype html><p>간결판 미리보기</p>"}
             elif method == "POST" and path == "/meetings":
                 result = {"meetingId": "empty", "title": "빈 회의", "createdAt": MEETING["createdAt"],
                           "messageCount": 0, "messages": []}
@@ -155,18 +160,10 @@ async def main():
                 raise AssertionError(f"Unexpected API request: {method} {path}")
             await route.fulfill(content_type="application/json", body=json.dumps(result))
 
-        await page.route("**/__ui_api/**", route_api)
+        # 링크 복사는 미리보기 주소, 마크다운 복사는 전체 내용을 쓴다.
         allow_page_body = asyncio.Event()
         full_html = PAGE_HTML
-
-        async def full_page(route):
-            await allow_page_body.wait()
-            await route.fulfill(content_type="text/html", body=full_html)
-
-        await page.route("**/p/copy-page/", full_page)
-        # 링크 복사는 미리보기 주소, 마크다운 복사는 전체 내용(fullUrl)을 쓴다.
-        await page.route("**/p/copy-page/brief", lambda route: route.fulfill(
-            content_type="text/html", body="<!doctype html><p>간결판 미리보기</p>"))
+        await page.route("**/__ui_api/**", route_api)
         try:
             await page.goto(BASE + "/?meeting=copy-meeting", wait_until="domcontentloaded")
             await page.get_by_role("navigation", name="회의 기록").get_by_text(
@@ -194,7 +191,6 @@ async def main():
             tools = page.get_by_role("tablist", name="회의 도구")
             await tools.get_by_role("tab", name="회의록", exact=True).click()
             meeting_page = page.get_by_role("tabpanel", name="회의록", exact=True)
-            await expect(meeting_page.locator("iframe")).to_have_attribute("src", MEETING["page"]["url"])
             await expect(meeting_page.get_by_role("button", name="서식 복사", exact=True)).to_have_count(0)
             await expect(meeting_page.get_by_role("button", name="공유", exact=True)).to_be_visible()
             await expect(meeting_page.get_by_role("button", name="준비 중…")).to_be_disabled()
@@ -203,6 +199,7 @@ async def main():
             assert (await clipboard(page))["text/plain"] == MEETING["page"]["url"]
 
             allow_page_body.set()
+            await expect(meeting_page.frame_locator("iframe").get_by_text("간결판 미리보기")).to_be_visible()
             copy_content = meeting_page.get_by_role("button", name="내용 복사하기", exact=True)
             await copy_content.click()
             markdown = (await clipboard(page))["text/plain"]

@@ -70,5 +70,6 @@ export interface MeetingPage {
   generatedAt: string
   title?: string
   shareSummary?: string
+  shared?: boolean // false 면 나만 볼 수 있다. 비공개가 생기기 전 회의록에는 없고 공개된 상태다
   style?: string // 이 페이지를 만든 스타일. 스타일 도입 전 페이지에는 없다
 }

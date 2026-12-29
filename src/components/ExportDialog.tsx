@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Meeting } from '@/types/meeting'
 import type { NotionExportContent } from '@/types/notion'
 import { htmlToMarkdown } from '@/lib/htmlToMarkdown'
-import { fetchPageHtml } from '@/lib/pageHtml'
+import { api } from '@/lib/api'
 import {
   buildMeetingMarkdown,
   exportFileName,
@@ -30,7 +30,8 @@ interface Props {
 
 /** 요약·회의록·대화를 Markdown 파일이나 Notion 에 저장한다. */
 export default function ExportDialog({ meeting, mode, onNotionConnectionChange, onClose }: Props) {
-  const pageUrl = meeting.page?.fullUrl ?? meeting.page?.url // 간결판이 아니라 전체 내용을 저장한다
+  const meetingPage = meeting.page
+  const pageUrl = meetingPage?.fullUrl ?? meetingPage?.url // 간결판이 아니라 전체 내용을 저장한다
   const [includeTranscript, setIncludeTranscript] = useState(false)
   const hasSummary = !!meeting.summary?.trim()
   const [notionPreference, setNotionPreference] = useState<NotionExportContent>()
@@ -43,9 +44,10 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!exportPageUrl) return
+    if (!exportPageUrl || !meetingPage) return
     const controller = new AbortController()
-    fetchPageHtml(exportPageUrl, controller.signal)
+    api.meetings
+      .pageHtml(meeting.id, meetingPage, 'full', controller.signal)
       .then((html) => {
         if (!controller.signal.aborted) setPage({ url: exportPageUrl, text: htmlToMarkdown(html) })
       })
@@ -55,7 +57,8 @@ export default function ExportDialog({ meeting, mode, onNotionConnectionChange, 
         setPage({ url: exportPageUrl, failed: true })
       })
     return () => controller.abort()
-  }, [exportPageUrl])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 주소가 같으면 같은 회의록이다
+  }, [exportPageUrl, meeting.id])
 
   const pageLoading = !!exportPageUrl && page?.text === undefined && !page?.failed
   const excerpt = useMemo(

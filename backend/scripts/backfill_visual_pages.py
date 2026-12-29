@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.page_agent import (  # noqa: E402
     PageAgentDeps, check_meeting_id, ddb_item_to_dict, load_page, merge_messages,
-    page_key, run_page_generation,
+    is_shared, page_key, run_page_generation,
 )
 from app.message_store import load_messages  # noqa: E402
 
@@ -82,7 +82,7 @@ async def read_html(s3, bucket: str, meeting_id: str, page: dict | None) -> byte
     if not page:
         return b""
     try:
-        response = await s3.get_object(Bucket=bucket, Key=page_key(meeting_id, page["pageId"]))
+        response = await s3.get_object(Bucket=bucket, Key=page_key(meeting_id, page["pageId"], shared=is_shared(page)))
     except ClientError as exc:
         if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
             return b""

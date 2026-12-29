@@ -18,6 +18,8 @@ class GetCommand extends Command {}
 class PutCommand extends Command {}
 class DeleteCommand extends Command {}
 class DeleteObjectCommand extends Command {}
+class CopyObjectCommand extends Command {}
+class GetObjectCommand extends Command {}
 class QueryCommand extends Command {}
 class UpdateCommand extends Command {}
 class BatchGetCommand extends Command {}
@@ -32,7 +34,7 @@ const stored = [
   { meetingId: 'm1', sk: '2026-10-28T00:00:01Z#b', id: 'b', speaker: 's2', originalText: '네', translatedText: 'yes', detectedLanguage: 'ko', timestamp: '2026-10-28T00:00:01Z' },
 ]
 
-function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = false, updateError, queryGate, transactionError, existingNote } = {}) {
+function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = false, updateError, queryGate, transactionError, existingNote, s3Error } = {}) {
   const sent = []
   const ddb = {
     async send(command) {
@@ -68,7 +70,15 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
     '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, ConverseCommand: Command },
     '@aws-sdk/client-s3': {
-      S3Client: class { async send(command) { sent.push(command); return {} } },
+      S3Client: class {
+        async send(command) {
+          sent.push(command)
+          const error = s3Error?.(command)
+          if (error) throw error
+          return { Body: { transformToString: async () => `<p>${command.input.Key}</p>` } }
+        }
+      },
+      CopyObjectCommand, GetObjectCommand,
       DeleteObjectCommand,  DeleteObjectsCommand: Command, ListObjectsV2Command: Command,
     },
     crypto: { randomUUID: () => 'new-meeting' },
@@ -255,7 +265,7 @@ test('DELETE removes both the brief and the full meeting page', async () => {
     const { call, sent } = setup({ meetingItem: ownedMeeting(), existingNote: { meetingId: 'm1', pageId: 'pg' } })
     assert.equal((await call('DELETE', '/meetings/{id}')).statusCode, 204)
     const keys = sent.filter((c) => c instanceof DeleteObjectCommand && c.input.Bucket === 'pages').map((c) => c.input.Key)
-    assert.deepEqual(keys, ['p/m1/pg-full.html', 'p/m1/pg.html'])
+    assert.deepEqual(keys, ['p/m1/pg-full.html', 'p/m1/pg.html', 'drafts/m1/pg-full.html', 'drafts/m1/pg.html'])
   } finally {
     delete process.env.PAGES_BUCKET
   }
@@ -405,4 +415,78 @@ test('device translation fills only an owned, pending device subtitle and preser
   const other = setup({meetingItem: {...ownedMeeting(),userId:'another-user'}})
   assert.equal((await other.call('PUT', route, {body: JSON.stringify(input)})).statusCode, 404)
   assert.ok(!other.sent.some(c => c instanceof UpdateCommand))
+})
+
+const pageRecord = (extra) => ({ meetingId: 'm1', pageId: 'pg', url: 'https://x/p/m1/pg.html', fullUrl: 'https://x/p/m1/pg-full.html', ...extra })
+const pageCall = (record, options = {}) => {
+  process.env.PAGES_BUCKET = 'pages'
+  const app = setup({ meetingItem: ownedMeeting(), existingNote: record, ...options })
+  const keys = (type) => app.sent.filter((c) => c instanceof type).map((c) => c.input.Key)
+  return { ...app, keys, share: (shared, pageId = 'pg') => app.call('PUT', '/meetings/{id}/page', { body: JSON.stringify({ shared, pageId }) }) }
+}
+
+test('GET page returns the private copy to its owner, and the public copy of pages made before privacy', async () => {
+  const read = async (record, query) => {
+    const res = await pageCall(record).call('GET', '/meetings/{id}/page', { queryStringParameters: query })
+    return res.statusCode === 200 ? JSON.parse(res.body).html : res.statusCode
+  }
+  assert.equal(await read(pageRecord({ shared: false }), { pageId: 'pg' }), '<p>drafts/m1/pg.html</p>')
+  assert.equal(await read(pageRecord({ shared: false }), { version: 'full' }), '<p>drafts/m1/pg-full.html</p>')
+  assert.equal(await read(pageRecord(), null), '<p>p/m1/pg.html</p>')
+  assert.equal(await read(pageRecord({ fullUrl: undefined }), { version: 'full' }), '<p>p/m1/pg.html</p>')
+  assert.equal(await read(pageRecord(), { pageId: 'older' }), 404)
+  assert.equal(await read(undefined, null), 404)
+})
+
+test("another user can neither read nor share someone's page", async () => {
+  const { call, share, sent } = pageCall(pageRecord({ shared: false }), { meetingItem: { meetingId: 'm1', userId: 'other' } })
+  assert.equal((await call('GET', '/meetings/{id}/page')).statusCode, 404)
+  assert.equal((await share(true)).statusCode, 404)
+  assert.deepEqual([...new Set(sent.map((c) => c.constructor.name))], ['GetCommand'])
+})
+
+test('sharing publishes both files, and stopping removes them from the public path', async () => {
+  const on = pageCall(pageRecord({ shared: false }))
+  const res = await on.share(true)
+  assert.equal(JSON.parse(res.body).page.shared, true)
+  assert.deepEqual(on.keys(CopyObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
+  assert.deepEqual(on.keys(DeleteObjectCommand), [])
+
+  // 비공개가 생기기 전 페이지는 원본을 남기고 링크만 끊는다
+  const off = pageCall(pageRecord())
+  assert.equal(JSON.parse((await off.share(false)).body).page.shared, false)
+  assert.deepEqual(off.keys(CopyObjectCommand), ['drafts/m1/pg-full.html', 'drafts/m1/pg.html'])
+  assert.deepEqual(off.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
+})
+
+test('a failed or outdated share leaves nothing public', async () => {
+  const copyFails = pageCall(pageRecord({ shared: false }), {
+    s3Error: (c) => c instanceof CopyObjectCommand && c.input.Key === 'p/m1/pg.html' && new Error('s3'),
+  })
+  assert.equal((await copyFails.share(true)).statusCode, 500)
+  assert.deepEqual(copyFails.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
+  assert.ok(!copyFails.sent.some((c) => c instanceof UpdateCommand))
+
+  const replaced = pageCall(pageRecord({ shared: false }), {
+    updateError: Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' }),
+  })
+  assert.equal((await replaced.share(true)).statusCode, 409)
+  assert.deepEqual(replaced.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
+
+  const other = pageCall(pageRecord({ shared: false }))
+  assert.equal((await other.share(true, 'older')).statusCode, 409)
+  assert.equal((await other.share('yes')).statusCode, 400)
+  assert.deepEqual(other.keys(CopyObjectCommand), [])
+})
+
+test('unsharing reports failure while the link still opens, and can be retried', async () => {
+  const stuck = pageCall(pageRecord(), { s3Error: (c) => c instanceof DeleteObjectCommand && new Error('s3') })
+  assert.equal((await stuck.share(false)).statusCode, 500)
+  assert.ok(!stuck.sent.some((c) => c instanceof UpdateCommand))
+
+  const retry = pageCall(pageRecord({ shared: true }), {
+    s3Error: (c) => c instanceof CopyObjectCommand && Object.assign(new Error('gone'), { name: 'NoSuchKey' }),
+  })
+  assert.equal((await retry.share(false)).statusCode, 200)
+  assert.deepEqual(retry.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
 })

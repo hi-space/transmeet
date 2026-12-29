@@ -24,9 +24,7 @@ export const IMPORT_ACCEPT =
   '.txt,.md,.srt,.vtt,.mp3,.m4a,.mp4,.wav,.flac,.ogg,.webm,.amr,text/plain,audio/*'
 
 type ImportServerMessage =
-  | ImportUploadUrlServerMessage
-  | ImportStatusServerMessage
-  | ImportMessageServerMessage
+  ImportUploadUrlServerMessage | ImportStatusServerMessage | ImportMessageServerMessage
 
 interface Options {
   /** WS 로 액션을 보낸다. 연결이 없으면 false */

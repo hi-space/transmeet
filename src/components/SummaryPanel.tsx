@@ -195,7 +195,13 @@ export default function SummaryPanel({
             <span>· {summaryStyleLabel(summaryGeneratedStyle, summaryGeneratedLabel)}</span>
           </div>
           <div className="summary-prose prose max-w-none break-words text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>{summary}</ReactMarkdown>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm, remarkLineBreaks]}
+              // 모델이 쓴 바깥 이미지 주소를 부르지 않는다
+              components={{ img: ({ alt }) => <>{alt}</> }}
+            >
+              {summary}
+            </ReactMarkdown>
             {isSummarizing && (
               <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse rounded-sm bg-accent-500" />
             )}

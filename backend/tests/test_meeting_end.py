@@ -618,3 +618,17 @@ async def test_audio_and_email_marks_on_deleted_meeting_only_warn(env, caplog):
     # 이미 지워진 회의에 구간마다 다시 쓰지 않는다
     await ws_handler._mark_has_audio("m1")
     assert len(env["ddb"].updates) == 3
+
+
+@pytest.mark.parametrize("shared, linked", [({}, True), ({"shared": True}, True), ({"shared": False}, False)])
+async def test_end_email_links_only_shared_pages(monkeypatch, shared, linked):
+    async def load(*_):
+        return {**PAGE, **shared}
+
+    @asynccontextmanager
+    async def client():
+        yield None
+
+    monkeypatch.setattr(ws_handler, "load_page", load)
+    monkeypatch.setattr(ws_handler, "dynamodb_client", client)
+    assert await ws_handler._email_page_url("m1") == (PAGE["url"] if linked else None)

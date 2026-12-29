@@ -86,6 +86,7 @@ from .page_agent import (
     check_meeting_id,
     is_transient_agent_error,
     load_page,
+    is_shared,
     page_status_event,
     run_unpublish,
     start_page_generation,
@@ -2105,11 +2106,11 @@ async def _release_email_send(meeting_id: str) -> None:
 
 
 async def _email_page_url(meeting_id: str) -> Optional[str]:
-    """Only link a published page; optional page lookup must not block the summary email."""
+    """Only link a shared page (a private one opens from the meeting screen); optional page lookup must not block the summary email."""
     try:
         async with dynamodb_client() as ddb:
             page = await load_page(ddb, config.PAGES_TABLE, meeting_id)
-        url = page.get("url") if page else None
+        url = page.get("url") if page and is_shared(page) else None
         return url if isinstance(url, str) else None
     except Exception:
         logger.warning("[mail] page lookup failed meeting_id=%s", meeting_id, exc_info=True)

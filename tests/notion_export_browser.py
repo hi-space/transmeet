@@ -139,7 +139,8 @@ async def check(browser, width):
         "<main><p>회의록 고유 본문</p><figure><svg><title>출시 일정표</title>"
         "<desc>검토 후 출시</desc></svg><figcaption>12월 계획</figcaption></figure></main>"
     )
-    await page.route("**/p/full", lambda route: route.fulfill(content_type="text/html", body=minutes_html))
+    await page.route("**/__ui_api/meetings/*/page?*", lambda route: route.fulfill(
+        content_type="application/json", body=json.dumps({"html": minutes_html})))
     await context.route("https://api.notion.com/**", consent)
     await page.goto(BASE + "/?meeting=m1&from=archive", wait_until="domcontentloaded", timeout=60_000)
     await expect(page.get_by_role("tabpanel", name="요약", exact=True)).to_contain_text("출시 연기")

@@ -48,6 +48,7 @@ class PublishedPage:
     title: str
     share_summary: str
     full_url: Optional[str] = None  # 간결판과 함께 발행한 시각판. 앱의 복사·내보내기가 읽는다
+    shared: bool = False  # 새 페이지는 비공개로 시작한다. 이 값이 없는 예전 기록은 공개된 페이지다
     style: Optional[str] = None  # 만든 방식(visual·business). 앱이 다시 만들 때 고른 값으로 보여준다
 
     def to_item(self) -> Dict[str, Any]:
@@ -58,6 +59,7 @@ class PublishedPage:
             "generatedAt": self.generated_at,
             "title": self.title,
             "shareSummary": self.share_summary,
+            "shared": self.shared,
             **({"fullUrl": self.full_url} if self.full_url else {}),
             **({"style": self.style} if self.style else {}),
         }
@@ -68,13 +70,20 @@ def page_style(html: str) -> Optional[str]:
     return m[1].removesuffix("-brief") if m else None
 
 
-def page_key(meeting_id: str, page_id: str) -> str:
-    return f"p/{meeting_id}/{page_id}.html"
+# CloudFront 는 `p/` 만 내보낸다. 새 페이지는 `drafts/` 에 두고, 소유자가 공유하면 meetings Lambda 가 `p/` 로 복사한다.
+DRAFT_PREFIX = "drafts"
+PUBLIC_PREFIX = "p"
+
+
+def draft_keys(meeting_id: str, page_id: str) -> List[str]:
+    """간결판(또는 하나뿐인 페이지)과 시각판."""
+    return [f"{DRAFT_PREFIX}/{meeting_id}/{name}.html" for name in (page_id, f"{page_id}-full")]
 
 
 def page_keys(meeting_id: str, page_id: str) -> List[str]:
-    """한 페이지가 차지할 수 있는 객체 전부. 간결판이 없던 페이지는 `-full` 이 없지만 S3 삭제는 없는 키도 성공한다."""
-    return [page_key(meeting_id, page_id), page_key(meeting_id, f"{page_id}-full")]
+    """한 페이지가 차지할 수 있는 객체 전부(공개본 먼저). S3 삭제는 없는 키도 성공한다."""
+    drafts = draft_keys(meeting_id, page_id)
+    return [k.replace(DRAFT_PREFIX, PUBLIC_PREFIX, 1) for k in drafts] + drafts
 
 
 def page_record(meeting_id: str, page: PublishedPage) -> Dict[str, Any]:
@@ -116,7 +125,7 @@ def publish_html(
     pages_table: str,
     max_bytes: int,
 ) -> PublishedPage:
-    """Upload `html` and record the page. `table` is the meetings table (existence check only),
+    """Upload `html` privately and record the page. `table` is the meetings table (existence check only),
     `pages_table` holds the record. Replaces and deletes the meeting's previous page.
 
     With `full_html`, `html` is the brief page and opens first; the full page sits next to it at
@@ -137,8 +146,9 @@ def publish_html(
     previous_page_id = previous.get("pageId") if isinstance(previous.get("pageId"), str) else None
 
     page_id = secrets.token_urlsafe(16)
-    keys = page_keys(meeting_id, page_id)
-    url, full_url = (f"{base_url.rstrip('/')}/{k.removeprefix('p/')}" for k in keys)
+    keys = draft_keys(meeting_id, page_id)
+    # 공유하면 열릴 주소. 그 전에는 이 주소에 아무것도 없다.
+    url, full_url = (f"{base_url.rstrip('/')}/{k.removeprefix(DRAFT_PREFIX + '/')}" for k in keys)
 
     def remove(targets: List[str], what: str) -> None:
         for key in targets:

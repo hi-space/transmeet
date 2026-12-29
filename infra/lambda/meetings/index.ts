@@ -11,7 +11,7 @@ import {
   TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb'
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
-import { S3Client, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import { S3Client, CopyObjectCommand, GetObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { randomUUID } from 'crypto'
 import { callerId, ownsMeeting } from '../shared/owner'
 import {
@@ -82,6 +82,7 @@ interface PageRecord {
   shareSummary?: string
   fullUrl?: string
   style?: string
+  shared?: boolean // 없으면 비공개가 생기기 전에 공개된 페이지
   generatedAt?: string
   updatedAt?: string
 }
@@ -90,6 +91,79 @@ async function loadPage(meetingId: string): Promise<PageRecord | undefined> {
   const result = await ddb.send(new GetCommand({ TableName: PAGES_TABLE, Key: { meetingId } }))
   const item = result.Item as PageRecord | undefined
   return item?.pageId ? item : undefined
+}
+
+// CloudFront 는 `p/` 만 내보낸다. 에이전트는 `drafts/` 에 만들고, 공유하면 `p/` 로 복사한다.
+type PageFolder = 'drafts' | 'p'
+const isShared = (page: PageRecord) => page.shared !== false
+const pageKey = (folder: PageFolder, page: PageRecord, full = false) =>
+  `${folder}/${page.meetingId}/${page.pageId}${full ? '-full' : ''}.html`
+
+const isMissingObject = (err: unknown) =>
+  err instanceof Error && ['NoSuchKey', 'NotFound'].includes(err.name)
+
+async function deletePageFiles(page: PageRecord, folder: PageFolder): Promise<void> {
+  // 간결판과 시각판. 없는 키를 지워도 S3 는 성공한다.
+  for (const full of [true, false]) {
+    await s3.send(
+      new DeleteObjectCommand({ Bucket: process.env.PAGES_BUCKET, Key: pageKey(folder, page, full) })
+    )
+  }
+}
+
+async function copyPageFiles(page: PageRecord, from: PageFolder, to: PageFolder): Promise<void> {
+  for (const full of page.fullUrl ? [true, false] : [false]) {
+    await s3.send(
+      new CopyObjectCommand({
+        Bucket: process.env.PAGES_BUCKET,
+        CopySource: `${process.env.PAGES_BUCKET}/${pageKey(from, page, full)}`,
+        Key: pageKey(to, page, full),
+      })
+    )
+  }
+}
+
+/** 공유 상태를 바꾼다. 그사이 페이지가 다시 만들어졌거나 지워졌으면 false. */
+async function setPageShared(page: PageRecord, shared: boolean): Promise<boolean> {
+  if (shared) {
+    try {
+      await copyPageFiles(page, 'drafts', 'p')
+    } catch (err) {
+      await deletePageFiles(page, 'p') // 하나만 복사된 채 열려 있지 않게
+      throw err
+    }
+  } else {
+    try {
+      await copyPageFiles(page, 'p', 'drafts') // 예전 페이지는 공개본뿐이다
+    } catch (err) {
+      // 지우다 실패해 다시 시도하는 경우. 원본은 이미 drafts 에 있다.
+      if (!isMissingObject(err)) throw err
+    }
+    // 링크를 먼저 끊는다. 실패하면 "공유 중"으로 남아 다시 시도할 수 있다.
+    await deletePageFiles(page, 'p')
+  }
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: PAGES_TABLE,
+        Key: { meetingId: page.meetingId },
+        UpdateExpression: 'SET shared = :shared, updatedAt = :now',
+        ConditionExpression: 'pageId = :pageId',
+        ExpressionAttributeValues: {
+          ':shared': shared,
+          ':now': new Date().toISOString(),
+          ':pageId': page.pageId,
+        },
+      })
+    )
+    return true
+  } catch (err) {
+    // 비공개로 기록된 채 링크만 열려 있으면 안 된다
+    if (shared) await deletePageFiles(page, 'p')
+    if (!isConditionFailed(err)) throw err
+    if (!shared) await deletePageFiles(page, 'drafts')
+    return false
+  }
 }
 
 // 응답의 `page` 는 프런트의 MeetingPage 모양(pageId·url·fullUrl·title·shareSummary·generatedAt)이다.
@@ -213,6 +287,24 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
         if (meetingId && resource.endsWith('/messages')) {
           // GET /meetings/{id}/messages — 대화만. 소유권은 위 ownsMeeting 이 확인했다.
           return respond(200, { messages: await loadMessages(ddb, meetingId) })
+        }
+        if (meetingId && resource.endsWith('/page')) {
+          // GET /meetings/{id}/page — 소유자에게 회의록 본문을 준다. 비공개 페이지는 이 길로만 열린다.
+          const page = await loadPage(meetingId)
+          const { pageId, version } = event.queryStringParameters ?? {}
+          if (!page || (pageId && pageId !== page.pageId)) return respond(404, { error: 'Page not found' })
+          try {
+            const object = await s3.send(
+              new GetObjectCommand({
+                Bucket: process.env.PAGES_BUCKET,
+                Key: pageKey(isShared(page) ? 'p' : 'drafts', page, version === 'full' && !!page.fullUrl),
+              })
+            )
+            return respond(200, { html: await object.Body!.transformToString('utf-8') })
+          } catch (err) {
+            if (isMissingObject(err)) return respond(404, { error: 'Page not found' })
+            throw err
+          }
         }
         if (meetingId) {
           // ?messages=0 이면 대화를 빼고 돌려준다. 프런트가 요약을 먼저 띄우고 대화는
@@ -552,6 +644,25 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
           return respond(200, { meetingId, tags })
         }
+        if (meetingId && resource.endsWith('/page')) {
+          let input: { shared?: unknown; pageId?: unknown } | null
+          try {
+            input = JSON.parse(event.body ?? '{}')
+          } catch {
+            return respond(400, { error: 'Invalid request body' })
+          }
+          if (typeof input?.shared !== 'boolean' || typeof input.pageId !== 'string') {
+            return respond(400, { error: 'Invalid page sharing' })
+          }
+          const page = await loadPage(meetingId)
+          if (!page) return respond(404, { error: 'Page not found' })
+          // 화면에 보이던 것과 다른 회의록을 공개하지 않는다
+          if (page.pageId !== input.pageId) return respond(409, { error: 'Page changed' })
+          if (isShared(page) !== input.shared && !(await setPageShared(page, input.shared))) {
+            return respond(409, { error: 'Page changed' })
+          }
+          return respond(200, { page: toMeetingPage({ ...page, shared: input.shared }) })
+        }
         if (resource.endsWith('/page-style')) {
           if (!meetingId) return respond(400, { error: 'Missing meeting id' })
           let pageStyle: unknown
@@ -622,12 +733,8 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
         // 페이지 기록과 발행된 HTML 도 함께 지운다. S3 삭제가 실패하면 기록은 남겨 링크가 보이게 둔다.
         const page = await loadPage(meetingId)
         if (page && process.env.PAGES_BUCKET) {
-          // 간결판(<pageId>.html)과 시각판(<pageId>-full.html). 없는 키를 지워도 S3 는 성공한다.
-          for (const name of [`${page.pageId}-full`, page.pageId]) {
-            await s3.send(
-              new DeleteObjectCommand({ Bucket: process.env.PAGES_BUCKET, Key: `p/${meetingId}/${name}.html` })
-            )
-          }
+          await deletePageFiles(page, 'p')
+          await deletePageFiles(page, 'drafts')
         }
         if (page) {
           await ddb.send(new DeleteCommand({ TableName: PAGES_TABLE, Key: { meetingId } }))

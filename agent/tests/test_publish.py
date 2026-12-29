@@ -1,7 +1,7 @@
 import pytest
 from botocore.exceptions import ClientError
 
-from runtime.publish import BRIEF_URL, FULL_URL, PublishError, ddb_item_to_dict, page_key, page_keys, publish_html
+from runtime.publish import BRIEF_URL, FULL_URL, PublishError, ddb_item_to_dict, draft_keys, page_keys, publish_html
 
 from validator_corpus import SECTIONS
 
@@ -70,8 +70,9 @@ def test_publish_uploads_html_and_records_page():
     s3, ddb = FakeS3(), FakeDDB()
     page = pub("m1", s3, ddb)
     assert len(page.page_id) >= 16
-    key = page_key("m1", page.page_id)
-    assert key == f"p/m1/{page.page_id}.html"
+    key = draft_keys("m1", page.page_id)[0]
+    assert key == f"drafts/m1/{page.page_id}.html"  # 공유 전에는 CloudFront 가 내보내는 p/ 에 없다
+    assert ddb.pages["m1"]["shared"] == {"BOOL": False} and page.to_item()["shared"] is False
     put = s3.objects[key]
     assert put["Bucket"] == "pages" and put["ContentType"] == "text/html; charset=utf-8"
     assert put["CacheControl"] == "no-cache"
@@ -91,8 +92,8 @@ def test_publish_twice_replaces_previous_object():
     first = pub("m1", s3, ddb)
     second = pub("m1", s3, ddb)
     assert first.page_id != second.page_id
-    assert page_key("m1", first.page_id) in s3.deleted
-    assert list(s3.objects) == [page_key("m1", second.page_id)]
+    assert draft_keys("m1", first.page_id)[0] in s3.deleted
+    assert list(s3.objects) == [draft_keys("m1", second.page_id)[0]]
     assert ddb.pages["m1"]["pageId"]["S"] == second.page_id
 
 
@@ -125,7 +126,7 @@ def test_publish_deletes_previous_page_recorded_in_pages_table():
     check = ddb.transacts[0]["TransactItems"][0]["ConditionCheck"]
     assert check["ConditionExpression"] == "attribute_exists(meetingId)" and check["Key"] == {"meetingId": {"S": "m1"}}
     assert s3.deleted == page_keys("m1", "current")
-    assert list(s3.objects) == [page_key("m1", page.page_id)]
+    assert list(s3.objects) == [draft_keys("m1", page.page_id)[0]]
 
 
 def test_publish_for_missing_meeting_rolls_back_upload():
@@ -133,7 +134,7 @@ def test_publish_for_missing_meeting_rolls_back_upload():
     with pytest.raises(PublishError) as ei:
         pub("ghost", s3, ddb)
     assert ei.value.errors == ["meeting not found"]
-    assert not s3.objects and len(s3.deleted) == 2 and s3.deleted[0].startswith("p/ghost/")
+    assert not s3.objects and len(s3.deleted) == 2 and s3.deleted[0].startswith("drafts/ghost/")
 
 
 def test_publish_ddb_failure_rolls_back_upload_and_reraises():
@@ -164,14 +165,14 @@ def test_ddb_item_to_dict():
 def test_publish_puts_brief_first_and_links_the_two_pages():
     s3, ddb = FakeS3(), FakeDDB(page_id="old")
     page = pub("m1", s3, ddb, html=good_html(f'<a href="{FULL_URL}">자세히</a>'), full_html=good_html(f'<a href="{BRIEF_URL}">간결히</a>'))
-    brief_key, full_key = page_keys("m1", page.page_id)
-    assert set(s3.objects) == {brief_key, full_key} and full_key == f"p/m1/{page.page_id}-full.html"
+    brief_key, full_key = draft_keys("m1", page.page_id)
+    assert set(s3.objects) == {brief_key, full_key} and full_key == f"drafts/m1/{page.page_id}-full.html"
     full_url = f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}-full.html"
     assert page.url == f"https://transmeet.hi-yoo.com/p/m1/{page.page_id}.html"
     assert ddb.pages["m1"]["fullUrl"]["S"] == full_url == page.to_item()["fullUrl"]
     assert f'href="{full_url}"' in s3.objects[brief_key]["Body"].decode()
     assert f'href="{page.url}"' in s3.objects[full_key]["Body"].decode()
-    assert {"p/m1/old.html", "p/m1/old-full.html"} <= set(s3.deleted)  # 이전 페이지는 둘 다 지운다
+    assert set(s3.deleted) == {f"{d}/m1/{n}.html" for d in ("p", "drafts") for n in ("old", "old-full")}  # 이전 페이지는 공개본까지 지운다
 
 
 def test_publish_rolls_back_both_pages():

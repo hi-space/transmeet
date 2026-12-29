@@ -1628,7 +1628,7 @@ export default function Home() {
           setUnpublishState({
             meetingId: targetId,
             status: 'error',
-            error: msg.error ?? '공유 해제에 실패했습니다',
+            error: msg.error ?? '회의록을 삭제하지 못했습니다',
           })
         } else if (msg.phase === 'status' || msg.phase === 'delta') {
           if (msg.started) {
@@ -2665,6 +2665,19 @@ export default function Home() {
       }
     },
     [activeMeetingId, pageStyleSaving]
+  )
+
+  const handleSharePage = useCallback(
+    async (shared: boolean) => {
+      const meetingId = activeMeetingId
+      const pageId = meetingsRef.current.find((m) => m.id === meetingId)?.page?.pageId
+      if (!meetingId || !pageId) return
+      const { page } = await api.meetings.sharePage(meetingId, pageId, shared)
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === meetingId && m.page?.pageId === pageId ? { ...m, page } : m))
+      )
+    },
+    [activeMeetingId]
   )
 
   const handleUnpublishPage = useCallback(() => {
@@ -3713,6 +3726,7 @@ export default function Home() {
                     ) : (
                       <MeetingPagePanel
                         key={activeMeetingId}
+                        meetingId={activeMeetingId}
                         footerRef={pageFooterRef}
                         page={activeMeeting?.page}
                         gen={pageGen}
@@ -3734,6 +3748,7 @@ export default function Home() {
                             : undefined
                         }
                         onGenerate={handleGeneratePage}
+                        onShare={handleSharePage}
                         onUnpublish={handleUnpublishPage}
                       />
                     )}

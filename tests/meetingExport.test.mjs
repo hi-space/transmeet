@@ -129,3 +129,11 @@ test('Notion gets the body without the title, and the transcript separately', ()
     '- **10:05** We ship Friday.\n  금요일에 출시합니다.\n- **10:05 · 메모** 메모'
   )
 })
+
+test('a private meeting page leaves no link in the exported file', () => {
+  const options = { pageMarkdown: '본문', includeTranscript: false }
+  const page = { pageId: 'p', url: 'https://example.com/p/1', generatedAt: '' }
+  const markdown = (shared) => buildMeetingMarkdown({ ...options, meeting: { title: 'a', startedAt: '', messages: [], page: { ...page, shared } } })
+  assert.doesNotMatch(markdown(false), /example\.com/)
+  assert.match(markdown(true), /example\.com/)
+})

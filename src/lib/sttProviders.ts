@@ -14,14 +14,7 @@ export type SttChunkSeconds = (typeof STT_CHUNK_SECONDS)[number]
 export interface SttStatus {
   provider: SttProvider
   status:
-    | 'checking'
-    | 'sleeping'
-    | 'starting'
-    | 'ready'
-    | 'cooling'
-    | 'unavailable'
-    | 'error'
-    | 'unknown'
+    'checking' | 'sleeping' | 'starting' | 'ready' | 'cooling' | 'unavailable' | 'error' | 'unknown'
   managed?: boolean
   instances?: number
   currentCopies?: number

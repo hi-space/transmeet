@@ -364,6 +364,25 @@ export const api = {
           signal: AbortSignal.timeout(15_000),
         }
       ),
+    /** 회의록 본문. 비공개 회의록은 로그인한 소유자만 이 길로 읽는다. */
+    pageHtml: async (
+      id: string,
+      page: MeetingPage,
+      version: 'brief' | 'full',
+      signal?: AbortSignal
+    ) =>
+      (
+        await apiFetch<{ html: string }>(
+          `/meetings/${id}/page?${new URLSearchParams({ pageId: page.pageId, version })}`,
+          { signal }
+        )
+      ).html,
+    sharePage: (id: string, pageId: string, shared: boolean) =>
+      apiFetch<{ page: MeetingPage }>(`/meetings/${id}/page`, {
+        method: 'PUT',
+        body: JSON.stringify({ pageId, shared }),
+        signal: AbortSignal.timeout(20_000),
+      }),
     updatePageStyle: (id: string, pageStyle: PageStyle) =>
       apiFetch<{ meetingId: string; pageStyle: PageStyle }>(`/meetings/${id}/page-style`, {
         method: 'PUT',

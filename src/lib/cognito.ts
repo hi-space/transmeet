@@ -7,8 +7,7 @@ import {
 } from 'amazon-cognito-identity-js'
 
 export type SignInResult =
-  | { type: 'success'; user: CognitoUser }
-  | { type: 'newPasswordRequired'; user: CognitoUser }
+  { type: 'success'; user: CognitoUser } | { type: 'newPasswordRequired'; user: CognitoUser }
 
 let _pool: CognitoUserPool | null = null
 
