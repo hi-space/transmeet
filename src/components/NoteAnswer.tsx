@@ -47,15 +47,13 @@ export default function NoteAnswer({ note, messages, onOpenUtterance }: Props) {
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkLineBreaks]}
           components={{
+            // 바깥 글을 읽고 쓴 답이라, 숨은 지시로 넣은 이미지·링크가 회의 내용을 내보낼 수 있다.
+            // 이미지는 불러오지 않고, 링크는 서버가 확인한 근거 번호만 연다.
+            img: ({ alt }) => <>{alt}</>,
             a: ({ href, children }) => {
               const number = Number(href?.match(/^#cite-(\d+)$/)?.[1])
               const source = sources[number - 1]
-              if (!source)
-                return (
-                  <a href={href} target="_blank" rel="noopener noreferrer">
-                    {children}
-                  </a>
-                )
+              if (!source) return <>{children}</>
               const label = source.kind === 'web' ? source.title : source.text
               return (
                 <button

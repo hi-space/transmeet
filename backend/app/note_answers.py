@@ -8,7 +8,7 @@ import json
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 
 from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import ClientError
@@ -131,14 +131,18 @@ def resolve_citations(answer: str, sources: Dict[str, dict]) -> Tuple[str, List[
     return text, [sources[ref] for ref in order]
 
 
-async def _look_up(name: str, args: dict, sources: Dict[str, dict]) -> dict:
+async def _look_up(name: str, args: dict, sources: Dict[str, dict], readable: Set[str]) -> dict:
     """도구를 부르고 결과에 번호를 붙인다. 같은 주소는 처음 번호를 다시 쓴다. 실패는 모델에게 알린다."""
     query = _one_line(args.get("query"))[:lookup_tools.MAX_QUERY_CHARS]
     try:
         if name == "aws_docs_read":
-            results = await lookup_tools.aws_docs_read(str(args["url"]), int(args.get("start_index") or 0))
+            url = str(args.get("url"))
+            if url not in readable:  # 자료에 숨은 지시로 회의 내용을 주소에 실어 보내지 못하게 한다
+                return {"error": "aws_docs_search 가 돌려준 주소만 읽을 수 있습니다."}
+            results = await lookup_tools.aws_docs_read(url, int(args.get("start_index") or 0))
         elif name == "aws_docs_search":
             results = await lookup_tools.aws_docs_search(query)
+            readable.update(result["url"] for result in results)
         else:
             results = await lookup_tools.web_search(query)
     except Exception:
@@ -226,6 +230,7 @@ async def answer_note(
     history: List[dict] = [{"role": "user", "content": [
         {"text": f"<회의_대화>\n{transcript}\n</회의_대화>\n\n<질문>\n{question}\n</질문>"}]}]
     lookups = 0
+    readable: Set[str] = set()  # AWS 문서 검색이 돌려준 주소
     async with bedrock_client() as br:
         for _ in range(MAX_ROUNDS):
             content, stop = await _stream_turn(br, {
@@ -245,7 +250,7 @@ async def answer_note(
             lookups += len(allowed)
             for call in allowed:
                 await on_lookup(call["name"], _one_line(call["input"].get("query")))
-            outcomes = await asyncio.gather(*(_look_up(c["name"], c["input"], sources) for c in allowed))
+            outcomes = await asyncio.gather(*(_look_up(c["name"], c["input"], sources, readable) for c in allowed))
             outcomes += [{"error": "찾을 수 있는 횟수를 다 썼습니다. 지금까지의 근거로 답하세요."}] * (len(calls) - len(allowed))
             history += [
                 {"role": "assistant", "content": content},
