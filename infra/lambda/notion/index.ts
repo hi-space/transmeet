@@ -724,6 +724,9 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       selected = (await store?.get(meetingId))?.selected
       if (!selected)
         throw new UserError(400, '연결된 일정이 없어 Notion에 자동 저장하지 못했어요. 회의 정보에서 일정이나 저장 위치를 골라 주세요.')
+      // 시작할 때 짐작한 일정이 확인되지 않은 채 남았을 수 있다. 엉뚱한 페이지에 쓰지 않는다.
+      if (!(await store?.trusted(meetingId)))
+        throw new UserError(400, '연결된 일정이 녹음 시간과 맞는지 확실하지 않아 Notion에 자동 저장하지 않았어요. 일정을 확인하고 저장해 주세요.')
     } else if (input.scheduleEntryId !== undefined) {
       selected = (await store?.get(meetingId))?.selected
       if (!selected || selected.id !== input.scheduleEntryId)

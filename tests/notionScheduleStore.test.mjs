@@ -230,3 +230,15 @@ test('a recording-start pick is replaced when the finished recording fits anothe
   assert.equal((await manual.get().resolve(input)).selected.id, a.id)
   assert.equal(manual.calls.length, 0)
 })
+
+test('only a picked event, or one the finished recording fits, is trusted for automatic saving', async () => {
+  const at = (minutes) => new Date(Date.parse(date) + minutes * 60_000).toISOString()
+  const event = { ...a, endsAt: at(60) }
+  const trusted = (saved, storedWindows) => session({ storedWindows, initialSchedule: {
+    connectionId: 'w1', revision: 'r', selectedId: a.id, candidates: [event], titleApplied: true, ...saved } }).get().trusted('m')
+  assert.equal(await trusted({ atRecordingStart: true }, [{ start: at(-3), end: at(55) }]), true)
+  assert.equal(await trusted({ atRecordingStart: true }, [{ start: at(50), end: at(140) }]), false)
+  assert.equal(await trusted({ atRecordingStart: true }, []), false)
+  assert.equal(await trusted({ manual: true }, []), true)
+  assert.equal(await trusted({ manual: true, selectedId: undefined }, []), false)
+})

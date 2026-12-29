@@ -79,6 +79,18 @@ function view(saved?: Saved, meetingTitle?: string): MeetingSchedule {
   }
 }
 
+/** From first to last sound, so that a short piece before a gap cannot confirm an event. */
+function fitsRecording(event: ScheduleCandidate, windows: RecordingWindow[], timeZone: string) {
+  return (
+    windows.length > 0 &&
+    timeFit(
+      Date.parse(event.startsAt),
+      event.endsAt ? Date.parse(event.endsAt) : undefined,
+      meetingWindows([{ start: windows[0].start, end: windows.at(-1)!.end }], timeZone)
+    ).confident
+  )
+}
+
 export function validZone(value: unknown) {
   if (typeof value !== 'string' || !value || value.length > 80) return undefined
   try {
@@ -286,6 +298,16 @@ export function scheduleStore(
     async get(meetingId: string) {
       return savedView(meetingId, await load(meetingId))
     },
+    /** Safe to write to without asking: the user picked it, or the finished recording fits it. */
+    async trusted(meetingId: string): Promise<boolean> {
+      const saved = await load(meetingId)
+      const selected = saved?.candidates.find((c) => c.id === saved.selectedId)
+      if (!saved || !selected) return false
+      return (
+        !!saved.manual ||
+        fitsRecording(selected, await loadRecordingWindows(meetingId, []), defaultZone)
+      )
+    },
     async findPast(
       meetingId: string,
       transcript: string,
@@ -342,9 +364,7 @@ export function scheduleStore(
       const starting = input.mode === 'recordingStart' || retry
       if (
         previous?.manual ||
-        (!retry &&
-          previous?.selectedId &&
-          (starting || reuseSelection)) ||
+        (!retry && previous?.selectedId && (starting || reuseSelection)) ||
         (starting && !retry && previous?.atRecordingStart)
       )
         return savedView(input.meetingId, previous)
@@ -353,20 +373,12 @@ export function scheduleStore(
         : await loadRecordingWindows(input.meetingId, input.live ?? [])
       if (!windows.length) return savedView(input.meetingId, previous)
       const timeZone = validZone(input.timeZone) ?? defaultZone
-      // The automatic pick at recording start was a guess. Keep it only if the real recording fits,
-      // measured from first to last sound so that a short piece before a gap cannot confirm it.
+      // The automatic pick at recording start was a guess. Keep it only if the real recording fits.
       const guess =
         !starting && previous?.atRecordingStart
           ? previous.candidates.find((c) => c.id === previous.selectedId)
           : undefined
-      if (
-        guess &&
-        timeFit(
-          Date.parse(guess.startsAt),
-          guess.endsAt ? Date.parse(guess.endsAt) : undefined,
-          meetingWindows([{ start: windows[0].start, end: windows.at(-1)!.end }], timeZone)
-        ).confident
-      )
+      if (guess && fitsRecording(guess, windows, timeZone))
         return savedView(input.meetingId, previous)
       const fingerprint = createHash('sha256')
         .update(JSON.stringify([windows, input.transcript, timeZone]))
@@ -380,7 +392,14 @@ export function scheduleStore(
       const deadline = Date.now() + 12_000
       const result = await discoverSchedule(
         await open(deadline),
-        { windows, sources, transcript: input.transcript, timeZone, starting, thorough: !starting && input.thorough },
+        {
+          windows,
+          sources,
+          transcript: input.transcript,
+          timeZone,
+          starting,
+          thorough: !starting && input.thorough,
+        },
         { deadline }
       )
       const only = result.candidates.length === 1 ? result.candidates[0].id : undefined
@@ -396,7 +415,9 @@ export function scheduleStore(
             ? [guess, ...result.candidates].slice(0, 16)
             : result.candidates.slice(0, 16),
         // With no other event in reach, or an unfinished lookup, the start pick is still the best answer.
-        selectedId: result.matchId ?? (guess && (result.incomplete || only === guess.id) ? guess.id : undefined),
+        selectedId:
+          result.matchId ??
+          (guess && (result.incomplete || only === guess.id) ? guess.id : undefined),
       }
       let expected = previous
       let resultView: MeetingSchedule
