@@ -471,3 +471,22 @@ async def test_page_without_schedule_is_unchanged():
     await run_page_generation(Collector(), "m1", deps=deps_for(ac, FakeS3(), FakeDDB(ITEM)))
     meeting = sent_payload(ac.calls[0])["meeting"]
     assert "schedule" not in meeting and meeting["title"] == "t"
+
+
+async def test_page_status_reports_the_sharing_state_saved_now():
+    # 만든 직후(비공개)의 done 을 기억하고 있어도, 그 뒤 공유했으면 공유 중으로 답한다
+    page_agent._LAST_PAGE_RESULTS.clear()
+    page_agent._remember_result("m1", {"type": "page_stream", "meetingId": "m1", "phase": "done",
+                                       "page": {"pageId": "old", "url": "u", "shared": False}})
+    ddb = FakeDDB(ITEM, page={**OLD_PAGE, "shared": {"BOOL": True}})
+    deps = deps_for(FakeAgentCore([]), FakeS3(), ddb)
+    event = await page_agent.current_page_status("m1", deps=deps)
+    assert event["phase"] == "done" and event["page"]["shared"] is True and "meetingId" not in event["page"]
+
+    async def broken(**_):
+        raise RuntimeError("ddb down")
+
+    ddb.get_item = broken
+    assert await page_agent.current_page_status("m1", deps=deps) is None  # 모르면 답하지 않는다
+    gone = deps_for(FakeAgentCore([]), FakeS3(), FakeDDB(ITEM))
+    assert await page_agent.current_page_status("m1", discover=True, deps=gone) is None

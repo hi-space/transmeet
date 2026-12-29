@@ -88,7 +88,10 @@ interface PageRecord {
 }
 
 async function loadPage(meetingId: string): Promise<PageRecord | undefined> {
-  const result = await ddb.send(new GetCommand({ TableName: PAGES_TABLE, Key: { meetingId } }))
+  // 옛 공유 상태를 읽으면 열린 링크를 이미 닫힌 것으로 볼 수 있다
+  const result = await ddb.send(
+    new GetCommand({ TableName: PAGES_TABLE, Key: { meetingId }, ConsistentRead: true })
+  )
   const item = result.Item as PageRecord | undefined
   return item?.pageId ? item : undefined
 }
@@ -658,7 +661,9 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           if (!page) return respond(404, { error: 'Page not found' })
           // 화면에 보이던 것과 다른 회의록을 공개하지 않는다
           if (page.pageId !== input.pageId) return respond(409, { error: 'Page changed' })
-          if (isShared(page) !== input.shared && !(await setPageShared(page, input.shared))) {
+          // 해제는 기록이 이미 비공개여도 공개본을 지운다
+          const unchanged = input.shared && isShared(page)
+          if (!unchanged && !(await setPageShared(page, input.shared))) {
             return respond(409, { error: 'Page changed' })
           }
           return respond(200, { page: toMeetingPage({ ...page, shared: input.shared }) })

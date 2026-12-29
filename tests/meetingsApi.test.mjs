@@ -490,3 +490,13 @@ test('unsharing reports failure while the link still opens, and can be retried',
   assert.equal((await retry.share(false)).statusCode, 200)
   assert.deepEqual(retry.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
 })
+
+test('unsharing always clears the public path, even when the record already says private', async () => {
+  const app = pageCall(pageRecord({ shared: false }), {
+    s3Error: (c) => c instanceof CopyObjectCommand && Object.assign(new Error('gone'), { name: 'NoSuchKey' }),
+  })
+  assert.equal((await app.share(false)).statusCode, 200)
+  assert.deepEqual(app.keys(DeleteObjectCommand), ['p/m1/pg-full.html', 'p/m1/pg.html'])
+  const read = app.sent.find((c) => c instanceof GetCommand && c.input.TableName === 'transmeet-pages')
+  assert.equal(read.input.ConsistentRead, true)
+})

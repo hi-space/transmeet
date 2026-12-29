@@ -312,6 +312,30 @@ def page_status_event(meeting_id: str, *, discover: bool = False) -> Optional[Di
             "error": "생성이 중단되었습니다. 다시 시도하세요"}
 
 
+async def current_page_status(
+    meeting_id: str, *, discover: bool = False, deps: Optional[PageAgentDeps] = None,
+) -> Optional[Dict[str, Any]]:
+    """page_status_event 와 같되, 끝난 페이지는 지금 기록으로 돌려준다.
+
+    기억해 둔 done 은 만든 직후(비공개)의 모습이다. 그대로 보내면 그 뒤 공유한 회의록이 "나만 볼 수 있음"으로 보인다.
+    """
+    event = page_status_event(meeting_id, discover=discover)
+    if not event or event["phase"] != "done":
+        return event
+    deps = deps or PageAgentDeps.from_config()
+    try:
+        async with deps.ddb_client() as ddb:
+            page = await load_page(ddb, deps.pages_table, meeting_id)
+    except Exception:
+        # 확인하지 못한 공유 상태는 보내지 않는다. 클라이언트가 다시 묻는다.
+        logger.warning("[page] could not reload page for status meeting=%s", meeting_id, exc_info=True)
+        return None
+    if not page:
+        _LAST_PAGE_RESULTS.pop(meeting_id, None)
+        return page_status_event(meeting_id, discover=discover)
+    return {**event, "page": {k: v for k, v in page.items() if k not in ("meetingId", "updatedAt")}}
+
+
 Sender = Callable[[Dict[str, Any]], Awaitable[None]]
 
 

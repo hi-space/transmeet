@@ -87,7 +87,7 @@ from .page_agent import (
     is_transient_agent_error,
     load_page,
     is_shared,
-    page_status_event,
+    current_page_status,
     run_unpublish,
     start_page_generation,
 )
@@ -3002,7 +3002,7 @@ async def ws_endpoint(
                 # 재접속한 클라이언트가 '아직 생성 중인가?' 를 묻는다 — 놓친 done/error 를 되돌려 준다
                 mid = await _claim_meeting(state, data.get("meetingId") or state.meeting_id)
                 if mid:
-                    event = page_status_event(mid, discover=bool(data.get("discover")))
+                    event = await current_page_status(mid, discover=bool(data.get("discover")))
                     if event:
                         await _safe_send(ws, event)
 
