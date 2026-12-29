@@ -1,12 +1,13 @@
 """Layout of the business page. One content dict → the brief page (opens first) and the full page.
 
-Order follows what the reader decides next: result → deal status → strategy → the figure that
-shows why → to-dos → pending. Then terms, requests, topics and sources. The brief page has every section too, in short values;
-it only leaves out the background and the detailed reasoning. Sections without content are left out.
+The minutes come first: result in one line → background → attendees → topics discussed → conclusions → to-dos.
+Then the analysis: deal status → strategy → the figure that shows why → terms, requests and sources. The brief page
+has every section too, in short values; it only leaves out the detailed reasoning. Sections without content are left out.
 """
 from __future__ import annotations
 
 import html as html_lib
+import re
 from typing import Any, Dict, List, Tuple
 
 from . import visual as v
@@ -45,6 +46,36 @@ def _due(a: Dict[str, Any]) -> str:
     if _has(a, "due"):
         return v.t(a["due"])
     return "기한 미정" + (f'<p class="note"><span class="badge na">제안</span> {v.t(a["due_hint"])}</p>' if _has(a, "due_hint") else "")
+
+
+def _background(w: Dict[str, Any], full: bool) -> str:
+    paras = v.narrative(w.get("background"))
+    return paras if full else v.ul(w.get("background_lines")) or paras
+
+
+def _attendees(inp: v.VisualInputs, w: Dict[str, Any]) -> str:
+    """초대 명단은 '예정자', 발언으로 참석이 분명한 사람만 '확인'. 언급만 된 사람은 넣지 않는다."""
+    def person(shown: str, p: Dict[str, Any]) -> str:
+        """이름과 회사만. 초대 이름이 본문 이름과 다르면 본문 이름도 적어 서로 이어지게 한다."""
+        name = str(p.get("name") or "").strip()
+        about = ", ".join(v.t(x) for x in (name if name not in shown else "", p.get("org")) if x)
+        if _has(p, "org"):  # 회사를 알면 메일 도메인은 필요 없다
+            shown = re.sub(r" \([\w-]+(?:\.[\w-]+)+\)$", "", shown)
+        return html_lib.escape(shown) + (f' <span class="count">({about})</span>' if about else "")
+
+    # 초대장은 `Kim, Minsu`, 본문은 `김민수` 일 수 있어 분석이 적어 준 `invitee` 를 먼저 본다
+    def same(invited: str, p: Dict[str, Any]) -> bool:
+        name = str(p["name"]).strip()
+        return invited in (name, str(p.get("invitee") or "").strip()) or name in re.split(r"[\s()/·\[\]]+", invited)
+
+    people = [p for p in _items(w.get("people"), "name") if p.get("present") is True]
+    invited = inp.schedule.get("invitees") or []
+    expected = [person(n, next((p for p in people if same(n, p)), {})) for n in invited]
+    others = [person(str(p["name"]).strip(), p) for p in people if not any(same(n, p) for n in invited)]
+    orgs = [v.t(p["name"]) for p in _items(w.get("parties"), "name") if p.get("present") is True]
+    rows = "".join(f"<div><dt>{name}</dt><dd>{' · '.join(values)}</dd></div>" for name, values in
+                   (("참석 예정자", expected), ("참석 확인", others), ("참석 조직", orgs)) if values)
+    return f'<dl class="facts">{rows}</dl>' if rows else '<p class="hint">회의 정보와 대화에서 확인된 참석자가 없습니다.</p>'
 
 
 def _deals(w: Dict[str, Any]) -> str:
@@ -170,20 +201,20 @@ def render(inp: v.VisualInputs, w: Dict[str, Any], css: str, *, full: bool) -> s
     m, e = inp.meta, html_lib.escape
     fig = w.get("figure") if isinstance(w.get("figure"), dict) else {}
     s = w.get("strategy") if isinstance(w.get("strategy"), dict) else {}
-    background = v.narrative(w.get("background")) if full else ""
     sections = [  # (id, data-section, 제목, 내용)
-        ("background", "background", "배경", background),
+        ("background", "background", "배경", _background(w, full)),
+        ("attendees", "attendees", "참석자", _attendees(inp, w)),
+        ("topics", "discussion", "논의 내용", _topics(w, full)),
+        ("status", "status", "결론", _status(w, full)),
+        ("actions", "action-items", "액션 아이템", _actions(w)),
         ("deals", "deals", "사업 현황", _deals(w)),
         ("strategy", "strategy", "전략 판단", _strategy(s)),
         ("figure", "figure", v.t(fig.get("title")) or "한눈에 보기", _figure(w)),
         ("choices", "choices", "결정이 필요한 것", "".join(_choice(c) for c in _items(s.get("choices"), "question")) if full else ""),
         ("stakes", "stakes", "상대의 우선순위와 위험·기회", _stakes(s) if full else ""),
         ("next", "next-meeting", "다음 미팅 전략", _next(s) if full else ""),
-        ("actions", "action-items", "다음 할 일", _actions(w)),
-        ("status", "status", "정해진 것과 정할 것", _status(w, full)),
         ("numbers", "numbers", "조건과 숫자", _numbers(w, full)),
         ("asks", "asks", "요청과 답변", _asks(w)),
-        ("topics", "discussion", "주제별 설명" if full else "주제별 핵심", _topics(w, full)),
     ]
     sections = [s for s in sections if s[3]]
     body = "".join(f'<section class="block" id="{i}" data-section="{sec}"><h2>{title}</h2>{content}</section>\n' for i, sec, title, content in sections)
@@ -193,7 +224,7 @@ def render(inp: v.VisualInputs, w: Dict[str, Any], css: str, *, full: bool) -> s
 <section class="block key" id="key" data-section="tldr"><p class="lead">{v.t(w.get('headline'))}</p>{v.ul(w.get('takeaways'), 'take')}</section>
 {body}"""
     if full:
-        links = [("key", "결론"), *((i, title) for i, _, title, _ in sections), *([("refs", "외부 자료 확인")] if refs else [])]
+        links = [("key", "핵심 요약"), *((i, title) for i, _, title, _ in sections), *([("refs", "외부 자료 확인")] if refs else [])]
         toc = "".join(f'<li><a href="#{i}">{name}</a></li>' for i, name in links)
         main = f'<div class="shell"><nav class="toc" aria-label="목차"><p class="toc-title">목차</p><ol>{toc}</ol></nav>\n<main class="page brief biz">\n{main}</main></div>'
     else:

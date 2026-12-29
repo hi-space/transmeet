@@ -23,6 +23,8 @@ from boto3.dynamodb.types import TypeDeserializer
 from . import aws_clients
 from .config import config
 from .message_store import is_note, load_messages
+from .notion_schedule import resolve_schedule
+from .summary_prompt import transcript_lines
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ def build_meeting_payload(
     now: Optional[datetime] = None,
     model_id: str,
     style: str = DEFAULT_PAGE_STYLE,
+    schedule: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     source = inline_messages if inline_messages else (item.get("messages") or [])
     messages = merge_messages(source)
@@ -111,7 +114,7 @@ def build_meeting_payload(
     return {
         "meeting": {
             "meetingId": item.get("meetingId", ""),
-            "title": item.get("title", ""),
+            "title": (schedule or {}).get("meetingTitle") or item.get("title", ""),
             "startedAt": started,
             "endedAt": ended,
             "speakers": speakers,
@@ -119,6 +122,8 @@ def build_meeting_payload(
             "generatedAt": generated,
             "modelId": model_id,
             "style": style,
+            # 회의 정보(Notion 일정). 참석 예정자이지 실제 참석자가 아니다.
+            **({"schedule": {k: schedule.get(k) for k in ("title", "invitees", "purpose")}} if schedule else {}),
         },
         "messages": messages,
     }
@@ -219,6 +224,8 @@ class PageAgentDeps:
     invoke_retries: int = 2
     # 재시도 전 대기(초). 횟수가 남았는데 항목이 모자라면 마지막 값을 반복한다.
     retry_backoff: tuple = (5.0, 15.0)
+    # 회의에 연결된 일정(요약과 같은 조회). 연결이 없거나 실패하면 None — 페이지는 그대로 만든다.
+    schedule_resolver: Callable[..., Awaitable[Optional[Dict[str, Any]]]] = resolve_schedule
 
     @classmethod
     def from_config(cls) -> "PageAgentDeps":
@@ -447,7 +454,13 @@ async def run_page_generation(
         if style is None:  # 요청에 없으면 회의에 저장해 둔 선택
             saved = item.get("pageStyle")
             style = saved if saved in PAGE_STYLES else DEFAULT_PAGE_STYLE
-        payload = build_meeting_payload(item, inline_messages=inline_messages, model_id=deps.model_id, style=style)
+        lines = transcript_lines(inline_messages or item.get("messages") or [])
+        schedule = None
+        if lines:
+            await emit("status", text="회의 정보를 확인합니다")
+            schedule = await deps.schedule_resolver(meeting_id, item.get("userId") or "", "\n".join(lines), [], None)
+        payload = build_meeting_payload(item, inline_messages=inline_messages, model_id=deps.model_id, style=style,
+                                        schedule=schedule)
         if not payload["messages"]:
             await emit("error", error="기록이 없습니다")
             return None

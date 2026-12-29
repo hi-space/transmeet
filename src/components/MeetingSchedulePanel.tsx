@@ -26,6 +26,8 @@ interface Props {
   onSettings: () => void
   onSaved: (meetingId: string, value: MeetingSchedule) => void
   onReload: () => void
+  /** 회의록을 만든 뒤 일정을 연결했을 때만 있다 */
+  pageUpdate?: { waiting: boolean; disabled: boolean; onGenerate: () => void }
 }
 
 type LookupProps = Pick<Props, 'schedule' | 'status' | 'demo' | 'offline' | 'recording'>
@@ -268,6 +270,23 @@ export default function MeetingSchedulePanel(props: Props) {
         )}
       </div>
       {selected && <div className="meeting-invite-preview">{invitation}</div>}
+      {props.pageUpdate && selected && (
+        <div className="mt-2 space-y-1.5 text-xs leading-relaxed">
+          <p role="status">
+            {props.pageUpdate.waiting
+              ? '지금 만드는 회의록에는 이 일정이 빠져 있어요. 끝나면 다시 만들 수 있어요.'
+              : '회의록에 이 일정이 아직 반영되지 않았어요. 다시 만들면 기존 공유 링크는 만료됩니다.'}
+          </p>
+          <button
+            type="button"
+            className="meeting-info-control"
+            disabled={props.pageUpdate.waiting || props.pageUpdate.disabled}
+            onClick={props.pageUpdate.onGenerate}
+          >
+            <Icon name="refresh" className="h-3.5 w-3.5" /> 일정을 반영해 회의록 다시 만들기
+          </button>
+        </div>
+      )}
       {lookupFeedback}
       {!showDetails && error && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">

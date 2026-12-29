@@ -4,10 +4,10 @@
 
 - `terms`: 자주 나오거나 중요한 회사·제품·사업·계약 용어 5~20개. `term`(정식 표기), `variants`(녹취에 나온 다른 표기), `meaning`(이 회의에서의 뜻 한 줄).
 - `nature`: 어떤 회의인지 한 줄(예: `협력 범위와 일정을 처음 맞추는 파트너 미팅`).
-- `parties`: 회의에 얽힌 조직마다 `name`, `role`(이 사안에서의 역할). 분명하지 않으면 뺍니다. AWS 와 AWS 의 팀은 `"us": true`, 나머지는 `false`.
-- `people`: 결과에 영향을 주는 사람. `name`(이 이름 하나로 통일), `org`, `role`. 이름이 나온 사람만.
+- `parties`: 회의에 얽힌 조직마다 `name`, `role`(이 사안에서의 역할). 분명하지 않으면 뺍니다. AWS 와 AWS 의 팀은 `"us": true`, 나머지는 `false`. `present` 는 그 조직 사람이 이 회의에 있었음이 발언으로 분명할 때만 `true`.
+- `people`: 회의에 참석한 사람과 결과에 영향을 주는 사람. `name`(이 이름 하나로 통일), `invitee`(초대장 `invitees` 에 같은 사람이 있으면 그 표기를 글자 그대로. 로마자와 한글 표기가 달라도 같은 사람이 분명하면 적고, 아니면 빈 문자열), `org`, `role`(모르면 빈 문자열), `present`. 이름이 나온 사람만. `present` 는 회의 자리에 있었음이 발언으로 분명할 때만 `true`(자기소개, 이름을 불러 말을 건넴, 불린 뒤 답함). 언급만 됐거나 초대장에만 있으면 `false`.
 - `deals`: 고객·파트너마다 사업 현황 하나씩, 최대 3개. `id`(`d1`…), `customer`, 그리고 회의에서 나온 사실만으로 채우는 칸: `opportunity`(고객이 하려는 일과 지금 AWS 가 하는 제안), `expansion`(그다음으로 커질 수 있는 것: 후속 사업, 전문 서비스, 서비스 추가 사용, 다른 계열사. 회의에서 언급된 것 모두), `stage`(지금 단계: 발굴·검증(POC)·제안·협상·계약·확대 등과 그렇게 본 사실), `budget`(금액, 확보·승인 상태), `decider`(결정하는 사람·조직·승인 절차), `supporter`(고객 안에서 이 일을 밀어 주는 사람·조직과 그 사실), `competition`(이 사업에서 AWS 대신 고를 수 있는 것: 경쟁사, 자체 구축, 다른 대안. 행사·데모 선정에서 겨루는 다른 참가자는 사업 경쟁이 아니므로 넣지 않음), `timeline`(고객이 정한 시점과 마감). **회의에서 나오지 않은 칸은 빈 문자열**로 둡니다. 짐작으로 채우지 않습니다. AWS 내부 준비 회의라도 특정 고객 건이면 만듭니다. 고객 사업과 상관없는 사내 회의면 빈 배열.
-- `background`: 왜 모였는지, 지금까지의 경위, 걸려 있던 문제. 한 줄에 사실 하나.
+- `background`: 왜 모였는지(초대장의 목적 포함), 지금까지의 경위, 걸려 있던 문제. 한 줄에 사실 하나.
 - `topics`: 다룬 주제 2~8개, 시간 순서. `id`(`t1`, `t2`…), `title`, `facts`(그 주제에서 나온 사실 전부 5~15개. 이유·조건·대안·버린 이유 포함). 인사·잡담·연결 문제는 뺍니다.
 - `numbers`: 금액·기간·규모·인원·비율·일정·계약 조건. `item`, `value`, `status`(`agreed` 관련된 쪽이 모두 확정. 우리끼리만 정하고 상대 확인이 남았으면 `talking` / `talking` 협의 중 / `wish` 한쪽의 희망·제안 / `fact` 협의 대상이 아닌 현황), `note`(조건·출처). 협상이나 계획에 영향을 주는 것만. 값을 모르면 넣지 않습니다.
 - `asks`: 한 조직이 다른 조직에 원하는 것. `party`(원하는 쪽, 모르면 빈 문자열), `ask`, `reason`, `answer`(이번 회의에서 나온 답, 없으면 빈 문자열), `status`(`yes` 수락 / `part` 조건부·일부 / `no` 거절 / `open` 답 없음).
@@ -19,7 +19,7 @@
 
 ### 출력: JSON 하나만 (코드 펜스 없이)
 ```
-{"terms":[{"term":"","variants":[],"meaning":""}],"nature":"","parties":[{"name":"","role":"","us":false}],"people":[{"name":"","org":"","role":""}],
+{"terms":[{"term":"","variants":[],"meaning":""}],"nature":"","parties":[{"name":"","role":"","us":false,"present":false}],"people":[{"name":"","invitee":"","org":"","role":"","present":false}],
  "deals":[{"id":"d1","customer":"","opportunity":"","expansion":"","stage":"","budget":"","decider":"","supporter":"","competition":"","timeline":""}],"background":[""],
  "topics":[{"id":"t1","title":"","facts":[""]}],
  "numbers":[{"item":"","value":"","status":"talking","note":""}],

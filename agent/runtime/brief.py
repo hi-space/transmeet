@@ -135,6 +135,8 @@ def _references(items: Any) -> str:
 
 def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css: str) -> str:
     m, e = inp.meta, html_lib.escape
+    people = v.invitees(inp)
+    people_line = f"<br>참석 예정자: {people}" if people else ""
     ov_svg = v.overview_svg(w, svgs)
     points = "".join(f'<li id="point-{e(str(p.get("n", "")))}"><span class="num">{v.circled(p.get("n"))}</span>'
                      f'<div><b>{v.t(p.get("title"))}</b><div class="ln">{_lines(p)}</div></div></li>'
@@ -164,7 +166,7 @@ def render_brief(inp: v.VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], c
 </head>
 <body>
 <main class="brief">
-{switch_nav("brief")}<header data-section="header"><h1>{e(m['TITLE'])}</h1><p class="meta">{e(m['DATE'])} {e(m['START'])}–{e(m['END'])} ({e(m['DURATION'])})</p></header>
+{switch_nav("brief")}<header data-section="header"><h1>{e(m['TITLE'])}</h1><p class="meta">{e(m['DATE'])} {e(m['START'])}–{e(m['END'])} ({e(m['DURATION'])}){people_line}</p></header>
 <section class="block key" data-section="tldr"><p class="lead">{v.t(w.get('headline'))}</p>{v.ul(w.get('takeaways'), 'take')}</section>
 {_block("백그라운드", w.get("background"), "rows bg")}{overview}{_block("회의 정리", w.get("wrapup"))}{_block("시사점", w.get("implications"))}{_references(w.get("references"))}<section data-section="discussion"><h2>주제별 핵심</h2><div class="cards">{cards or v.EMPTY}</div></section>
 </main>

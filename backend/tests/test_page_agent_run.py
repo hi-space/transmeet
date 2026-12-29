@@ -97,13 +97,17 @@ class FakeDDB:
         raise AssertionError("backend must not write to the meeting item")
 
 
-def deps_for(agentcore, s3, ddb, invoke_retries=2, fallback_model_id="global.anthropic.claude-opus-5"):
+def deps_for(agentcore, s3, ddb, invoke_retries=2, fallback_model_id="global.anthropic.claude-opus-5", schedule=None):
     def cm(obj):
         @asynccontextmanager
         async def _cm():
             yield obj
         return _cm
-    return PageAgentDeps(agentcore_client=cm(agentcore), s3_client=cm(s3), ddb_client=cm(ddb), runtime_arn=RUNTIME,
+    async def resolver(*args):
+        resolver.calls.append(args)
+        return schedule
+    resolver.calls = []
+    return PageAgentDeps(schedule_resolver=resolver, agentcore_client=cm(agentcore), s3_client=cm(s3), ddb_client=cm(ddb), runtime_arn=RUNTIME,
                          bucket="pages", table="t", pages_table="p", messages_table="m", invoke_retries=invoke_retries, retry_backoff=(0, 0),
                          fallback_model_id=fallback_model_id)
 
@@ -449,3 +453,21 @@ async def test_stored_messages_come_from_messages_table():
     body = sent_payload(ac.calls[0])
     assert [m["original"] for m in body["messages"]] == ["Hello"]
     assert ddb.queries[0]["ConsistentRead"] is True and ddb.queries[0]["ExpressionAttributeValues"] == {":m": {"S": "m1"}}
+
+
+async def test_linked_schedule_reaches_the_agent():
+    schedule = {"id": "s", "title": "견적 회의", "invitees": ["김민수"], "purpose": "범위 합의", "url": "https://n/x", "meetingTitle": "[한빛] 견적 회의"}
+    ac = FakeAgentCore([ok_stream()])
+    deps = deps_for(ac, FakeS3(), FakeDDB({**ITEM, "userId": {"S": "u1"}}), schedule=schedule)
+    await run_page_generation(Collector(), "m1", deps=deps)
+    meeting = sent_payload(ac.calls[0])["meeting"]
+    assert meeting["schedule"] == {"title": "견적 회의", "invitees": ["김민수"], "purpose": "범위 합의"}
+    assert meeting["title"] == "[한빛] 견적 회의"
+    assert deps.schedule_resolver.calls == [("m1", "u1", "Hello", [], None)]
+
+
+async def test_page_without_schedule_is_unchanged():
+    ac = FakeAgentCore([ok_stream()])
+    await run_page_generation(Collector(), "m1", deps=deps_for(ac, FakeS3(), FakeDDB(ITEM)))
+    meeting = sent_payload(ac.calls[0])["meeting"]
+    assert "schedule" not in meeting and meeting["title"] == "t"

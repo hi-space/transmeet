@@ -2559,6 +2559,8 @@ export default function Home() {
 
   // ─── Meeting page (AgentCore Harness) ───────────────────────────────────────
 
+  // 회의록을 만든 뒤에 일정을 연결한 회의. 회의록에는 그 일정이 아직 반영되지 않았다
+  const [pageMissingSchedule, setPageMissingSchedule] = useState('')
   const handleGeneratePage = useCallback(() => {
     if (!activeMeetingId || !HAS_API) return
     const meetingId = activeMeetingId
@@ -2592,6 +2594,7 @@ export default function Home() {
       return
     }
     startPageGenFor(meetingId)
+    setPageMissingSchedule('')
     setRightPanel('page')
     setSummaryOpen(true)
     setActiveTab('page')
@@ -3230,6 +3233,14 @@ export default function Home() {
       value.selected?.id !== meetingSchedule?.selected?.id
     )
       void handleSummarize()
+    // 요약은 바로 다시 만들지만 회의록은 다시 만들면 공유 링크가 만료되므로 사용자가 고른다
+    if (
+      !isRecording &&
+      value.selected &&
+      value.selected.id !== meetingSchedule?.selected?.id &&
+      (activeMeeting?.page || pageGen.status === 'generating')
+    )
+      setPageMissingSchedule(id)
   }
   const activeAudioPrep = audioPrep?.meetingId === activeMeetingId ? audioPrep : null
   const floatingAnchorRef =
@@ -3632,6 +3643,15 @@ export default function Home() {
                               offline={recordingOffline}
                               demo={!HAS_API}
                               onSaved={saveMeetingSchedule}
+                              pageUpdate={
+                                pageMissingSchedule === activeMeeting.id
+                                  ? {
+                                      waiting: pageGen.status === 'generating',
+                                      disabled: wsStatus !== 'connected',
+                                      onGenerate: handleGeneratePage,
+                                    }
+                                  : undefined
+                              }
                               onReload={reloadSchedule}
                               onSettings={() => setSettingsSection('notion')}
                               onRetry={() => {

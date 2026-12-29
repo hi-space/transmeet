@@ -31,6 +31,7 @@ sys.path.insert(0, str(AGENT))
 OUTPUTS = ROOT / "infra" / "outputs.json"
 REGION = os.environ.get("REGION", "us-east-1")
 MEETINGS_TABLE = os.environ.get("MEETINGS_TABLE", "transmeet-meetings")
+NOTION_TABLE = os.environ.get("NOTION_TABLE", "transmeet-notion")
 MESSAGES_TABLE = os.environ.get("MESSAGES_TABLE", "transmeet-messages")
 
 
@@ -144,6 +145,17 @@ def load_messages(meeting_id: str, ddb=None) -> list:
     return [ddb_item_to_dict(r) for r in rows]
 
 
+def saved_schedule(item: dict, ddb) -> dict | None:
+    """회의에 이미 연결된 일정. 운영 백엔드와 달리 새로 찾거나 저장하지 않는다."""
+    from runtime.publish import ddb_item_to_dict  # noqa: E402
+    if not item.get("userId"):
+        return None
+    res = ddb.get_item(TableName=NOTION_TABLE, Key={"userId": {"S": item["userId"]}, "sk": {"S": f"meeting#{item['meetingId']}"}})
+    saved = ddb_item_to_dict(res.get("Item") or {}).get("schedule") or {}
+    found = next((c for c in saved.get("candidates") or [] if c.get("id") == saved.get("selectedId")), None)
+    return {k: found.get(k) for k in ("title", "invitees", "purpose")} if found else None
+
+
 def payload_from_meeting(meeting_id: str) -> dict:
     from runtime.publish import ddb_item_to_dict  # noqa: E402
     ddb = boto3.client("dynamodb", region_name=REGION)
@@ -151,7 +163,11 @@ def payload_from_meeting(meeting_id: str) -> dict:
     if "Item" not in res:
         raise SystemExit(f"meeting not found: {meeting_id}")
     item = ddb_item_to_dict(res["Item"])
-    return build_payload(item, load_messages(meeting_id, ddb), "global.anthropic.claude-opus-5-5")
+    payload = build_payload(item, load_messages(meeting_id, ddb), "global.anthropic.claude-opus-5-5")
+    schedule = saved_schedule(item, ddb)
+    if schedule:
+        payload["meeting"]["schedule"] = schedule
+    return payload
 
 
 def print_event(event: dict) -> None:

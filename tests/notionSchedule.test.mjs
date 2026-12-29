@@ -4,7 +4,7 @@ import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
 const { createNotion } = loadTypeScript('infra/lambda/notion/client.ts')
 const { discoverSchedule, readSchedulePage } = loadTypeScript('infra/lambda/notion/schedule.ts')
-const { instant, timedLine } = loadTypeScript('infra/lambda/notion/scheduleTime.ts')
+const { instant, startWindows, timedLine } = loadTypeScript('infra/lambda/notion/scheduleTime.ts')
 const modelOff = { extract: async () => undefined }
 const rich = (t) => [{ plain_text: t }]
 const page = (id, title, parent = 'root') => ({
@@ -662,4 +662,20 @@ test('Meeting Notes heading blocks supply the invitation without a model or a tr
   assert.equal(result.matchId, 'atlas')
   assert.deepEqual(result.candidates[0].invitees, ['김서윤', '이도현'])
   assert.equal(result.candidates[0].purpose, 'Atlas 파일럿의 영문 자막과 용어집을 검토합니다.')
+})
+
+test('a recording started shortly before the event links to it, not to the one that is ending', async () => {
+  const started = (h, m) => {
+    const start = new Date(at(h, m)).toISOString()
+    return startWindows([{ start, end: new Date(Date.parse(start) + 1).toISOString() }])
+  }
+  const sync = row('sync', 'RAINBOW ROBOTICS 온보딩 회의', at('14', '00'), at('14', '30'))
+  const before = row('before', '앞 회의', at('13', '00'), at('14', '00'))
+  const find = async (rows, h, m) =>
+    (await discoverSchedule(workspace({ rows }), { ...input, transcript: '', windows: started(h, m) }, modelOff)).matchId
+  assert.equal(await find([sync], '13', '57'), 'sync')
+  assert.equal(await find([sync], '14', '05'), 'sync')
+  assert.equal(await find([before, sync], '13', '57'), 'sync')
+  assert.equal(await find([before, sync], '13', '20'), 'before')
+  assert.equal(await find([sync], '13', '46'), undefined) // 너무 이르면 끝난 뒤 녹음 구간으로 다시 찾는다
 })

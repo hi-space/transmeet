@@ -5,6 +5,9 @@
 .biz h4{font-size:16.5px}
 .biz .note{margin:3px 0 0;font-size:15px;color:var(--muted);font-weight:400}
 .biz .note b{color:var(--ink);font-weight:600;margin-right:4px}
+.biz .facts dt,.biz .facts dd{font-size:inherit}
+.biz .facts div{grid-template-columns:7em minmax(0,1fr)}
+.biz .facts .count{color:var(--muted)}
 .biz .who{color:var(--new);font-weight:700}
 .biz .hint{color:var(--muted);margin:0}
 .biz>section>h3{margin-top:30px}

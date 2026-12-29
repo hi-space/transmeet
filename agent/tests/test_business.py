@@ -19,7 +19,7 @@ STUDY = {"terms": [{"term": "CodeDeploy", "variants": ["코드 디플로이"], "
          "decided": [{"what": "금요일 마감", "why": ""}], "pending": [{"what": "예산", "needed": "견적", "impact": "착수 지연"}],
          "actions": [{"what": "견적 송부", "who": "", "due": "금요일"}],
          "research": [{"claim": "CodeDeploy 가격", "why": "견적", "query": "AWS CodeDeploy pricing"}]}
-WRITTEN = {"headline": "<mark>금요일까지 견적을 보냅니다.</mark>", "takeaways": ["예산은 미정"], "background": ["경위 단락입니다."],
+WRITTEN = {"headline": "<mark>금요일까지 견적을 보냅니다.</mark>", "takeaways": ["예산은 미정"], "background": ["경위 단락입니다."], "background_lines": ["견적 논의를 위해 모임"],
            "actions": [{"what": "견적 송부 <script>x</script>", "who": "", "due": "", "side": "us"},
                        {"what": "예산 회신", "who": "한빛", "due": "", "side": "them"}, {"what": "회의실 예약", "side": "?"}],
            "deals": [{"id": "d1", "customer": "한빛", "opportunity": "배포 자동화", "budget": "", "stage": "제안"}],
@@ -70,10 +70,12 @@ async def test_business_style_runs_its_own_agent_and_publishes_both_pages(tmp_pa
     for html in (short, full):
         assert "금요일이면 늦지 않음" in html and "추진 일정" not in html and "금요일이 기준입니다." in html
         assert html.count("<svg") == (3 if html is full else 2) and "견적 송부" in html and "<script" not in html and "견적 먼저" in html
-        assert html.index('id="deals"') < html.index('id="strategy"') < html.index('id="figure"') < html.index('id="actions"') < html.index('id="status"')
+        order = [html.index(f'id="{i}"') for i in ("key", "background", "attendees", "topics", "status", "actions", "deals", "strategy", "figure")]
+        assert order == sorted(order)  # 배경 → 참석자 → 논의 → 결론 → 액션 아이템, 분석은 그 뒤
         assert "<b>미확인</b> 확대 가능성 · 예산 · 결정권자 · 고객 내 지지자 · 경쟁·대안 · 고객 일정" in html and "예산은 확보됐습니까?" in html
         assert html.index("고객·파트너 <span") < html.index("예산 회신") < html.index("담당 쪽 확인 필요") < html.index("회의실 예약")
         assert "담당 미정" in html and "목요일 · 마감 전날" in html and "없는 할 일" not in html and "날짜 없음" not in html
+    assert "견적 논의를 위해 모임" in short and "견적 논의를 위해 모임" not in full
     assert SOURCE in full and "made-up" not in full  # 검색 결과에 없던 주소는 버린다
     assert "주제 그림 설명입니다." in full and 'class="talk drawn"' in full and "주제 그림 설명입니다." not in short  # 주제별 그림은 자세히에만
     assert "값 없는 항목" not in full and "제안·희망" in full
@@ -155,3 +157,30 @@ async def test_slow_topic_figures_do_not_hold_the_page(monkeypatch):
     inp = business.v.VisualInputs(meta={k: "x" for k in ("TITLE", "DATE", "START", "END", "DURATION")}, analysis={}, transcript="", terms_block="")
     out = await business.draw_topics(lambda stage: FakeChatModel(responses=[plan]), inp, {"topics": [{"id": "t1"}, {"id": "t2"}]}, [], {}, {})
     assert list(out) == ["t1"]
+
+
+SCHEDULE = {"title": "한빛 견적 회의", "invitees": ["김민수 책임", "Lee, Seoyeon (seoyeon@)", "jw.yang@doosan.com jw.yang@", "김민수 책임", " ", 3], "purpose": "견적 범위 합의 <b>"}
+PEOPLE = [{"name": "김민수", "org": "한빛", "role": "구매", "present": True}, {"name": "이서연", "invitee": "Lee, Seoyeon", "org": "AWS", "present": True},
+          {"name": "박지훈", "org": "AWS", "role": "", "present": True},
+          {"name": "최대표", "org": "한빛", "role": "결재", "present": False}]
+
+
+async def test_attendees_separate_invited_from_confirmed(tmp_path):
+    parties = [{**STUDY["parties"][0], "present": True}, {**STUDY["parties"][1], "name": "언급만 된 회사", "present": False}]
+    m = models(study=FakeChatModel(responses=[js({**STUDY, "people": PEOPLE, "parties": parties})]))
+    pub = Recorder()
+    await run(make_deps(tmp_path, m, publisher=pub), {**BUSINESS, "meeting": {**BUSINESS["meeting"], "schedule": SCHEDULE}})
+    for html in (pub.calls[0][1], pub.full[0]):
+        block = html[html.index('id="attendees"'):].split("</section>")[0]
+        assert '<dt>참석 예정자</dt><dd>김민수 책임 <span class="count">(한빛)</span> · Lee, Seoyeon <span class="count">(이서연, AWS)</span> · jw.yang (doosan.com)</dd>' in block
+        assert '<dt>참석 확인</dt><dd>박지훈 <span class="count">(AWS)</span></dd>' in block
+        assert "<dt>참석 조직</dt><dd>AWS</dd>" in block and "최대표" not in block and "@" not in block and "언급만 된 회사" not in block
+    for stage in ("study", "write"):  # 초대 목적은 배경의 재료다
+        assert "견적 범위 합의" in m[stage].calls[0][1].content
+    assert "견적 범위 합의" not in str(m["research"].calls)  # 외부 검색 단계에는 초대 내용을 주지 않는다
+
+
+async def test_attendees_without_schedule_or_names(tmp_path):
+    pub = Recorder()
+    await run(make_deps(tmp_path, models(), publisher=pub), BUSINESS)
+    assert "확인된 참석자가 없습니다" in pub.calls[0][1] and "참석 예정자" not in pub.calls[0][1]

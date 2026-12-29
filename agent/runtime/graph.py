@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import brief as brief_page
 from . import business, business_page
 from . import events, visual
-from .meta import derive_meta, render_transcript
+from .meta import derive_meta, meeting_schedule, render_transcript, schedule_block
 from .model import ALLOWED_MODEL_IDS, astream_with_retry
 from .publish import PublishedPage, PublishError
 from .stage import run_stage
@@ -190,10 +190,10 @@ def _ws(state: PageState, deps: GraphDeps) -> Workspace:
     return Workspace(root=Path(state["work_dir"]), skills_dir=deps.skills_dir)
 
 
-def _transcript_block(ws: Workspace, state: PageState) -> str:
+def _transcript_block(ws: Workspace, state: PageState, extra: str = "") -> str:
     meta = state.get("meta") or {}
     head = f"미팅: {meta.get('TITLE', '')} · {meta.get('DATE', '')} {meta.get('START', '')}–{meta.get('END', '')} ({meta.get('DURATION', '')})"
-    return f"{head}\n\n### 트랜스크립트 (transcript.txt)\n```\n{ws.read_text('transcript.txt')}\n```"
+    return f"{head}{extra}\n\n### 트랜스크립트 (transcript.txt)\n```\n{ws.read_text('transcript.txt')}\n```"
 
 
 def _topics_block(analysis: Dict[str, Any]) -> str:
@@ -228,7 +228,8 @@ def _visual_inputs(ws: Workspace, state: PageState) -> visual.VisualInputs:
     analysis = state.get("analysis") or {}
     return visual.VisualInputs(meta=state["meta"], analysis=analysis, transcript=ws.read_text("transcript.txt"),
                                terms_block=_terms_block(analysis), research_html=state.get("research_html") or "",
-                               insights_html=state.get("insights_html") or "", skills_dir=ws.skills_dir)
+                               insights_html=state.get("insights_html") or "", skills_dir=ws.skills_dir,
+                               schedule=meeting_schedule(state["meeting"]))
 
 
 def _escape(value: str) -> str:
@@ -248,11 +249,12 @@ def build_graph(deps: GraphDeps):
 
     async def analyze(state: PageState) -> PageState:
         ws = _ws(state, deps)
+        info = schedule_block(meeting_schedule(state["meeting"]))
         events.emit(events.status("녹취록을 분석합니다 — 용어·주제·전체 요약"))
         # 구조화 출력은 Analysis 도구 호출로 받는다(Opus 5.5 는 Bedrock 에서 tool_choice 강제를 지원하지 않아 auto + 프롬프트 지시).
         # 스트리밍이라 긴 첫 토큰 대기에도 끊기지 않는다.
         bound = llm(state, "analyze").bind_tools([Analysis])
-        msgs = [SystemMessage(content=system_prompt("analyze")), HumanMessage(content=_transcript_block(ws, state))]
+        msgs = [SystemMessage(content=system_prompt("analyze")), HumanMessage(content=_transcript_block(ws, state, f"\n\n{info}" if info else ""))]
         result: Any = None
         for attempt in range(2):
             ai = await astream_with_retry(bound, msgs)

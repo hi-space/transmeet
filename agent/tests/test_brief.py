@@ -133,3 +133,12 @@ async def test_write_brief_shows_the_model_what_each_figure_says():
     assert short["figures"] == []
     assert "- `overview`: (늘 들어감) 왼쪽부터 읽습니다" in user and "- `t1`" in user and "배포 순서" in user
     assert B.figure_list(final, {"t1": ""}) == "(없음)"
+
+
+def test_invitees_show_on_both_technical_pages():
+    from dataclasses import replace
+    inp = replace(INP, schedule={"title": "", "invitees": ["김민수", "<b>이서연"], "purpose": ""})
+    short, full = B.render_brief(inp, BRIEF, {}, ""), B.v.render_page(inp, FINAL, {}, "")
+    assert "참석 예정자: 김민수 · &lt;b&gt;이서연" in short
+    assert "<dt>참석 예정자</dt><dd>김민수 · &lt;b&gt;이서연</dd>" in full
+    assert "참석 예정자" not in B.render_brief(INP, BRIEF, {}, "") + B.v.render_page(INP, FINAL, {}, "")

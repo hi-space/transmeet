@@ -21,6 +21,7 @@ import {
   type ScheduleSource,
 } from './schedule'
 import { loadRecordingWindows, recordingWindows, type RecordingWindow } from './recordingWindows'
+import { startWindows } from './scheduleTime'
 import { parseNotionLink, UserError } from './target'
 
 export interface ScheduleSettings {
@@ -346,7 +347,7 @@ export function scheduleStore(
       )
         return savedView(input.meetingId, previous)
       const windows = starting
-        ? recordingWindows([], input.live ?? [])
+        ? startWindows(recordingWindows([], input.live ?? []))
         : await loadRecordingWindows(input.meetingId, input.live ?? [])
       if (!windows.length) return savedView(input.meetingId, previous)
       const timeZone = validZone(input.timeZone) ?? defaultZone

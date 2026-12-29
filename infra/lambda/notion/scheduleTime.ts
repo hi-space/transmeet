@@ -64,6 +64,15 @@ export function instant(value: unknown, zone: string): number | undefined {
   return localInstant(value, zone)
 }
 
+// At recording start only the first instant is known, and people often start a few minutes early.
+// Judge by the 20 minutes ahead: an event about to begin fits, one about to end does not.
+const START_LOOKAHEAD = 20 * MINUTE
+export const startWindows = (windows: { start: string; end: string }[]) =>
+  windows.map(({ start, end }) => ({
+    start,
+    end: new Date(Math.max(Date.parse(end), Date.parse(start) + START_LOOKAHEAD)).toISOString(),
+  }))
+
 export function meetingWindows(input: { start: string; end: string }[], zone: string) {
   formatter(zone) // invalid IANA zone must not silently shift the meeting to UTC
   return input.slice(0, 80).flatMap(({ start, end }) => {

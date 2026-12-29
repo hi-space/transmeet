@@ -19,6 +19,7 @@ from langchain_core.messages import ToolMessage
 
 from . import events
 from . import visual as v
+from .meta import schedule_block
 from .stage import run_stage
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ def normalize_study(data: Dict[str, Any]) -> Dict[str, Any]:
 
 async def study_meeting(llm, inp: v.VisualInputs, usage: Dict[str, int]) -> Dict[str, Any]:
     head = f"미팅: {inp.meta['TITLE']} · {inp.meta['DATE']} {inp.meta['START']}–{inp.meta['END']} ({inp.meta['DURATION']})"
-    data = await v._call_json(llm, system("business/study"), f"{head}\n\n{v._transcript(inp)}", usage)
+    data = await v._call_json(llm, system("business/study"), "\n\n".join(x for x in (head, schedule_block(inp.schedule), v._transcript(inp)) if x), usage)
     data = v.normalize_plan(data)  # 주제 id 가 없거나 겹치면 본문과 이어지지 않는다
     data["terms"] = v._dicts(data.get("terms"))
     return normalize_study(data)
@@ -226,7 +227,7 @@ async def compose(llm_for: v.LlmFor, inp: v.VisualInputs, study: Dict[str, Any],
     events.emit(events.status("전략 판단과 본문을 씁니다"))
     strategy, written = await asyncio.gather(
         judge(llm_for("strategy"), inp, study, refs, usage), write(llm_for("write"), inp, study, usage))
-    final = {**written, "strategy": strategy}
+    final = {**written, "people": v._dicts(study.get("people")), "parties": v._dicts(study.get("parties")), "strategy": strategy}
     if save:
         save("business/draft.json", final)
     events.emit(events.status("판단의 근거를 회의 기록과 대조하고 그림을 그립니다"))

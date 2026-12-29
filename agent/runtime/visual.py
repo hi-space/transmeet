@@ -28,6 +28,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from . import diagram_design, events
 from .figure_links import link_points
+from .meta import schedule_block
 from .model import astream_with_retry
 from .stage import message_text
 from .validator import validate_html
@@ -89,6 +90,7 @@ class VisualInputs:
     research_html: str = ""
     insights_html: str = ""
     skills_dir: Path = DEFAULT_SKILLS_DIR
+    schedule: Dict[str, Any] = field(default_factory=dict)  # meta.meeting_schedule
 
 
 @dataclass
@@ -141,7 +143,9 @@ async def _call_json(llm, sys_prompt: str, user: str, usage: Dict[str, int]) -> 
 
 def _head(inp: VisualInputs) -> str:
     m = inp.meta
-    return f"미팅: {m['TITLE']} · {m['DATE']} {m['START']}–{m['END']} ({m['DURATION']})\n\n{inp.terms_block}"
+    head = f"미팅: {m['TITLE']} · {m['DATE']} {m['START']}–{m['END']} ({m['DURATION']})\n\n{inp.terms_block}"
+    block = schedule_block(inp.schedule)
+    return f"{head}\n\n{block}" if block else head
 
 
 def _transcript(inp: VisualInputs) -> str:
@@ -365,6 +369,11 @@ def outcome(cls: str, anchor: str, section: str, title: str, count: int, body: s
             f'<div class="out-body" id="{anchor}">{body or EMPTY}</div></details>')
 
 
+def invitees(inp: VisualInputs) -> str:
+    """참석 예정자 명단. 이름이 빠지거나 바뀌지 않게 모델을 거치지 않는다. `Kim, Wonjun` 처럼 쉼표가 든 이름이 있어 가운뎃점으로 잇는다."""
+    return html_lib.escape(" · ".join(inp.schedule.get("invitees") or []))
+
+
 def share_summary(written: Dict[str, Any]) -> str:
     text = " ".join(str(written.get(k) or "") for k in ("headline", "about"))
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()[:300]
@@ -446,7 +455,8 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
            + "".join(f'<li><a href="#{i}">{name}</a></li>' for i, name, _ in results) +
            '<li><a href="#decisions">결정 사항</a></li><li><a href="#actions">액션 아이템</a></li>'
            '<li><a href="#open">미결 사항</a></li></ol></li></ol></nav>')
-    none = EMPTY
+    none, people = EMPTY, invitees(inp)
+    people_row = f"<div><dt>참석 예정자</dt><dd>{people}</dd></div>" if people else ""
     return f"""<!doctype html>
 <html lang="ko">
 <head>
@@ -473,7 +483,7 @@ def render_page(inp: VisualInputs, w: Dict[str, Any], svgs: Dict[str, str], css:
       <dl class="facts">
         <div><dt>일시</dt><dd>{e(m['DATE'])} {e(m['START'])}–{e(m['END'])}</dd></div>
         <div><dt>소요</dt><dd>{e(m['DURATION'])}</dd></div>
-        <div><dt>다룬 주제</dt><dd><a href="#flow">{len(topics_in)}개</a></dd></div>
+        {people_row}<div><dt>다룬 주제</dt><dd><a href="#flow">{len(topics_in)}개</a></dd></div>
         <div><dt>회의 결과</dt><dd><a href="#decisions">결정 {len(decisions)}건</a>, <a href="#actions">액션 {len(actions)}건</a>, <a href="#open">미결 {len(opens)}건</a></dd></div>
       </dl>
     </section>

@@ -609,8 +609,11 @@ export async function discoverSchedule(
     )
     if (best) {
       if (overlapping.some((p) => p.candidate.id === best)) matchId = best
-    } else if (overlapping.length === 1 && overlapping[0].confident && meetingEntry(overlapping[0]))
-      matchId = overlapping[0].candidate.id
+    } else {
+      // A neighbour that only brushes the recording does not make the main event ambiguous.
+      const sure = overlapping.filter((p) => p.confident)
+      if (sure.length === 1 && meetingEntry(sure[0])) matchId = sure[0].candidate.id
+    }
   }
   const ordered = new Map<string, ScheduleSource>()
   const candidates = shown.map((p) => {
