@@ -218,6 +218,8 @@ export interface NotionSaveInput {
   label: string
   markdown: string
   transcript?: string
+  /** 고른 내용. 요약만 저장한 것은 다음 자동 저장이 새 요약으로 바꾼다 */
+  content?: NotionExportContent
   kind: NotionKind
   replace?: boolean
 }

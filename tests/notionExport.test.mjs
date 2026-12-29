@@ -344,6 +344,7 @@ function setup() {
       }
       if (values[':sid'] && (item?.schedule?.selectedId !== values[':sid'] || item.schedule.connectionId !== values[':cid']))
         throw new ConditionalCheckFailedException()
+      if (values[':previous'] && item?.saved?.id !== values[':previous']) throw new ConditionalCheckFailedException()
       if (input.ConditionExpression?.includes('attribute_not_exists(saved)') && item?.saved)
         throw new ConditionalCheckFailedException()
       const allowed = values[':id']
@@ -568,8 +569,49 @@ test('a new summary is saved once with the default layout, only when the user tu
   const { saved, job } = (await app.call('GET', MEETING)).body
   assert.deepEqual([job.status, job.auto, saved.kind], ['done', true, 'toggle'])
   assert.equal(app.server.text(saved.id), '2026-12-30 주간 회의') // 한국 날짜
-  assert.deepEqual(await app.auto(key), { status: 'skipped' }) // 다시 요약해도 또 저장하지 않는다
+  // 다시 요약하면 같은 자리에서 바꾼다
+  app.meeting.summary = '# 결론\n\n- 출시 확정'
+  assert.deepEqual(await app.auto(key), { status: 'started' })
+  await app.work()
+  const again = (await app.call('GET', MEETING)).body.saved
+  assert.notEqual(again.id, saved.id)
+  assert.equal(app.server.live(PAGE).filter((id) => app.server.text(id) === '2026-12-30 주간 회의').length, 1)
+  // Notion 에서 지웠으면 새로 쓴다
+  app.server.blocks.get(again.id).in_trash = true
+  assert.deepEqual(await app.auto(key), { status: 'started' })
+  await app.work()
+  // 회의록이나 대화가 든 저장은 요약으로 덮지 않는다
+  for (const input of [{ content: 'minutes', transcript: '' }, { content: 'summary' }]) {
+    await app.call('POST', MEETING, { ...doc, ...input, replace: true })
+    await app.work()
+    assert.deepEqual(await app.auto(key), { status: 'skipped' })
+  }
+  await app.call('POST', MEETING, { ...doc, content: 'summary', transcript: '', replace: true })
+  await app.work()
+  assert.deepEqual(await app.auto(key), { status: 'started' })
+  await app.work()
   assert.deepEqual(await app.auto(key, 'u2'), { status: 'skipped' })
+})
+
+test('when the linked event changes, the re-made summary moves to the new page', async () => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  await app.call('PUT', ME, { autoExport: true })
+  const other = '44444444-4444-4444-8444-444444444444'
+  app.server.blocks.set(other, { id: other, type: 'child_page', parent: { type: 'workspace', workspace: true },
+    in_trash: false, child_page: { title: '다른 일정' }, kids: [] })
+  Object.assign(app.meeting, { title: '주간 회의', createdAt: '2026-12-29T16:30:00Z', summary: '첫 요약' })
+  app.setSchedule('event', link(PAGE))
+  const before = app.server.live(PAGE).length
+  await app.auto('m1')
+  await app.work()
+  assert.ok(app.server.live(PAGE).length > before)
+  app.setSchedule('other', link(other))
+  app.meeting.summary = '새 요약'
+  assert.deepEqual(await app.auto('m1'), { status: 'started' })
+  await app.work()
+  assert.equal(app.server.live(PAGE).length, before)
+  assert.ok(app.server.live(other).length > 0)
 })
 
 test('a meeting becomes one toggle at the end of the page with the transcript nested', async () => {

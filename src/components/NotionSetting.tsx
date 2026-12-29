@@ -215,8 +215,8 @@ export default function NotionSetting({ initial, onChange }: Props) {
                     <div className="min-w-0">
                       <p className="ui-setting-label">요약이 만들어지면 자동 저장</p>
                       <p className="ui-setting-hint">
-                        회의에 연결된 일정 페이지에 요약을 저장해요. 회의마다 한 번만 저장하고, 녹음
-                        중에는 저장하지 않아요.
+                        회의에 연결된 일정 페이지에 요약을 저장해요. 요약을 다시 만들면 이전에
+                        저장한 요약을 바꿔요.
                       </p>
                     </div>
                     <Switch

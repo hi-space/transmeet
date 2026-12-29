@@ -190,6 +190,7 @@ export default function NotionExport({
     try {
       const next = await api.notion.save(meetingId, {
         ...content(),
+        content: selectedContent,
         kind: layout,
         ...(replacing ? { replace: true } : destination),
       })

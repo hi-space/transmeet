@@ -47,7 +47,7 @@ import {
 //   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
 //   PUT    /me/notion/oauth       { code, state } → 연결 정보. 팝업을 연 사용자 본인만 끝낼 수 있다
 //   GET    /meetings/{id}/notion  → { saved?, job? }
-//   POST   /meetings/{id}/notion  { label, markdown, transcript?, kind, replace?, targetUrl? } → 202 { saved?, job }
+//   POST   /meetings/{id}/notion  { label, markdown, transcript?, content?, kind, replace?, targetUrl? } → 202 { saved?, job }
 //
 //   직접 호출 { notionAutoExport: { userId, meetingId } } → { status, message? } 요약이 만들어진 뒤 백엔드가 부른다
 //
@@ -94,6 +94,8 @@ interface Saved {
   url: string
   kind: NotionKind
   savedAt: string
+  /** 요약만 저장했을 때만 있다. 자동 저장은 이것만 새 요약으로 바꾼다 */
+  summaryOnly?: boolean
 }
 
 interface Job {
@@ -121,6 +123,7 @@ export interface WorkerEvent {
     connectionId?: string
     startedAt: string
     auto?: boolean
+    summaryOnly?: boolean
     kind: NotionKind
     label: string
     target: Target
@@ -625,6 +628,18 @@ async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
   }
 }
 
+/** 자동 교체. 일정이나 저장 위치가 다른 페이지로 바뀌었으면 그쪽으로 옮기고, 이전 것이 없어졌으면 새로 쓴다. */
+async function replaceOrMove(notion: Notion, saved: Saved, chosenPlace?: () => Promise<Target>): Promise<Target> {
+  let place: Target | undefined
+  try {
+    place = await replacePlace(notion, saved)
+  } catch (error) {
+    if (!(chosenPlace && error instanceof UserError && error.code === 'previous_missing')) throw error
+  }
+  const wanted = await chosenPlace?.()
+  return place && (!wanted || wanted.pageId === place.pageId) ? place : wanted!
+}
+
 /** The schedule link may identify a database row or a timed block inside a daily note. */
 async function scheduleTarget(notion: Notion, entry: { url: string; title: string }): Promise<Target> {
   const pageUrl = new URL(entry.url)
@@ -652,8 +667,8 @@ function localTime(value: string, timeZone: string) {
 }
 
 /**
- * 새 요약을 설정의 기본 방식으로 저장한다. 회의마다 한 번만 한다. 이미 저장한 것을 바꾸면
- * 사용자가 Notion 에서 고친 내용이 사라질 수 있어, 그 뒤로는 저장 버튼에 맡긴다.
+ * 새 요약을 설정의 기본 방식으로 저장한다. 전에 저장한 요약이 있으면 새 요약으로 바꾼다.
+ * 전에 저장한 것이 회의록이거나 대화가 들어 있으면 요약으로 덮지 않고 저장 버튼에 맡긴다.
  */
 async function autoExport({ userId, meetingId }: AutoExportEvent['notionAutoExport']) {
   const skipped = (message?: string) => ({ status: 'skipped' as const, ...(message && { message }) })
@@ -668,7 +683,7 @@ async function autoExport({ userId, meetingId }: AutoExportEvent['notionAutoExpo
     })),
   ])
   if (preference?.autoExport !== true || !connection || !meeting?.summary?.trim()) return skipped()
-  if (record.saved || record.job?.status === 'running') return skipped()
+  if ((record.saved && !record.saved.summaryOnly) || record.job?.status === 'running') return skipped()
   const source = {
     title: String(meeting.title ?? ''),
     startedAt: localTime(String(meeting.createdAt ?? ''), connection.scheduleTimeZone ?? 'Asia/Seoul'),
@@ -680,6 +695,8 @@ async function autoExport({ userId, meetingId }: AutoExportEvent['notionAutoExpo
       label: meetingLabel(source),
       markdown: buildMeetingMarkdown({ meeting: source, includeTranscript: false, omitTitle: true, content: 'summary' }),
       kind: isNotionKind(preference.exportKind) ? preference.exportKind : 'inline',
+      content: 'summary',
+      replace: !!record.saved,
     }, true)
     return { status: 'started' as const }
   } catch (error) {
@@ -717,16 +734,18 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   if (input.targetUrl !== undefined && !explicit)
     throw new UserError(400, '저장할 Notion 링크가 올바르지 않습니다.')
   let selected: { id: string; url: string; title: string } | undefined
-  if (!previous && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
+  if ((!previous || auto) && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
     const store = await schedules(userId, connection)
     if (auto) {
       // 요약을 만들면서 이미 찾았다. 여기서 또 찾지 않는다.
       selected = (await store?.get(meetingId))?.selected
-      if (!selected)
+      if (!selected && !previous)
         throw new UserError(400, '연결된 일정이 없어 Notion에 자동 저장하지 못했어요. 회의 정보에서 일정이나 저장 위치를 골라 주세요.')
       // 시작할 때 짐작한 일정이 확인되지 않은 채 남았을 수 있다. 엉뚱한 페이지에 쓰지 않는다.
-      if (!(await store?.trusted(meetingId)))
-        throw new UserError(400, '연결된 일정이 녹음 시간과 맞는지 확실하지 않아 Notion에 자동 저장하지 않았어요. 일정을 확인하고 저장해 주세요.')
+      if (selected && !(await store?.trusted(meetingId))) {
+        selected = undefined
+        if (!previous) throw new UserError(400, '연결된 일정이 녹음 시간과 맞는지 확실하지 않아 Notion에 자동 저장하지 않았어요. 일정을 확인하고 저장해 주세요.')
+      }
     } else if (input.scheduleEntryId !== undefined) {
       selected = (await store?.get(meetingId))?.selected
       if (!selected || selected.id !== input.scheduleEntryId)
@@ -739,14 +758,15 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   }
 
   const notion = await openNotion(userId, connection, Date.now() + 20_000)
-  let target: Target
-  if (previous) target = await replacePlace(notion, previous)
-  else if (selected) target = await scheduleTarget(notion, selected)
-  else {
+  const chosenPlace = async () => {
+    if (selected) return scheduleTarget(notion, selected)
     const link = explicit ?? record.destination?.url
     if (!link) throw new UserError(400, '이 회의의 저장 위치를 선택해 주세요.')
-    target = await resolveTarget(notion, targetId(link))
+    return resolveTarget(notion, targetId(link))
   }
+  let target: Target
+  if (previous && auto) target = await replaceOrMove(notion, previous, selected || record.destination ? chosenPlace : undefined)
+  else target = previous ? await replacePlace(notion, previous) : await chosenPlace()
 
   const job: Job = {
     id: randomUUID(),
@@ -764,11 +784,12 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
         UpdateExpression: 'SET job = :job',
         // 두 번 눌러도 한 번만 쓴다
         ConditionExpression: '(attribute_not_exists(job) OR job.#status <> :running OR job.startedAt < :stale)' +
-          (auto ? ' AND attribute_not_exists(saved)' : '') +
+          (auto ? (previous ? ' AND saved.id = :previous' : ' AND attribute_not_exists(saved)') : '') +
           (selected ? ' AND #schedule.connectionId = :cid AND #schedule.selectedId = :sid' : ''),
         ExpressionAttributeNames: { '#status': 'status', ...(selected ? { '#schedule': 'schedule' } : {}) },
         ExpressionAttributeValues: {
           ...(selected ? { ':cid': connection.scheduleId, ':sid': selected.id } : {}),
+          ...(auto && previous ? { ':previous': previous.id } : {}),
           ':job': job,
           ':running': 'running',
           ':stale': new Date(Date.now() - JOB_STALE_MS).toISOString(),
@@ -795,6 +816,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       connectionId: connection.scheduleId,
       startedAt: job.startedAt,
       ...(auto && { auto }),
+      ...(input.content === 'summary' && !transcript.trim() && { summaryOnly: true }),
       kind,
       label,
       target,
@@ -912,7 +934,10 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
       await notion.write(place.id, blocks, report)
     }
 
-    const saved: Saved = { ...place, kind, savedAt: new Date().toISOString() }
+    const saved: Saved = {
+      ...place, kind, savedAt: new Date().toISOString(),
+      ...(input.summaryOnly && { summaryOnly: true }),
+    }
     // 여기부터는 새 내용이 온전하다. 이전 것을 못 지워도 새로 쓴 것을 되돌리지 않는다.
     created = []
     if (previousIds) {
