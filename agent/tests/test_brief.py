@@ -137,8 +137,8 @@ async def test_write_brief_shows_the_model_what_each_figure_says():
 
 def test_invitees_show_on_both_technical_pages():
     from dataclasses import replace
-    inp = replace(INP, schedule={"title": "", "invitees": ["김민수", "<b>이서연"], "purpose": ""})
+    inp = replace(INP, schedule={"title": "", "invitees": ["김민수", "<b>이서연", "jw.yang (doosan.com)"], "purpose": ""})
     short, full = B.render_brief(inp, BRIEF, {}, ""), B.v.render_page(inp, FINAL, {}, "")
-    assert "참석 예정자: 김민수 · &lt;b&gt;이서연" in short
-    assert "<dt>참석 예정자</dt><dd>김민수 · &lt;b&gt;이서연</dd>" in full
+    assert "참석 예정자: 김민수 · &lt;b&gt;이서연 · jw.yang<" in short and "doosan.com" not in short + full
+    assert "<dt>참석 예정자</dt><dd>김민수 · &lt;b&gt;이서연 · jw.yang</dd>" in full
     assert "참석 예정자" not in B.render_brief(INP, BRIEF, {}, "") + B.v.render_page(INP, FINAL, {}, "")

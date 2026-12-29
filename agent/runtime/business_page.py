@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Tuple
 from . import visual as v
 from .brief import switch_nav
 from .business import COMPANY, is_us
+from .meta import shown_name
 
 NUMBER_STATUS = {"agreed": ("ok", "확정"), "talking": ("diff", "협의 중"), "wish": ("na", "제안·희망"), "fact": ("na", "현황")}
 ASK_STATUS = {"yes": ("ok", "수락"), "part": ("diff", "조건부"), "no": ("diff", "거절"), "open": ("na", "답변 전")}
@@ -59,9 +60,7 @@ def _attendees(inp: v.VisualInputs, w: Dict[str, Any]) -> str:
         """이름과 회사만. 초대 이름이 본문 이름과 다르면 본문 이름도 적어 서로 이어지게 한다."""
         name = str(p.get("name") or "").strip()
         about = ", ".join(v.t(x) for x in (name if name not in shown else "", p.get("org")) if x)
-        if _has(p, "org"):  # 회사를 알면 메일 도메인은 필요 없다
-            shown = re.sub(r" \([\w-]+(?:\.[\w-]+)+\)$", "", shown)
-        return html_lib.escape(shown) + (f' <span class="count">({about})</span>' if about else "")
+        return html_lib.escape(shown_name(shown)) + (f' <span class="count">({about})</span>' if about else "")
 
     # 초대장은 `Kim, Minsu`, 본문은 `김민수` 일 수 있어 분석이 적어 준 `invitee` 를 먼저 본다
     def same(invited: str, p: Dict[str, Any]) -> bool:

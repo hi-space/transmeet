@@ -172,11 +172,11 @@ async def test_attendees_separate_invited_from_confirmed(tmp_path):
     await run(make_deps(tmp_path, m, publisher=pub), {**BUSINESS, "meeting": {**BUSINESS["meeting"], "schedule": SCHEDULE}})
     for html in (pub.calls[0][1], pub.full[0]):
         block = html[html.index('id="attendees"'):].split("</section>")[0]
-        assert '<dt>참석 예정자</dt><dd>김민수 책임 <span class="count">(한빛)</span> · Lee, Seoyeon <span class="count">(이서연, AWS)</span> · jw.yang (doosan.com)</dd>' in block
+        assert '<dt>참석 예정자</dt><dd>김민수 책임 <span class="count">(한빛)</span> · Lee, Seoyeon <span class="count">(이서연, AWS)</span> · jw.yang</dd>' in block
         assert '<dt>참석 확인</dt><dd>박지훈 <span class="count">(AWS)</span></dd>' in block
-        assert "<dt>참석 조직</dt><dd>AWS</dd>" in block and "최대표" not in block and "@" not in block and "언급만 된 회사" not in block
+        assert "<dt>참석 조직</dt><dd>AWS</dd>" in block and "최대표" not in block and "@" not in block and "doosan.com" not in html and "언급만 된 회사" not in block
     for stage in ("study", "write"):  # 초대 목적은 배경의 재료다
-        assert "견적 범위 합의" in m[stage].calls[0][1].content
+        assert "견적 범위 합의" in m[stage].calls[0][1].content and "doosan.com" in m[stage].calls[0][1].content
     assert "견적 범위 합의" not in str(m["research"].calls)  # 외부 검색 단계에는 초대 내용을 주지 않는다
 
 

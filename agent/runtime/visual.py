@@ -28,7 +28,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from . import diagram_design, events
 from .figure_links import link_points
-from .meta import schedule_block
+from .meta import schedule_block, shown_name
 from .model import astream_with_retry
 from .stage import message_text
 from .validator import validate_html
@@ -371,7 +371,7 @@ def outcome(cls: str, anchor: str, section: str, title: str, count: int, body: s
 
 def invitees(inp: VisualInputs) -> str:
     """참석 예정자 명단. 이름이 빠지거나 바뀌지 않게 모델을 거치지 않는다. `Kim, Wonjun` 처럼 쉼표가 든 이름이 있어 가운뎃점으로 잇는다."""
-    return html_lib.escape(" · ".join(inp.schedule.get("invitees") or []))
+    return html_lib.escape(" · ".join(map(shown_name, inp.schedule.get("invitees") or [])))
 
 
 def share_summary(written: Dict[str, Any]) -> str:

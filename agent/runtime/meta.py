@@ -74,6 +74,11 @@ def invitee_name(value: str) -> str:
     return f"{m[1]} ({m[2]})" if m and m[2] else name or (m[1] if m else "")
 
 
+def shown_name(invitee: str) -> str:
+    """화면에 쓰는 이름. 도메인은 회사를 아는 데만 쓴다. 공유 페이지에 아이디와 함께 나가면 메일 주소를 되살릴 수 있다."""
+    return re.sub(r" \([\w-]+(?:\.[\w-]+)+\)$", "", invitee)
+
+
 def meeting_schedule(meeting: Dict[str, Any]) -> Dict[str, Any]:
     """회의에 연결된 일정의 `title`·`invitees`·`purpose`. 연결이 없으면 빈 dict."""
     raw = meeting.get("schedule")
