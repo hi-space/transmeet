@@ -51,6 +51,8 @@ export interface ResolveSchedule {
   live?: RecordingWindow[]
   timeZone?: string
   mode?: 'recordingStart' | 'recordingRetry' | 'snapshot' | 'saved'
+  /** Set by callers that send the whole transcript and can wait for the large model. */
+  thorough?: boolean
 }
 
 function entry({
@@ -378,7 +380,7 @@ export function scheduleStore(
       const deadline = Date.now() + 12_000
       const result = await discoverSchedule(
         await open(deadline),
-        { windows, sources, transcript: input.transcript, timeZone, starting },
+        { windows, sources, transcript: input.transcript, timeZone, starting, thorough: !starting && input.thorough },
         { deadline }
       )
       const only = result.candidates.length === 1 ? result.candidates[0].id : undefined

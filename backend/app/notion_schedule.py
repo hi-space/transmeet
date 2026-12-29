@@ -15,16 +15,15 @@ async def resolve_schedule(meeting_id: str, owner: str, transcript: str, live: l
     if not config.NOTION_FUNCTION or not owner:
         return None
     try:
-        if len(transcript) > 8000:
-            mid = len(transcript) // 2
-            transcript = "\n…\n".join((transcript[:2600], transcript[mid - 1300:mid + 1300], transcript[-2600:]))
-        async with asyncio.timeout(17), lambda_client() as client:
+        # 끝난 회의는 대화 전체로 비교한다. Notion 읽기 12초 + 큰 모델 25초까지 걸릴 수 있다.
+        thorough = mode is None
+        async with asyncio.timeout(45 if thorough else 17), lambda_client() as client:
             result = await client.invoke(
                 FunctionName=config.NOTION_FUNCTION,
                 Payload=json.dumps({"scheduleResolve": {
                     "meetingId": meeting_id, "userId": owner, "live": live,
                     "transcript": transcript, "timeZone": time_zone,
-                    **({"mode": mode} if mode else {}),
+                    **({"mode": mode} if mode else {"thorough": thorough}),
                 }}, ensure_ascii=False).encode(),
             )
             async with result["Payload"] as stream:

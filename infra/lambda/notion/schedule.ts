@@ -409,6 +409,8 @@ interface Input {
   timeZone: string
   /** 녹음을 막 켰을 때. 구간이 실제 녹음이 아니라 앞으로의 짐작이다 */
   starting?: boolean
+  /** 회의가 끝난 뒤. 후보가 여럿이면 대화 전체를 큰 모델로 비교한다 */
+  thorough?: boolean
 }
 
 export async function discoverSchedule(
@@ -598,7 +600,8 @@ export async function discoverSchedule(
     shown.map((p) => p.evidence),
     input.transcript,
     options.extract ?? extractEvidence,
-    deadline
+    deadline,
+    input.thorough
   )
   if (!read.state.incomplete && entries.length === shown.length) {
     const overlapping = shown.filter(

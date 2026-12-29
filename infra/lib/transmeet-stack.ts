@@ -28,6 +28,8 @@ import * as path from 'path';
 const WHISPER_ENDPOINT = 'whisper-large';
 const TRANSLATION_MODEL_ID = 'global.openai.gpt-6-luna';
 const BEDROCK_MODEL_ID = 'global.anthropic.claude-haiku-5-5';
+// 회의가 끝난 뒤 겹치는 Notion 일정 중 하나를 고르는 모델. 대화 전체를 읽는다.
+const SCHEDULE_MODEL_ID = 'global.anthropic.claude-opus-5-6';
 // 회의에 태그 붙이기: Haiku 는 상관없는 태그까지 골라 Sonnet 을 쓴다 (2026-12-24 실제 회의 54건 비교)
 const TAG_MODEL_ID = 'global.anthropic.claude-sonnet-5-5';
 // 흩어진 태그 묶기. 한 번만 쓰인 태그가 쌓이면 자동으로, 또는 사용자가 누를 때 부른다
@@ -553,10 +555,11 @@ export class TransmeetStack extends cdk.Stack {
     // 회의 소유자 확인
     meetingsTable.grant(notionRole, 'dynamodb:GetItem', 'dynamodb:ConditionCheckItem', 'dynamodb:UpdateItem');
     notionRole.addToPolicy(new iam.PolicyStatement({
-      actions: ['bedrock:InvokeModel'], resources: [
-        `arn:aws:bedrock:*:${this.account}:inference-profile/${BEDROCK_MODEL_ID}`,
-        `arn:aws:bedrock:*::foundation-model/${BEDROCK_MODEL_ID.replace('global.', '')}*`,
-      ],
+      actions: ['bedrock:InvokeModel'],
+      resources: [BEDROCK_MODEL_ID, SCHEDULE_MODEL_ID].flatMap((modelId) => [
+        `arn:aws:bedrock:*:${this.account}:inference-profile/${modelId}`,
+        `arn:aws:bedrock:*::foundation-model/${modelId.replace('global.', '')}*`,
+      ]),
     }));
     // 오래 걸리는 쓰기는 자기 자신을 비동기로 불러 처리한다 (함수 ARN 을 참조하면 순환이 생긴다)
     notionRole.addToPolicy(
@@ -585,6 +588,7 @@ export class TransmeetStack extends cdk.Stack {
         MEETINGS_TABLE: meetingsTable.tableName,
         NOTION_TABLE: notionTable.tableName,
         BEDROCK_MODEL_ID,
+        SCHEDULE_MODEL_ID,
         NOTION_KEY_ID: notionKey.keyArn,
         NOTION_OAUTH_PREFIX,
       },

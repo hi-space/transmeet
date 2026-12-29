@@ -683,3 +683,47 @@ test('a recording started shortly before the event links to it, but two events i
   assert.equal(await find([before, sync], '13', '20'), 'before')
   assert.equal(await find([sync], '13', '46'), undefined) // 너무 이르면 끝난 뒤 녹음 구간으로 다시 찾는다
 })
+
+test('after the meeting, competing entries are compared by the large model over the whole transcript', async () => {
+  const requests = []
+  const reply = { entries: [], match: { id: 'B', facts: [
+    { entryQuote: '라벤더 계약 갱신', transcriptQuote: '라벤다 계약 건부터 보시죠' },
+    { entryQuote: '파트너 승인', transcriptQuote: '협력사 결재가 남았습니다' },
+  ] } }
+  const { discoverSchedule } = loadTypeScript('infra/lambda/notion/schedule.ts', {
+    '@aws-sdk/client-bedrock-runtime': {
+      BedrockRuntimeClient: class {
+        async send(command) {
+          requests.push(command.input)
+          return { stopReason: 'tool_use', output: { message: { content: [{ toolUse: { name: 'read_entries', input: reply } }] } } }
+        }
+        destroy() {}
+      },
+      ConverseCommand: class { constructor(value) { this.input = value } },
+    },
+  })
+  const rows = [row('A', '결제 이관 회의'), row('B', '라벤더 계약 갱신')]
+  const blocks = { A: [block('a', 'paragraph', '안건: 정산 코드 점검')], B: [block('b', 'paragraph', '안건: 파트너 승인')] }
+  const filler = '네 그렇군요. '.repeat(1200)
+  // 단서가 예전에 보내던 처음·중간·끝 표본 밖에 있다
+  const transcript = filler + '라벤다 계약 건부터 보시죠. 협력사 결재가 남았습니다. ' + filler.repeat(3)
+  const before = [process.env.BEDROCK_MODEL_ID, process.env.SCHEDULE_MODEL_ID]
+  Object.assign(process.env, { BEDROCK_MODEL_ID: 'small', SCHEDULE_MODEL_ID: 'large' })
+  try {
+    const found = await discoverSchedule(workspace({ rows, blocks }), { ...input, transcript, thorough: true })
+    assert.equal(found.matchId, 'B')
+    assert.equal(requests[0].modelId, 'large')
+    assert.equal(JSON.parse(requests[0].messages[0].content[0].text).transcript, transcript)
+    assert.equal(requests[0].toolConfig.toolChoice, undefined)
+    assert.deepEqual(requests[0].additionalModelRequestFields, { output_config: { effort: 'low' } })
+    assert.equal((await discoverSchedule(workspace({ rows, blocks }), { ...input, transcript })).matchId, undefined)
+    assert.equal(requests[1].modelId, 'small')
+    await discoverSchedule(workspace({ rows: [row('A', '주간 회의')], blocks }), { ...input, transcript, thorough: true })
+    assert.equal(requests[2]?.modelId ?? 'small', 'small') // 후보가 하나면 작은 모델
+  } finally {
+    ;['BEDROCK_MODEL_ID', 'SCHEDULE_MODEL_ID'].forEach((k, i) => {
+      if (before[i] === undefined) delete process.env[k]
+      else process.env[k] = before[i]
+    })
+  }
+})
