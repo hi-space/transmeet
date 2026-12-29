@@ -8,6 +8,7 @@ CloudFormation 의 GatewayTarget 에는 커넥터 버전 항목이 없고(2026-1
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import boto3
@@ -34,7 +35,14 @@ def call(method, path, body=None):
 
 
 def find(path, name, key):
-    matches = [item[key] for item in call("GET", path)["items"] if item["name"] == name]
+    items, token = [], ""
+    while True:
+        page = call("GET", path + (f"?nextToken={urllib.parse.quote(token, safe='')}" if token else ""))
+        items += page["items"]
+        token = page.get("nextToken")
+        if not token:
+            break
+    matches = [item[key] for item in items if item["name"] == name]
     if len(matches) != 1:
         raise SystemExit(f"{name}: {len(matches)}개를 찾았습니다")
     return matches[0]
