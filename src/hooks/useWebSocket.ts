@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { WsStatus, WsServerMessage } from '@/lib/websocket'
+import type { QaContextMessage, WsStatus, WsServerMessage } from '@/lib/websocket'
 import { AUTH_SESSION_REFRESHED_EVENT, getIdToken } from '@/lib/cognito'
 import type { SttProvider } from '@/lib/sttProviders'
 import type { SourceLanguage, TranslationTarget } from '@/lib/speechLanguages'
@@ -685,8 +685,8 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
     (
       messageId: string,
       question: string,
-      messages?: { speaker: string; original: string }[],
-      modelId?: string
+      meetingId: string,
+      messages: QaContextMessage[]
     ): boolean => {
       const ws = wsRef.current
       if (!ws || ws.readyState !== WebSocket.OPEN) return false
@@ -695,8 +695,8 @@ export function useWebSocket({ meetingId, onMessage }: UseWebSocketOptions) {
           action: 'qaRequest',
           messageId,
           question,
-          ...(messages && { messages }),
-          ...(modelId && { modelId }),
+          meetingId,
+          messages,
         })
       )
       return true

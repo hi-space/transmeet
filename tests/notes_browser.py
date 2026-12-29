@@ -148,6 +148,18 @@ async def scenario(browser, width):
     assert await page.evaluate(count_of, "ttsRequest") == 0
     assert await page.evaluate(count_of, "qaRequest") == 1
     assert posts[-1]["text"] == "누가 담당이지?"
+    assert await page.evaluate("window.__recordingRequests.find(r => r.action === 'qaRequest').meetingId") == "m1"
+    event = """event => {
+      const request = window.__recordingRequests.filter(r => r.action === 'qaRequest').at(-1);
+      window.__recordingSockets.find(s => s.readyState === 1).emit({
+        type:'qa_stream', messageId:request.messageId, ...event});
+    }"""
+    await page.evaluate(event, {"phase": "delta", "text": "찾아보겠습니다"})
+    await page.evaluate(event, {"phase": "search", "tool": "aws_docs_search", "query": "Lambda timeout"})
+    await expect(page.get_by_text("AWS 문서에서 찾는 중: Lambda timeout", exact=True)).to_be_visible()
+    await expect(page.get_by_text("찾아보겠습니다")).to_have_count(0)
+    await page.evaluate(event, {"phase": "delta", "text": "30분입니다 [W1"})
+    await expect(page.get_by_text("30분입니다", exact=True)).to_be_visible()
     await page.evaluate(answer, "번역 없는 답변입니다.")
     await expect(page.get_by_text("번역 없는 답변입니다.", exact=True)).to_be_visible()
     await expect(page.get_by_text("답변 작성 중…", exact=True)).to_have_count(0)

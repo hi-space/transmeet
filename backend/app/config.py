@@ -40,6 +40,10 @@ class Config(BaseSettings):
     FAST_TRANSLATION_MODEL_ID: str = "openai.gpt-oss-120b-1:0"
     BEDROCK_MODEL_ID: str = "global.anthropic.claude-haiku-5-5"
     QA_MODEL_ID: str = "global.anthropic.claude-sonnet-5-5"
+    # 메모 답변의 웹 검색(AgentCore Gateway). 비어 있으면 회의 대화만으로 답한다.
+    WEB_SEARCH_GATEWAY_URL: str = ""
+    # AWS 가 운영하는 공개 문서 MCP(인증 없음, IP 별 호출 한도). 비우면 쓰지 않는다.
+    AWS_DOCS_MCP_URL: str = "https://knowledge-mcp.global.api.aws"
     # 요약 패널(WebSocket summarize). 실시간 번역 모델과 분리 — 페이지 수준의 디테일을 내야 해서 큰 모델을 쓴다.
     # 페이지 에이전트와 같은 최신 모델. Opus 5.5 는 thinking 이 항상 켜져 있고 기본 effort 는 medium.
     # global. 프로파일: 2026-10-10 us. 프로파일이 503 을 반복하고 정상일 때도 한 단어에 21~52초 걸린 반면

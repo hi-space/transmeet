@@ -43,7 +43,11 @@ async def scenario(browser, width):
                      "detectedLanguage": "", "noteOnly": True, "timestamp": "2026-11-21T01:03:30.000Z"})
     messages.append({"id": "n2", "speaker": "me", "originalText": "Who is the owner?",
                      "translatedText": "담당자가 누구지?", "detectedLanguage": "ko",
-                     "timestamp": "2026-11-21T01:10:30.000Z"})
+                     "timestamp": "2026-11-21T01:10:30.000Z",
+                     "qaResponse": "출시는 3월입니다 [1](#cite-1). 한도는 30분입니다 [2](#cite-2).",
+                     "qaSources": [
+                         {"kind": "meeting", "messageId": "u5", "at": "2026-11-21T01:05:00.000Z", "text": "5번째 발언입니다."},
+                         {"kind": "web", "url": "https://docs.aws.amazon.com/lambda/", "title": "Lambda quotas"}]})
     meeting = {"meetingId": "m1", "title": "메모 위치 테스트", "createdAt": "2026-11-21T01:00:00Z",
                "messageCount": len(messages), "summary": "", "briefMessageCount": 24}
     fail = {"PUT": False, "DELETE": False}
@@ -139,11 +143,21 @@ async def scenario(browser, width):
     # 답변받기로 보낸 글을 고치면 영어 번역이 사라진다.
     question = page.locator('.note-message[data-message-id="n2"]')
     await expect(question).to_contain_text("Who is the owner?")
+    # 저장된 답변: 번호를 누르면 근거 발언으로 가고, 외부 자료는 링크로 열린다.
+    await expect(question).to_contain_text("회의 발언과 외부 자료를 근거로 답했습니다")
+    link = question.get_by_role("link", name="Lambda quotas")
+    await expect(link).to_have_attribute("href", "https://docs.aws.amazon.com/lambda/")
+    await question.scroll_into_view_if_needed()
+    await page.screenshot(path=f"/tmp/notes-answer-{width}.png")
+    await question.get_by_role("button", name="근거 1").click()
+    await expect(voice.locator('[data-message-id="u5"]')).to_be_in_viewport()
+    await open_notes()
     await question.get_by_role("button", name="메모 수정").click()
     await question.get_by_role("textbox", name="메모 내용 수정").fill("담당자 확인하기")
     await question.get_by_role("button", name="저장", exact=True).click()
     await expect(question).to_contain_text("담당자 확인하기")
     await expect(question).not_to_contain_text("Who is the owner?")
+    await expect(question).not_to_contain_text("출시는 3월입니다")
 
     # 삭제: 한 번 확인하고, 실패하면 남아 있다.
     fail["DELETE"] = True

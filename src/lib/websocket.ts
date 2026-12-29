@@ -1,5 +1,5 @@
 import type { NotionAutoExport } from '@/types/notion'
-import type { MeetingPage } from '@/types/meeting'
+import type { MeetingPage, NoteSource } from '@/types/meeting'
 import type { MeetingSchedule } from '@/types/schedule'
 import type { SummaryStyle } from '@/lib/summaryStyles'
 
@@ -54,12 +54,26 @@ export interface SummaryStreamServerMessage {
   error?: string
 }
 
+/** 답변의 근거로 보내는 대화 한 말풍선 */
+export interface QaContextMessage {
+  id: string
+  speaker: string
+  original: string
+  translation?: string
+  /** 말하기 시작한 시각(ISO)과 화면에 보이는 시각 */
+  at: string
+  time: string
+}
+
 export interface QaStreamServerMessage {
   type: 'qa_stream'
   messageId: string
-  phase: 'delta' | 'done' | 'error'
+  phase: 'search' | 'delta' | 'done' | 'error'
+  tool?: 'web_search' | 'aws_docs_search' | 'aws_docs_read'
+  query?: string
   text?: string
   answer?: string
+  sources?: NoteSource[]
   error?: string
 }
 

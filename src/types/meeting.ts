@@ -4,6 +4,10 @@ import type { SummaryCustom, SummaryStyle } from '@/lib/summaryStyles'
 
 export type SpeakerRole = `speaker${number}` | 'me'
 
+export type NoteSource =
+  | { kind: 'meeting'; messageId: string; at: string; text: string }
+  | { kind: 'web'; url: string; title: string; publishedDate?: string }
+
 export interface Message {
   id: string
   /** Stored utterances combined into this display bubble. */
@@ -22,6 +26,10 @@ export interface Message {
   startedAt?: string
   qaResponse?: string
   qaStreamPhase?: 'streaming' | 'done' | 'error'
+  /** 답변의 근거. 답변 글의 `[1](#cite-1)` 이 첫 번째 항목이다 */
+  qaSources?: NoteSource[]
+  /** 답변을 쓰는 중에 밖에서 찾고 있는 것 */
+  qaSearch?: string
   /** 파일 가져오기로 등록된 발화 — 이웃 발화와 한 말풍선으로 합치지 않는다 */
   imported?: boolean
   noteOnly?: boolean

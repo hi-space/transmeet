@@ -1,4 +1,4 @@
-import type { Message } from '@/types/meeting'
+import type { Message, NoteSource } from '@/types/meeting'
 
 /** 내가 적은 글(메모·질문). 회의에서 나온 발언이 아니므로 요약·페이지·제목에 넣지 않는다. */
 export const isNote = (message: Pick<Message, 'speaker'>) => message.speaker === 'me'
@@ -34,6 +34,39 @@ export function anchorSnippet(message: Message, max = 80): string {
   return text.length > max ? `…${text.slice(-max).trimStart()}` : text
 }
 
+export const formatTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+/** 답변을 준비하며 무엇을 찾고 있는지 */
+export function lookupLabel(tool?: string, query?: string): string {
+  if (tool === 'aws_docs_read') return 'AWS 문서 읽는 중…'
+  const where = tool === 'aws_docs_search' ? 'AWS 문서' : '웹'
+  return query ? `${where}에서 찾는 중: ${query}` : `${where}에서 찾는 중…`
+}
+
+/** 쓰는 중인 답변에서 아직 링크로 바뀌지 않은 근거 번호([U3], 덜 온 [W)를 가린다. */
+export const hideRawCitations = (text: string) =>
+  text.replace(/[ \t]*\[[UW]\d[^\]\n]*\]/g, '').replace(/[ \t]*\[(?:[UW][^\]\n]*)?$/, '')
+
+/** 근거 발언이 지금 어느 말풍선에 있는지. 다시 열면 발언이 합쳐져 id 가 달라지므로 시각으로도 찾는다. */
+export function citedMessage(
+  messages: Message[],
+  source: Extract<NoteSource, { kind: 'meeting' }>
+): Message | undefined {
+  const spoken = spokenMessages(messages)
+  const at = Date.parse(source.at)
+  return (
+    spoken.find(
+      (message) => message.id === source.messageId || message.sourceIds?.includes(source.messageId)
+    ) ??
+    spoken.find(
+      (message) =>
+        Date.parse(message.startedAt ?? message.timestamp) <= at &&
+        at <= Date.parse(message.timestamp)
+    )
+  )
+}
+
 /** 수정한 글은 순수 메모가 된다 — 예전 영어 번역과 답변은 새 글과 맞지 않는다. */
 export function applyNoteEdit(note: Message, text: string, editedAt: string): Message {
   return {
@@ -45,6 +78,8 @@ export function applyNoteEdit(note: Message, text: string, editedAt: string): Me
     editedAt,
     qaResponse: undefined,
     qaStreamPhase: undefined,
+    qaSources: undefined,
+    qaSearch: undefined,
   }
 }
 

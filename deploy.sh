@@ -63,6 +63,9 @@ deploy_infra() {
   info "Deploying AWS infrastructure..."
   npx cdk deploy --require-approval never --outputs-file outputs.json "${ctx[@]}"
 
+  info "Pinning the web search connector version..."
+  python3 "$INFRA_DIR/scripts/pin-web-search.py"
+
   info "Infrastructure deployed. Outputs saved to infra/outputs.json"
   cat outputs.json
 }

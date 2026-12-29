@@ -97,3 +97,54 @@ test('editing a note turns it into a plain note without the old translation or a
   assert.equal(edited.editedAt, at(9))
   assert.deepEqual(spokenMessages([said('a', 1), edited]).length, 1)
 })
+
+test('saved answers come back with their sources', () => {
+  const { toMeeting } = loadTypeScript('src/lib/api.ts', { '@/lib/cognito': {} })
+  const qaSources = [{ kind: 'web', url: 'https://aws.amazon.com', title: 'AWS' }]
+  const [note] = toMeeting({
+    meetingId: 'm1',
+    title: 'Notes',
+    createdAt: '2026-11-21T00:00:00Z',
+    messages: [
+      {
+        id: 'n',
+        speaker: 'me',
+        originalText: '질문',
+        translatedText: '',
+        noteOnly: true,
+        timestamp: '2026-11-21T00:00:01Z',
+        qaResponse: '답 [1](#cite-1)',
+        qaSources,
+      },
+    ],
+  }).messages
+  assert.equal(note.qaResponse, '답 [1](#cite-1)')
+  assert.equal(note.qaStreamPhase, 'done')
+  assert.deepEqual(note.qaSources, qaSources)
+})
+
+test('raw citation markers are hidden while an answer streams', () => {
+  const { hideRawCitations } = loadTypeScript('src/lib/notes.ts')
+  assert.equal(hideRawCitations('3월입니다 [U2][W1]. 다음 [U'), '3월입니다. 다음')
+  assert.equal(hideRawCitations('배열 a[0] 그대로 ['), '배열 a[0] 그대로')
+})
+
+test('a cited utterance is found by id, by merged id, or by time after reload', () => {
+  const { citedMessage } = loadTypeScript('src/lib/notes.ts')
+  const messages = [
+    {
+      id: 'a',
+      sourceIds: ['a', 'b'],
+      speaker: 'speaker1',
+      startedAt: '2026-11-21T01:00:00Z',
+      timestamp: '2026-11-21T01:00:20Z',
+    },
+    { id: 'n', speaker: 'me', timestamp: '2026-11-21T01:00:10Z' },
+    { id: 'c', speaker: 'speaker1', timestamp: '2026-11-21T01:01:00Z' },
+  ]
+  const find = (messageId, at) =>
+    citedMessage(messages, { kind: 'meeting', messageId, at, text: '' })?.id
+  assert.equal(find('b', ''), 'a')
+  assert.equal(find('live', '2026-11-21T01:00:10Z'), 'a')
+  assert.equal(find('gone', '2026-11-21T01:00:40Z'), undefined)
+})

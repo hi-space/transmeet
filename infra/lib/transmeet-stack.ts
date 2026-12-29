@@ -905,6 +905,7 @@ export class TransmeetStack extends cdk.Stack {
         TargetConfiguration: {
           Mcp: {
             Connector: {
+              // 커넥터 버전은 CloudFormation 에 항목이 없어 배포 뒤 infra/scripts/pin-web-search.py 가 맞춘다
               Source: { ConnectorId: 'web-search' },
               Configurations: [{ Name: 'WebSearch', ParameterValues: {} }],
             },
@@ -1045,6 +1046,12 @@ export class TransmeetStack extends cdk.Stack {
         resources: [runtimeArn, `${runtimeArn}/*`],
       })
     );
+    wsTaskRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['bedrock-agentcore:InvokeGateway'],
+        resources: [webSearchGatewayArn],
+      })
+    );
     pagesBucket.grantDelete(wsTaskRole);
     // 녹음 구간 업로드·합치기·서명 URL, 종료 메일 발송
     audioBucket.grantReadWrite(wsTaskRole);
@@ -1100,6 +1107,8 @@ export class TransmeetStack extends cdk.Stack {
         PAGE_AGENT_FALLBACK_MODEL_ID,
         PAGES_BUCKET: pagesBucket.bucketName,
         PAGES_PUBLIC_BASE_URL: `https://${APP_DOMAIN}/p`,
+        // 메모 답변의 웹 검색 (backend/app/lookup_tools.py)
+        WEB_SEARCH_GATEWAY_URL: webSearchGateway.getAtt('GatewayUrl').toString(),
         // 녹음 구간·MP3 와 미팅 종료 메일 (backend/app/audio_store.py, mailer.py)
         NOTION_FUNCTION,
         AUDIO_BUCKET: audioBucket.bucketName,

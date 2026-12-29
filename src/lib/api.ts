@@ -5,7 +5,7 @@ import type {
   NotionPlace,
 } from '@/types/notion'
 export type { NotionKind, NotionPlace } from '@/types/notion'
-import type { Meeting, MeetingBrief, MeetingPage, Message } from '@/types/meeting'
+import type { Meeting, MeetingBrief, MeetingPage, Message, NoteSource } from '@/types/meeting'
 import { getIdToken } from '@/lib/cognito'
 import { spokenMessages } from '@/lib/notes'
 import { normalizeSpeaker } from '@/lib/speakers'
@@ -35,6 +35,8 @@ interface ApiMessage {
   importId?: string
   noteOnly?: boolean
   editedAt?: string
+  qaResponse?: string
+  qaSources?: NoteSource[]
 }
 
 export interface ApiMeeting extends Partial<MeetingBrief> {
@@ -132,6 +134,11 @@ export function toMeeting(m: ApiMeeting): Meeting {
     ...(msg.importId && { imported: true }),
     noteOnly: msg.noteOnly === true,
     ...(msg.editedAt && { editedAt: msg.editedAt }),
+    ...(msg.qaResponse && {
+      qaResponse: msg.qaResponse,
+      qaSources: msg.qaSources ?? [],
+      qaStreamPhase: 'done' as const,
+    }),
   }))
   // Concurrent translations can finish (and be saved) out of conversation order.
   rawMessages.sort((a, b) => {

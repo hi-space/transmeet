@@ -79,6 +79,7 @@ from .auth import AuthError, owns_meeting, verify_id_token_async
 from .config import config
 from .language_settings import parse_language_settings, resolve_translation_target
 from .meeting_replies import prepare_reply
+from .note_answers import stream_note_answer
 from . import recovery
 from .page_agent import (
     PageRequestError,
@@ -336,6 +337,8 @@ class ConnectionState:
 active_connections: Dict[str, ConnectionState] = {}
 
 
+# 메모 답변 작업. 참조를 들고 있지 않으면 끝나기 전에 사라질 수 있다.
+_answer_tasks: set = set()
 _ws_send_locks: Dict[int, asyncio.Lock] = {}
 
 # 미팅별로 진행 중인 구간 업로드. 합치기 전에 기다려야 방금 올린 구간이 빠지지 않는다.
@@ -2229,62 +2232,6 @@ async def _end_meeting(
                     "error": "미팅 종료 처리에 실패했습니다. 다시 시도해 주세요."})
 
 
-# ─── Q&A streaming ─────────────────────────────────────────────────────────
-
-async def _stream_qa_answer(
-    ws: WebSocket,
-    message_id: str,
-    question: str,
-    model_id: str,
-    *,
-    inline_messages: Optional[list] = None,
-) -> None:
-    try:
-        lines: List[str] = []
-        if inline_messages:
-            for m in inline_messages:
-                speaker = m.get("speaker", "")
-                orig = m.get("original", "")
-                if orig:
-                    lines.append(f"[{speaker}] {orig}")
-
-        if not lines:
-            await _safe_send(ws, {"type": "qa_stream", "messageId": message_id, "phase": "error", "error": "No meeting context"})
-            return
-        transcript = "\n".join(lines)
-
-        system_prompt = (
-            "당신은 회의 어시스턴트입니다. 아래 회의 내용만을 기반으로 질문에 답변하세요.\n"
-            "회의 내용에 없는 정보는 \"회의에서 언급되지 않았습니다\"라고 답변하세요.\n"
-            "외부 지식을 사용하지 마세요. 답변은 한국어로 간결하게 작성하세요."
-        )
-        user_prompt = f"[회의 내용]\n{transcript}\n\n[질문]\n{question}"
-
-        answer = ""
-        async with bedrock_client() as br:
-            stream_resp = await br.converse_stream(
-                modelId=model_id,
-                system=[{"text": system_prompt}],
-                messages=[{"role": "user", "content": [{"text": user_prompt}]}],
-                inferenceConfig={"maxTokens": 2048},
-            )
-            async for event in stream_resp["stream"]:
-                delta = event.get("contentBlockDelta", {}).get("delta", {}).get("text")
-                if not delta:
-                    continue
-                answer += delta
-                await _safe_send(ws, {"type": "qa_stream", "messageId": message_id, "phase": "delta", "text": delta})
-
-        await _safe_send(ws, {"type": "qa_stream", "messageId": message_id, "phase": "done", "answer": answer})
-
-    except Exception:
-        logger.exception("[ws] _stream_qa_answer failed for message_id=%s", message_id)
-        try:
-            await _safe_send(ws, {"type": "qa_stream", "messageId": message_id, "phase": "error", "error": "Q&A generation failed"})
-        except Exception:
-            pass
-
-
 # ─── WebSocket endpoint ──────────────────────────────────────────────────────
 
 # 토큰이 없거나 검증에 실패한 연결을 닫는 코드. 프런트는 이 코드면 재연결하지 않는다.
@@ -3145,11 +3092,15 @@ async def ws_endpoint(
                 msg_id = data.get("messageId") or generate_message_id()
                 question = (data.get("question") or "").strip()
                 model_id = _client_model_id(data, config.QA_MODEL_ID)
-                inline_messages = data.get("messages")
-                if msg_id and question:
-                    asyncio.create_task(
-                        _stream_qa_answer(ws, msg_id, question, model_id, inline_messages=inline_messages)
-                    )
+                messages = [m for m in data.get("messages") or [] if isinstance(m, dict)]
+                if question:
+                    # 화면이 미팅 ID 를 보내면 소유자일 때만 답변을 저장한다
+                    meeting_id = await _claim_meeting(state, data.get("meetingId"))
+                    task = asyncio.create_task(stream_note_answer(
+                        lambda message: _safe_send(ws, message), msg_id, question, model_id, messages, meeting_id,
+                    ))
+                    _answer_tasks.add(task)
+                    task.add_done_callback(_answer_tasks.discard)
 
             elif action == "sendNativeAudio":
                 await _receive_native_audio(state, data, connection_id)

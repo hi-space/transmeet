@@ -438,12 +438,12 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           if (!key) return respond(404, { error: 'Note not found' })
           const editedAt = new Date().toISOString()
           try {
-            // 답변받기로 보낸 글도 고치면 순수 메모가 된다 — 예전 영어 번역은 새 글과 맞지 않는다.
+            // 답변받기로 보낸 글도 고치면 순수 메모가 된다 — 예전 영어 번역과 답변은 새 글과 맞지 않는다.
             await ddb.send(new UpdateCommand({
               TableName: process.env.MESSAGES_TABLE,
               Key: key,
               UpdateExpression:
-                'SET originalText = :text, translatedText = :empty, detectedLanguage = :empty, noteOnly = :true, editedAt = :now',
+                'SET originalText = :text, translatedText = :empty, detectedLanguage = :empty, noteOnly = :true, editedAt = :now REMOVE qaResponse, qaSources',
               ConditionExpression: 'attribute_exists(sk)',
               ExpressionAttributeValues: { ':text': text.trim(), ':empty': '', ':true': true, ':now': editedAt },
             }))

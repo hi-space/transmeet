@@ -725,6 +725,9 @@
   .note-anchor {
     @apply border-l-2 border-subtle pl-2 leading-relaxed;
   }
+  .note-cite {
+    @apply mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded border border-subtle bg-panel px-1 align-text-top text-[0.625rem] font-medium tabular-nums text-muted enabled:hover:text-ink;
+  }
   .message-highlight {
     @apply ring-2 ring-amber-400;
   }

@@ -151,6 +151,7 @@ test('editing a note replaces its text and drops the stale translation', async (
   const res = await call('PUT', NOTE, notePath({ body: JSON.stringify({ text: ' 고친 메모 ' }) }))
   assert.equal(res.statusCode, 200)
   assert.ok(JSON.parse(res.body).editedAt)
+  assert.match(sent.find((c) => c instanceof UpdateCommand).input.UpdateExpression, /REMOVE qaResponse, qaSources/)
   const query = sent.find((c) => c instanceof QueryCommand).input
   assert.match(query.FilterExpression, /speaker = :me/)
   assert.equal(query.ExpressionAttributeValues[':id'], 'n1')

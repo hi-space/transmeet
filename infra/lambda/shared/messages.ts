@@ -16,6 +16,8 @@ export interface StoredMessage {
   targetLanguage?: 'ko' | 'en'
   noteOnly?: boolean
   editedAt?: string
+  qaResponse?: string
+  qaSources?: unknown[]
 }
 
 /** 내가 적은 글(메모·질문)을 뺀 회의 발언. 요약·제목은 이것만 쓴다. */

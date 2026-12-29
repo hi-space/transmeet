@@ -27,7 +27,16 @@ import MobileTabBar from '@/components/MobileTabBar'
 import MeetingPagePanel, { PAGE_GEN_IDLE, type PageGenState } from '@/components/MeetingPagePanel'
 import NotesArea from '@/components/NotesArea'
 import NotesComposer from '@/components/NotesComposer'
-import { applyNoteEdit, insertNote, mergeNotesAfterLoad, spokenMessages } from '@/lib/notes'
+import {
+  applyNoteEdit,
+  formatTime,
+  hideRawCitations,
+  insertNote,
+  lookupLabel,
+  mergeNotesAfterLoad,
+  spokenMessages,
+} from '@/lib/notes'
+import type { QaContextMessage } from '@/lib/websocket'
 import { insertByTime } from '@/lib/messageOrder'
 import VoiceArea, { VoiceFontSizeControl } from '@/components/VoiceArea'
 import ConversationCopyButton from '@/components/ConversationCopyButton'
@@ -466,8 +475,8 @@ export default function Home() {
     (
       messageId: string,
       question: string,
-      messages?: { speaker: string; original: string }[],
-      modelId?: string
+      meetingId: string,
+      messages: QaContextMessage[]
     ) => boolean
   >(() => false)
   // Per-message translation timeouts: auto-unblock messages stuck in stt/translating
@@ -1657,65 +1666,46 @@ export default function Home() {
           }))
         }
       } else if (msg.type === 'qa_stream') {
-        const qaMsgId = msg.messageId
-        if (msg.phase === 'delta') {
-          setMeetings((prev) =>
-            prev.map((m) =>
-              m.messages.some((item) => item.id === qaMsgId)
+        const update = (note: Message): Partial<Message> =>
+          msg.phase === 'search'
+            ? {
+                // 찾기 전에 쓴 글은 답변이 아니다
+                qaResponse: undefined,
+                qaSearch: lookupLabel(msg.tool, msg.query),
+                qaStreamPhase: 'streaming',
+              }
+            : msg.phase === 'delta'
+              ? {
+                  qaResponse: (note.qaResponse ?? '') + (msg.text ?? ''),
+                  qaSearch: undefined,
+                  qaStreamPhase: 'streaming',
+                }
+              : msg.phase === 'done'
                 ? {
-                    ...m,
-                    messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId && !existing.editedAt
-                        ? {
-                            ...existing,
-                            qaResponse: (existing.qaResponse ?? '') + (msg.text ?? ''),
-                            qaStreamPhase: 'streaming' as const,
-                          }
-                        : existing
-                    ),
+                    qaResponse: msg.answer ?? note.qaResponse,
+                    qaSources: msg.sources,
+                    qaSearch: undefined,
+                    qaStreamPhase: 'done',
                   }
-                : m
-            )
-          )
-        } else if (msg.phase === 'done') {
-          setMeetings((prev) =>
-            prev.map((m) =>
-              m.messages.some((item) => item.id === qaMsgId)
-                ? {
-                    ...m,
-                    messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId && !existing.editedAt
-                        ? {
-                            ...existing,
-                            qaResponse: msg.answer ?? existing.qaResponse,
-                            qaStreamPhase: 'done' as const,
-                          }
-                        : existing
-                    ),
+                : {
+                    qaResponse: msg.error ?? '답변을 만들지 못했습니다.',
+                    qaSearch: undefined,
+                    qaStreamPhase: 'error',
                   }
-                : m
-            )
+        setMeetings((prev) =>
+          prev.map((m) =>
+            m.messages.some((item) => item.id === msg.messageId)
+              ? {
+                  ...m,
+                  messages: m.messages.map((item) =>
+                    item.id === msg.messageId && !item.editedAt
+                      ? { ...item, ...update(item) }
+                      : item
+                  ),
+                }
+              : m
           )
-        } else if (msg.phase === 'error') {
-          setMeetings((prev) =>
-            prev.map((m) =>
-              m.messages.some((item) => item.id === qaMsgId)
-                ? {
-                    ...m,
-                    messages: m.messages.map((existing) =>
-                      existing.id === qaMsgId && !existing.editedAt
-                        ? {
-                            ...existing,
-                            qaResponse: msg.error ?? 'Q&A 실패',
-                            qaStreamPhase: 'error' as const,
-                          }
-                        : existing
-                    ),
-                  }
-                : m
-            )
-          )
-        }
+        )
       }
     },
     [
@@ -1863,12 +1853,20 @@ export default function Home() {
   const requestNoteReply = useCallback((meetingId: string, noteId: string, text: string) => {
     const context = (meetingsRef.current.find((item) => item.id === meetingId)?.messages ?? [])
       .filter((item) => item.original && item.id !== noteId)
-      .map((item) => ({ speaker: item.speaker, original: item.original }))
-    const error = !context.length
-      ? '아직 대화가 없어 답변할 수 없습니다.'
-      : !sendQaRequestRef.current(noteId, text, context)
-        ? '연결이 끊겨 답변을 요청하지 못했습니다. 다시 보내 주세요.'
-        : null
+      .map((item) => {
+        const at = item.startedAt ?? item.timestamp
+        return {
+          id: item.id,
+          speaker: item.speaker,
+          original: item.original,
+          translation: item.translation,
+          at,
+          time: formatTime(at),
+        }
+      })
+    const error = !sendQaRequestRef.current(noteId, text, meetingId, context)
+      ? '연결이 끊겨 답변을 요청하지 못했습니다. 다시 보내 주세요.'
+      : null
     setMeetings((prev) =>
       prev.map((meeting) =>
         meeting.id === meetingId
@@ -1880,6 +1878,7 @@ export default function Home() {
                       ...item,
                       qaStreamPhase: error ? ('error' as const) : ('streaming' as const),
                       qaResponse: error ?? undefined,
+                      qaSources: undefined,
                     }
                   : item
               ),
@@ -1904,7 +1903,10 @@ export default function Home() {
                 ? {
                     ...item,
                     qaStreamPhase: 'error' as const,
-                    qaResponse: item.qaResponse || '연결이 끊겨 답변을 받지 못했습니다.',
+                    qaSearch: undefined,
+                    qaResponse:
+                      hideRawCitations(item.qaResponse ?? '') ||
+                      '연결이 끊겨 답변을 받지 못했습니다.',
                   }
                 : item
             ),

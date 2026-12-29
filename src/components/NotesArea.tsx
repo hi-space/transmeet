@@ -1,21 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import remarkLineBreaks from '@/lib/remarkLineBreaks'
 import { Message } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
 import { useMessageJump } from '@/hooks/useMessageJump'
-import { anchorSnippet, isNote, noteAnchor, noteText } from '@/lib/notes'
-
-function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString('ko-KR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-}
+import NoteAnswer from '@/components/NoteAnswer'
+import { anchorSnippet, formatTime, isNote, noteAnchor, noteText } from '@/lib/notes'
 
 interface NoteAction {
   id: string
@@ -317,25 +307,7 @@ export default function NotesArea({
                 </button>
               </div>
             )}
-            {message.qaStreamPhase === 'streaming' && !message.qaResponse && (
-              <p role="status" className="mt-2 text-xs text-muted">
-                답변 작성 중…
-              </p>
-            )}
-            {message.qaResponse && (
-              <div
-                className={`mt-3 rounded-lg border p-3 ${message.qaStreamPhase === 'error' ? 'border-red-200 bg-red-50 text-red-600 dark:border-red-900 dark:bg-red-500/10 dark:text-red-400' : 'border-subtle bg-subtle'}`}
-              >
-                <div className="prose max-w-none text-sm leading-reading dark:prose-invert [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>
-                    {message.qaResponse}
-                  </ReactMarkdown>
-                  {message.qaStreamPhase === 'streaming' && (
-                    <span className="ml-0.5 inline-block h-3 w-0.5 animate-pulse bg-accent-500 align-middle" />
-                  )}
-                </div>
-              </div>
-            )}
+            <NoteAnswer note={message} messages={messages} onOpenUtterance={onOpenUtterance} />
           </article>
         )
       })}
