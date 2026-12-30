@@ -18,6 +18,7 @@ import {
   SUMMARY_MAX_TOKENS,
   SUMMARY_SYSTEM_PROMPT,
 } from '../shared/summaryPrompt';
+import { groupedTitle } from '../../../src/lib/meetingTitle';
 import { needsTitle, titleFromResponse, titleRequest } from '../shared/titlePrompt';
 import { loadMessages, spokenMessages, type StoredMessage } from '../shared/messages';
 import { normalizeSummaryStyle } from '../../../src/lib/summaryStyles';
@@ -41,20 +42,22 @@ const headers = {
 async function maybeGenerateTitle(args: {
   meetingId: string;
   currentTitle: string;
+  group?: string;
   messages: StoredMessage[];
 }): Promise<string | null> {
-  const { meetingId, currentTitle, messages } = args;
+  const { meetingId, currentTitle, group, messages } = args;
   if (!needsTitle(currentTitle)) return null;
   if (messages.length === 0) return null;
 
+  const labelled = groupedTitle({ title: currentTitle, group });
   try {
     const res = await bedrock.send(
       new ConverseCommand({
         modelId: process.env.BEDROCK_MODEL_ID ?? '',
-        ...titleRequest(currentTitle, messages.map((m) => m.originalText)),
+        ...titleRequest(labelled, messages.map((m) => m.originalText)),
       })
     );
-    const title = titleFromResponse(currentTitle, res);
+    const title = titleFromResponse(labelled, res);
     if (!title) return null;
 
     await ddb.send(
@@ -283,7 +286,7 @@ export const handler = async (
 
     let newTitle: string | null | undefined = schedule?.meetingTitle;
     if (!schedule?.title && !result.Item.notionScheduleTitle) {
-      newTitle = await maybeGenerateTitle({ meetingId, currentTitle: title, messages });
+      newTitle = await maybeGenerateTitle({ meetingId, currentTitle: title, group: result.Item.group, messages });
     }
 
     return {

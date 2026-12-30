@@ -51,8 +51,9 @@ class FakeBedrock:
 
 
 class FakeDDB:
-    def __init__(self, title="주간 1:1", summary_style=None, messages=None, deleted=False):
+    def __init__(self, title="주간 1:1", summary_style=None, messages=None, deleted=False, group=None):
         self.title = title
+        self.group = group
         self.summary_style = summary_style
         self.messages = messages or []
         # 회의 항목이 지워졌으면 attribute_exists(meetingId) 조건 쓰기가 실패한다
@@ -70,6 +71,8 @@ class FakeDDB:
         item = {"title": {"S": self.title}}
         if self.summary_style is not None:
             item["summaryStyle"] = {"S": self.summary_style}
+        if self.group is not None:
+            item["group"] = {"S": self.group}
         return {"Item": item}
 
     async def update_item(self, **kwargs):
@@ -527,6 +530,20 @@ async def test_auto_title_reads_the_whole_meeting_not_just_the_greeting(monkeypa
     assert prompt.startswith("<label>[한빛전자]</label>")
     assert "출시는 다음 달로 확정합니다\n</transcript>" in prompt
     assert len(prompt) < 17000
+
+
+@pytest.mark.parametrize("group, title, expected", [
+    ("한빛전자", "2026. 10. 28. 오전 9:05:06", "[한빛전자] 제품 출시 일정 확정"),
+    ("한빛전자", "[한빛전자]", "[한빛전자] 제품 출시 일정 확정"),
+    ("", "2026. 10. 28. 오전 9:05:06", "제품 출시 일정 확정"),
+])
+async def test_auto_title_carries_the_chosen_group(monkeypatch, group, title, expected):
+    bedrock, ddb = FakeBedrock([]), FakeDDB(group=group)
+    install(monkeypatch, bedrock, ddb)
+
+    assert await ws_handler._generate_title_if_default("m1", title, ["출시를 정합시다"]) == expected
+    # 저장 조건은 말머리를 더하기 전의 실제 제목이다
+    assert ddb.updates[0]["ExpressionAttributeValues"][":before"] == {"S": title}
 
 
 async def test_schedule_header_streams_once_and_is_saved_for_export(monkeypatch):

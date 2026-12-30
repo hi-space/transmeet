@@ -75,12 +75,12 @@ async def scenario(browser, width, dark):
             tags.append(request.post_data_json["tags"])
             body = {"meetingId": parts[1], "tags": tags[-1]}
         elif parts[0] == "meetings" and parts[-1] == "title":
-            records[parts[1]]["title"] = request.post_data_json["title"]
+            records[parts[1]]["title"] = request.post_data_json.get("title", records[parts[1]]["title"])
             if "group" in request.post_data_json:
                 records[parts[1]]["group"] = request.post_data_json["group"]
-            saved.append(records[parts[1]]["title"])
+            saved.append(request.post_data_json.get("title"))
             groups.append(request.post_data_json.get("group"))
-            body = {"meetingId": parts[1], "title": saved[-1]}
+            body = {"meetingId": parts[1], "title": records[parts[1]]["title"]}
         elif parts[0] == "meetings" and len(parts) == 2:
             body = records[parts[1]]
         elif parts[0] == "meetings" and parts[-1] == "messages":
@@ -150,7 +150,15 @@ async def scenario(browser, width, dark):
     await expect(past).to_be_visible()
     await expect(past.get_by_text("관로 데이터를 먼저 모으기로 함")).to_be_visible()
     await expect(past.get_by_text("장비 목록을 확정함")).to_be_hidden()
-    assert saved == ["[새봄물산건설]"], saved
+    # The title stays as it was. The list and the heading show the group beside it.
+    assert saved == [None] and groups == ["새봄물산건설"], (saved, groups)
+    await expect(page.get_by_role("button", name="2026. 12. 24. 오전 9:05:06 제목 편집")).to_be_visible()
+    # A phone keeps the heading for the title; the group is in the panel below.
+    await expect(page.locator(".meeting-heading").get_by_text("새봄물산건설", exact=True)).to_be_visible(visible=width >= 640)
+    if width >= 1024:
+        rows = page.get_by_role("complementary", name="회의 목록").locator(".meeting-list-item")
+        await expect(rows.filter(has_text="킥오프")).to_contain_text("그룹 새봄물산건설")
+        await expect(rows.filter(has_text="킥오프")).not_to_contain_text("[새봄물산건설]")
     bounds = await past.bounding_box()
     assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width, bounds
     await page.screenshot(path=str(ARTIFACTS / f"past-{width}.png"))
@@ -161,7 +169,7 @@ async def scenario(browser, width, dark):
     await expect(history.get_by_role("link", name="회의 요약 열기").first).to_have_attribute("target", "_blank")
     await history.get_by_role("button", name="닫기").click()
 
-    # Escape changes nothing. A new name is added, then removal restores the automatic title.
+    # Escape changes nothing. A new name is added, then removal leaves the title alone too.
     await trigger.click()
     await box.press("Escape")
     await expect(dialog).to_have_count(0)
@@ -172,7 +180,7 @@ async def scenario(browser, width, dark):
     await trigger.click()
     await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)
-    assert saved[1:] == ["[푸른로봇]", "2026. 12. 24. 오전 9:05:06"], saved
+    assert saved[1:] == [None, None], saved
     assert groups == ["새봄물산건설", "푸른로봇", ""], groups
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors

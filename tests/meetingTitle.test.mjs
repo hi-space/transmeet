@@ -117,6 +117,7 @@ function setup({ deleted = false, topic = generatedTitle, schedule } = {}) {
   const requestContext = { authorizer: { claims: { sub: 'user-1' } } }
   return {
     updates,
+    chooseGroup: (group) => { item.group = group },
     queries,
     modelRequests,
     generateTitle: (messages) => {
@@ -178,6 +179,18 @@ for (const { name, title, expectedTitle } of [
     }
   })
 }
+
+test('AI titles carry the chosen group though the title does not show it', async () => {
+  for (const write of ['summarize', 'generateTitle']) {
+    const session = setup()
+    const created = JSON.parse((await session.create()).body)
+    session.chooseGroup('한빛전자')
+    const res = await session[write]([{ meetingId: 'm', sk: 't#1', id: '1', speaker: 'A', originalText: '출시합니다.' }])
+    assert.equal(JSON.parse(res.body).title, `[한빛전자] ${generatedTitle}`)
+    const update = session.updates.find((u) => u.UpdateExpression.startsWith('SET title'))
+    assert.equal(update.ExpressionAttributeValues[':before'], created.title)
+  }
+})
 
 test('POST /meetings/{id}/title samples the whole meeting and keeps the customer label', async () => {
   const session = setup()

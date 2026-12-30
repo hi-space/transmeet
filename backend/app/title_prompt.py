@@ -23,6 +23,11 @@ def _label(title: str) -> str:
     return match.group(1) if match else ""
 
 
+def with_group(title: str, group: str) -> str:
+    """AI가 지을 제목 앞에 그룹이 붙도록 말머리를 더한다. 그룹은 제목이 아니라 회의의 group 에 있다."""
+    return title if not group or _label(title) == f"[{group}]" else f"[{group}] {title}"
+
+
 def _sample(text: str) -> str:
     """첫머리는 인사와 마이크 점검이 대부분이라, 긴 회의는 처음부터 끝까지 고르게 뽑는다."""
     windows, size = _DEFINITIONS["sampleWindows"], _DEFINITIONS["sampleChars"]

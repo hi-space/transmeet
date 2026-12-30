@@ -2,20 +2,21 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { loadTypeScript } from './helpers/loadTypeScript.mjs'
 
-const { groupChoices, isDefaultTitle, knownGroups, splitTitle, withGroup } =
+const { groupChoices, isDefaultTitle, knownGroups, splitTitle, titleForGroup } =
   loadTypeScript('src/lib/meetingTitle.ts')
 const startedAt = '2026-12-24T00:05:06Z'
 
-test('choosing a group changes only the group part of the title', () => {
-  const set = (title, group) =>
-    withGroup({ title, group: splitTitle(title).group }, group, startedAt)
-  assert.equal(set('2026. 12. 24. 오전 9:05:06', '한빛전자'), '[한빛전자]')
-  assert.equal(set('출시 일정 확정', '한빛전자'), '[한빛전자] 출시 일정 확정')
-  assert.equal(set('[한빛전자] 출시 일정', '새봄물산'), '[새봄물산] 출시 일정')
-  assert.equal(set('[한빛전자]', '새봄물산'), '[새봄물산]')
-  assert.equal(set('[한빛전자] 출시 일정', ''), '출시 일정')
+test('choosing a group leaves the title alone, except where the title shows the old group', () => {
+  const set = (title, before, group) => titleForGroup({ title, group: before }, group, startedAt)
+  assert.equal(set('출시 일정 확정', undefined, '한빛전자'), undefined)
+  assert.equal(set('2026. 12. 24. 오전 9:05:06', undefined, '한빛전자'), undefined)
+  assert.equal(set('[2차] 착수', undefined, '한빛전자'), undefined)
+  assert.equal(set('[2차] 착수', '한빛전자', ''), undefined)
+  assert.equal(set('[한빛 전자] 출시 일정', '한빛전자', '새봄물산'), '[새봄물산] 출시 일정')
+  assert.equal(set('[한빛전자]', '한빛전자', '새봄물산'), '[새봄물산]')
+  assert.equal(set('[한빛전자] 출시 일정', '한빛전자', ''), '출시 일정')
   // 안건이 없으면 자동 제목 대상으로 되돌린다
-  assert.ok(isDefaultTitle(set('[한빛전자]', '')))
+  assert.ok(isDefaultTitle(set('[한빛전자]', '한빛전자', '')))
 })
 
 test('known groups are the chosen ones, newest spelling first', () => {
@@ -231,7 +232,7 @@ test('who a meeting was with is a filter, not a reason to call two meetings rela
 })
 
 test('states and our own name in a title are neither a group nor a tag', async () => {
-  const { splitTitle, withGroup, groupChoices } = loadTypeScript('src/lib/meetingTitle.ts')
+  const { splitTitle, groupChoices } = loadTypeScript('src/lib/meetingTitle.ts')
   const { namedTopics } = loadTypeScript('src/lib/archive.ts')
   const cases = [
     ['[Meeting] SK Intellix - 워크샵', '', 'SK Intellix - 워크샵'],
@@ -252,7 +253,6 @@ test('states and our own name in a title are neither a group nor a tag', async (
   splitTitle('[a' + ' '.repeat(200_000) + 'b]')
   splitTitle('[회의]'.repeat(50_000))
   assert.ok(performance.now() - started < 500, 'A long title must stay cheap')
-  assert.equal(withGroup({ title: '[Meeting] 착수' }, '한빛전자', '2026-12-01'), '[한빛전자] 착수')
   assert.deepEqual(groupChoices(['한빛전자'], 'meeting'), [])
 })
 
@@ -277,13 +277,9 @@ test('a group set by hand stands whatever the title says', () => {
   assert.deepEqual(groupByName(docs).map((g) => [g.name, g.docs.length]), [['한빛전자', 2]])
   assert.deepEqual(docs.map((d) => inGroup(d, '한빛전자')), [true, false, true, false])
   assert.deepEqual(knownGroups(docs.map((d) => ({ ...d, startedAt }))), ['한빛전자'])
-  // 고른 그룹이 아닌 이름 말머리는 제목에 남긴다
-  assert.equal(withGroup({ title: '[2차] 착수' }, '한빛전자', startedAt), '[한빛전자] [2차] 착수')
-  assert.equal(withGroup({ title: '[한빛전자] 착수' }, '한빛전자', startedAt), '[한빛전자] 착수')
-  assert.equal(withGroup({ title: '[2차] 착수', group: '한빛전자' }, '', startedAt), '[2차] 착수')
   // 이름을 바꿔도 일정 제목에 적힌 다른 말머리는 그대로 둔다
   assert.deepEqual(planTagChange(docs, 'group', [{ from: '한빛전자', to: '한빛' }]), [
-    { meetingId: '1', title: '착수', group: '한빛' },
-    { meetingId: '3', title: '[새봄물산] 점검', group: '한빛' },
+    { meetingId: '1', group: '한빛' },
+    { meetingId: '3', group: '한빛' },
   ])
 })

@@ -431,11 +431,16 @@ export const api = {
       tagQueue = request.catch(() => {})
       return request
     },
-    /** group 을 주면 사용자가 정한 그룹으로 함께 저장한다. 빈 문자열은 그룹 없음 */
-    updateTitle: (id: string, title: string, group?: string) =>
+    updateTitle: (id: string, title: string) =>
       apiFetch<{ title: string; meetingId: string }>(`/meetings/${id}/title`, {
         method: 'PUT',
-        body: JSON.stringify({ title, group }),
+        body: JSON.stringify({ title }),
+      }),
+    /** 빈 문자열은 그룹 없음. 제목은 함께 고칠 때만 보낸다(titleForGroup) */
+    updateGroup: (id: string, group: string, title?: string) =>
+      apiFetch<{ meetingId: string; group: string; title?: string }>(`/meetings/${id}/title`, {
+        method: 'PUT',
+        body: JSON.stringify({ group, title }),
       }),
   },
   summaryTemplates: {

@@ -311,6 +311,17 @@ test('PUT /meetings/{id}/title saves a chosen group with the title, and an empty
   assert.ok(!sent.some((c) => c instanceof UpdateCommand))
 })
 
+test('PUT /meetings/{id}/title with only a group leaves the stored title alone', async () => {
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const res = await call('PUT', '/meetings/{id}/title', { body: JSON.stringify({ group: '한빛전자' }) })
+  assert.deepEqual(JSON.parse(res.body), { meetingId: 'm1', group: '한빛전자' })
+  const { input } = sent.find((c) => c instanceof UpdateCommand)
+  assert.equal(input.UpdateExpression, 'SET updatedAt = :u, #group = :group')
+  assert.ok(!(':t' in input.ExpressionAttributeValues))
+  for (const body of [{}, { title: ' ', group: '한빛전자' }])
+    assert.equal((await call('PUT', '/meetings/{id}/title', { body: JSON.stringify(body) })).statusCode, 400)
+})
+
 test('PUT /meetings/{id}/title returns 404 when the meeting was deleted meanwhile', async () => {
   const { call } = setup({ meetingItem: ownedMeeting(), updateError: conditionFailed() })
   const res = await call('PUT', '/meetings/{id}/title', { body: JSON.stringify({ title: '새 제목' }) })

@@ -369,10 +369,10 @@ async def ask_and_groups(browser, width):
         params = parse_qs(urlparse(route.request.url).query)
         status, data = 200, {}
         if path == "/archive" and "stamps" in params:
-            data = {"stamps": {d["meetingId"]: titles.get(d["meetingId"], "v0") for d in docs}}
+            data = {"stamps": {d["meetingId"]: chosen.get(d["meetingId"], "v0") for d in docs}}
         elif path == "/archive" and "ids" in params:
-            data = {"entries": {d["meetingId"]: {"stamp": titles.get(d["meetingId"], "v0"),
-                                                 "doc": {**d, "title": titles.get(d["meetingId"], d["title"]),
+            data = {"entries": {d["meetingId"]: {"stamp": chosen.get(d["meetingId"], "v0"),
+                                                 "doc": {**d,
                                                          **({"group": chosen[d["meetingId"]]} if d["meetingId"] in chosen else {})}} for d in docs}}
         elif path == "/archive":
             data = {"results": [], "topics": []}
@@ -391,7 +391,7 @@ async def ask_and_groups(browser, width):
         elif path == "/archive/tags":
             data = {"rules": {}}
         elif path == "/meetings/b/title" or (path == "/meetings/b" and route.request.method in ("PUT", "PATCH")):
-            titles["b"] = route.request.post_data_json["title"]
+            titles["b"] = route.request.post_data_json.get("title")
             chosen["b"] = route.request.post_data_json["group"]
         await route.fulfill(status=status, json=data)
 
@@ -435,7 +435,7 @@ async def ask_and_groups(browser, width):
         await page.screenshot(path=f"{ARTIFACTS}/groups-{width}.png")
         await page.get_by_role("button", name="1건에 그룹 붙이기").click()
         await expect(page.get_by_text("회의 1건에 그룹을 붙였습니다.")).to_be_visible()
-        assert titles == {"b": "[한빛전자] 파일럿 후속"} and chosen == {"b": "한빛전자"}, (titles, chosen)
+        assert titles == {"b": None} and chosen == {"b": "한빛전자"}, (titles, chosen)
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not outside, outside
         print(f"OK {width}px: ask, retry, narrowed ask, reuse, group suggestions")

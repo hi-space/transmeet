@@ -11,7 +11,7 @@ import {
   type ArchiveResult,
 } from '@/lib/archive'
 import { archiveDay } from '@/lib/archiveDates'
-import { meetingGroup } from '@/lib/meetingTitle'
+import { groupedTitle, meetingGroup } from '@/lib/meetingTitle'
 
 const heading = 'mb-3 border-b border-subtle pb-2.5 text-[0.9375rem] font-bold text-ink'
 const card = 'ui-surface break-keep p-4'
@@ -87,7 +87,7 @@ export function SelectedMeeting({
                 <MeetingLine
                   key={row.meetingId}
                   href={archiveMeetingUrl(row.meetingId)}
-                  text={row.title}
+                  text={groupedTitle(row)}
                   detail={`${archiveDay(row.createdAt)} · ${shared.length ? '같은 태그 ' + shared.map((t) => t.label).join(', ') : '내용이 비슷함'}`}
                 >
                   {decision && (

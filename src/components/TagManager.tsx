@@ -68,7 +68,7 @@ export default function TagManager({
       if (rules.length) await api.archiveTags.change(rules)
       for (const { meetingId, title, group, tags } of updates) {
         setProgress(`회의 ${updates.length}건 중 ${saved + 1}건째 바꾸는 중…`)
-        if (title !== undefined) await api.meetings.updateTitle(meetingId, title, group)
+        if (group !== undefined) await api.meetings.updateGroup(meetingId, group, title)
         if (tags) await api.meetings.updateTags(meetingId, tags)
         saved++
       }

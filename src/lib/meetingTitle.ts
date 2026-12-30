@@ -1,5 +1,6 @@
 // 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름으로, 사용자가 고른 것만 회의의 group 에 있다.
-// 고르면 제목 앞에도 `[그룹]` 을 붙이지만, 제목의 말머리를 보고 그룹을 정하지는 않는다. 안건은 비어 있으면 서버가 채운다.
+// 제목과는 따로다. 골라도 제목은 그대로이고, 제목의 말머리를 보고 그룹을 정하지도 않는다.
+// AI가 제목을 짓거나 Notion 일정을 연결할 때만 `[그룹] 안건` 으로 붙인다.
 
 // 기본 날짜·시간 형식. backend/app/title_prompt.py 의 판별식과 맞춘다.
 const TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/
@@ -59,14 +60,15 @@ export function groupedTitle({ title, group }: Grouped) {
   return shown ? title : `[${group}] ${title}`
 }
 
-/** 그룹만 바꾼 제목. 그룹도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
-export function withGroup(meeting: Grouped, group: string, startedAt: string) {
-  const label = splitTitle(meeting.title)
-  // 지금 그룹이나 새 그룹의 말머리와 상태 말머리만 걷어 낸다. 다른 이름은 제목의 일부다.
-  const ours = ['', meeting.group ?? '', group].some((g) => groupKey(g) === groupKey(label.group))
-  const rest = ours ? label.rest : meeting.title.trim()
-  if (!group) return rest || new Date(startedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
-  return isDefaultTitle(rest) || !rest ? `[${group}]` : `[${group}] ${rest}`
+/**
+ * 그룹을 바꿀 때 함께 저장할 제목. 제목에 지금 그룹이 붙어 있을 때만 새 이름으로 고치고, 아니면 undefined 다.
+ * 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다.
+ */
+export function titleForGroup(meeting: Grouped, group: string, startedAt: string) {
+  const { group: label, rest } = splitTitle(meeting.title)
+  if (!meeting.group || groupKey(label) !== groupKey(meeting.group)) return undefined
+  if (group) return [`[${group}]`, rest].filter(Boolean).join(' ')
+  return rest || new Date(startedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
 }
 
 /** 띄어쓰기·대소문자만 다른 이름은 같은 그룹이다. */

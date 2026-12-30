@@ -101,7 +101,7 @@ from .summary_prompt import (
     resolve_summary_style,
     transcript_lines,
 )
-from .title_prompt import needs_title, title_from_response, title_request
+from .title_prompt import needs_title, title_from_response, title_request, with_group
 from .nemotron_stream import MAX_INPUT_BYTES, NemotronStream, NemotronStreamError, QwenStream, WhisperStream
 from .stt import (
     active_endpoint_for,
@@ -1786,12 +1786,18 @@ async def _generate_title_if_default(
     if not transcript_lines:
         return None
     try:
+        async with dynamodb_client() as ddb:
+            found = await ddb.get_item(
+                TableName=config.MEETINGS_TABLE, Key={"meetingId": {"S": meeting_id}},
+                ProjectionExpression="#group", ExpressionAttributeNames={"#group": "group"}, ConsistentRead=True,
+            )
+        labelled = with_group(current_title, found.get("Item", {}).get("group", {}).get("S", ""))
         async with bedrock_client() as br:
             # 제목은 요약 모델 대신 번역 모델(Haiku 5.5)에 맡긴다 — 종료할 때 페이지 생성이 이 결과를 기다린다.
             resp = await br.converse(
-                modelId=config.BEDROCK_MODEL_ID, **title_request(current_title, transcript_lines),
+                modelId=config.BEDROCK_MODEL_ID, **title_request(labelled, transcript_lines),
             )
-        title = title_from_response(current_title, resp)
+        title = title_from_response(labelled, resp)
         if not title:
             return None
         async with dynamodb_client() as ddb:

@@ -42,7 +42,7 @@ import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { demoArchive, demoDocuments } from '@/lib/demoArchive'
 import type { MeetingTags } from '@/lib/meetingTags'
-import { meetingGroup, withGroup } from '@/lib/meetingTitle'
+import { meetingGroup, titleForGroup } from '@/lib/meetingTitle'
 
 const DEMO = demoArchive
 
@@ -265,7 +265,9 @@ function ArchiveBrowser({
         tags={edited ?? doc.tags}
         knownTopics={knownTopics}
         onGroup={(name) =>
-          save(api.meetings.updateTitle(doc.meetingId, withGroup(doc, name, doc.createdAt), name))
+          save(
+            api.meetings.updateGroup(doc.meetingId, name, titleForGroup(doc, name, doc.createdAt))
+          )
         }
         onTags={(tags) => void saveTags(doc.meetingId, tags)}
       >

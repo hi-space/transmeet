@@ -248,7 +248,7 @@ export async function answerFromArchive(
     sources.set(ref, {
       kind: 'summary',
       meetingId: m.meetingId,
-      title: m.title,
+      title: groupedTitle(m),
       createdAt: m.createdAt,
       quote: [...decisions, ...subjects].join(' · ') || about,
     })
@@ -269,7 +269,7 @@ export async function answerFromArchive(
     sources.set(ref, {
       kind: 'utterance',
       meetingId: hit.meetingId,
-      title: meeting.title,
+      title: groupedTitle(meeting),
       createdAt: meeting.createdAt,
       messageId: evidence[0].messageId,
       timestamp: evidence[0].timestamp,

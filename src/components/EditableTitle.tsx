@@ -5,12 +5,20 @@ import Icon from '@/components/ui/Icon'
 
 interface Props {
   title: string
+  /** 편집하지 않을 때 보이는 글. 그룹을 따로 보여 주는 화면에서 제목의 그룹을 뺀다 */
+  label?: string
   onSave: (newTitle: string) => void
   className?: string
   inputClassName?: string
 }
 
-export default function EditableTitle({ title, onSave, className = '', inputClassName }: Props) {
+export default function EditableTitle({
+  title,
+  label,
+  onSave,
+  className = '',
+  inputClassName,
+}: Props) {
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState(title)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -94,7 +102,7 @@ export default function EditableTitle({ title, onSave, className = '', inputClas
         aria-label={`${title} 제목 편집`}
         title="회의 제목 편집"
       >
-        <span className="truncate">{title}</span>
+        <span className="truncate">{label || title}</span>
         <Icon
           name="notes"
           className="h-3.5 w-3.5 text-muted opacity-50 transition-opacity group-hover:opacity-100"

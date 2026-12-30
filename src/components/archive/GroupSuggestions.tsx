@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon'
 import { api, apiErrorMessage } from '@/lib/api'
 import { archiveMeetingUrl, type ArchiveDocument } from '@/lib/archive'
 import { archiveDay } from '@/lib/archiveDates'
-import { meetingGroup, withGroup } from '@/lib/meetingTitle'
+import { meetingGroup, titleForGroup } from '@/lib/meetingTitle'
 
 const CHUNK = 6
 const PARALLEL = 2
@@ -78,8 +78,8 @@ export default function GroupSuggestions({
     try {
       for (const { doc, name } of chosen) {
         setProgress(`회의 ${chosen.length}건 중 ${saved + 1}건째 붙이는 중…`)
-        const title = withGroup(doc, name, doc.createdAt)
-        await api.meetings.updateTitle(doc.meetingId, title, name)
+        const title = titleForGroup(doc, name, doc.createdAt)
+        await api.meetings.updateGroup(doc.meetingId, name, title)
         saved++
       }
       setItems(undefined)

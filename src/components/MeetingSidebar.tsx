@@ -1,5 +1,6 @@
 'use client'
 
+import { groupedTitle, meetingGroup } from '@/lib/meetingTitle'
 import { useState, useRef, useEffect, useMemo, useId, type CSSProperties } from 'react'
 import { Meeting } from '@/types/meeting'
 import Icon from '@/components/ui/Icon'
@@ -157,7 +158,7 @@ export default function MeetingSidebar({
   const filtered = useMemo(
     () =>
       meetings.filter((meeting) =>
-        meeting.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+        groupedTitle(meeting).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
       ),
     [meetings, query]
   )
@@ -530,9 +531,15 @@ export default function MeetingSidebar({
                                     className="truncate text-[0.8125rem] font-medium text-ink"
                                     title={meeting.title}
                                   >
-                                    {meeting.title}
+                                    {meetingGroup(meeting).rest || meeting.title}
                                   </span>
                                 </div>
+                                {meeting.group && (
+                                  <span className="mt-0.5 block truncate pl-3.5 text-[0.6875rem] font-medium leading-4 text-accent-700 dark:text-accent-300">
+                                    <span className="sr-only">그룹 </span>
+                                    {meeting.group}
+                                  </span>
+                                )}
                                 {brief && (
                                   <span
                                     className="mt-1 block truncate pl-3.5 text-[0.6875rem] leading-4 text-muted group-focus-visible/meeting:whitespace-normal group-focus-visible/meeting:[overflow-wrap:anywhere]"

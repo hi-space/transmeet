@@ -453,7 +453,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
 
           const currentTitle = (result.Item.title as string | undefined) ?? ''
-          // 제목에서 그룹을 지웠어도 새 제목에는 정한 그룹을 붙인다
+          // AI가 지은 제목에는 정한 그룹을 붙인다
           const labelled = groupedTitle({ title: currentTitle, group: result.Item.group })
           const title = titleFromResponse(
             labelled,
@@ -702,8 +702,9 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
             return respond(400, { error: 'Missing meeting id' })
           }
           const body = JSON.parse(event.body ?? '{}') as { title?: string; group?: unknown }
+          // 그룹만 바꿀 때는 제목이 오지 않는다. 그사이 바뀐 제목을 덮어쓰지 않는다.
           const title = (body.title ?? '').trim()
-          if (!title) {
+          if (!title && (body.title !== undefined || body.group === undefined)) {
             return respond(400, { error: 'Title cannot be empty' })
           }
           if (body.group !== undefined && typeof body.group !== 'string') {
@@ -716,12 +717,15 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
                 TableName: process.env.MEETINGS_TABLE,
                 Key: { meetingId },
                 UpdateExpression:
-                  'SET title = :t, updatedAt = :u' + (group === undefined ? '' : ', #group = :group'),
+                  'SET ' +
+                  [title && 'title = :t', 'updatedAt = :u', group !== undefined && '#group = :group']
+                    .filter(Boolean)
+                    .join(', '),
                 ConditionExpression: MEETING_EXISTS,
                 ...(group !== undefined && { ExpressionAttributeNames: { '#group': 'group' } }),
                 ExpressionAttributeValues: {
                   ...(group !== undefined && { ':group': group }),
-                  ':t': title,
+                  ...(title && { ':t': title }),
                   ':u': new Date().toISOString(),
                 },
               })
@@ -730,7 +734,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
             if (isConditionFailed(err)) return respond(404, { error: 'Meeting not found' })
             throw err
           }
-          return respond(200, { title, meetingId, group })
+          return respond(200, { title: title || undefined, meetingId, group })
         }
         return respond(404, { error: 'Not found' })
       }

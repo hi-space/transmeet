@@ -10,7 +10,7 @@ import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { archiveMeetingUrl, archiveView, topicLabels } from '@/lib/archive'
 import { demoArchive } from '@/lib/demoArchive'
 import type { MeetingTags } from '@/lib/meetingTags'
-import { groupKey, knownGroups, meetingGroup, withGroup } from '@/lib/meetingTitle'
+import { groupedTitle, groupKey, knownGroups, meetingGroup } from '@/lib/meetingTitle'
 import type { Meeting } from '@/types/meeting'
 
 export type InfoJump = { meetingId: string; section: 'schedule' | 'related' }
@@ -26,7 +26,7 @@ interface Props {
   jump: InfoJump | null
   summarizing: boolean
   children: ReactNode
-  onGroup: (title: string, group: string) => Promise<void>
+  onGroup: (group: string) => Promise<void>
   onTags: (tags: MeetingTags) => Promise<void>
 }
 
@@ -116,11 +116,7 @@ export default function MeetingInfoPanel({
                 tags={tags}
                 knownTopics={knownTopics}
                 manageInNewTab
-                onGroup={(name) =>
-                  void onGroup(withGroup(meeting, name, meeting.startedAt), name).then(
-                    library.resync
-                  )
-                }
+                onGroup={(name) => void onGroup(name).then(library.resync)}
                 onTags={(next) => void onTags(next).then(library.resync)}
               >
                 <Icon name="notes" className="h-3.5 w-3.5" /> 편집
@@ -171,7 +167,7 @@ export default function MeetingInfoPanel({
                   rel="noopener"
                   className="block truncate text-sm font-medium hover:underline"
                 >
-                  {latest.title}
+                  {meetingGroup(latest).rest || latest.title}
                 </a>
                 {lastDecision && <p className={'mt-1 line-clamp-2 ' + empty}>{lastDecision}</p>}
               </>
@@ -239,7 +235,7 @@ export default function MeetingInfoPanel({
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium group-hover:underline">
-                          {item.title}
+                          {groupedTitle(item)}
                         </p>
                         <p className={'truncate ' + empty}>
                           {item.matchedTopics.length

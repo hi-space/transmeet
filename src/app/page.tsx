@@ -73,6 +73,7 @@ import {
   type WsServerMessage,
 } from '@/lib/websocket'
 import type { MeetingTags } from '@/lib/meetingTags'
+import { meetingGroup, titleForGroup } from '@/lib/meetingTitle'
 import { api, toMeeting, parseSummary } from '@/lib/api'
 import {
   getVisibleUtilityTab,
@@ -855,19 +856,31 @@ export default function Home() {
     [generatingTitleId]
   )
 
-  const handleUpdateTitle = useCallback(async (id: string, title: string, group?: string) => {
+  const handleUpdateTitle = useCallback(async (id: string, title: string) => {
     openedMeetingIdsRef.current.add(id)
-    const apply = () =>
-      setMeetings((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, title, group: group ?? m.group } : m))
-      )
+    const apply = () => setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, title } : m)))
     if (!HAS_API) {
       apply()
       return
     }
     try {
-      await api.meetings.updateTitle(id, title, group)
+      await api.meetings.updateTitle(id, title)
       apply()
+    } catch {
+      // Silent — user can retry
+    }
+  }, [])
+
+  const handleUpdateGroup = useCallback(async (id: string, group: string) => {
+    openedMeetingIdsRef.current.add(id)
+    const meeting = meetingsRef.current.find((m) => m.id === id)
+    if (!meeting) return
+    const title = titleForGroup(meeting, group, meeting.startedAt)
+    try {
+      if (HAS_API) await api.meetings.updateGroup(id, group, title)
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, group, title: title ?? m.title } : m))
+      )
     } catch {
       // Silent — user can retry
     }
@@ -3354,12 +3367,23 @@ export default function Home() {
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <div className="flex min-w-0 flex-1 items-center gap-1">
                   {activeMeeting ? (
-                    <EditableTitle
-                      key={activeMeeting.id}
-                      title={activeMeeting.title}
-                      onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
-                      className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
-                    />
+                    <>
+                      {activeMeeting.group && (
+                        <span
+                          className="hidden max-w-[40%] shrink-0 truncate rounded-md bg-accent-500/10 px-1.5 py-0.5 text-xs font-medium text-accent-700 dark:text-accent-300 sm:block"
+                          title={'그룹 · ' + activeMeeting.group}
+                        >
+                          {activeMeeting.group}
+                        </span>
+                      )}
+                      <EditableTitle
+                        key={activeMeeting.id}
+                        title={activeMeeting.title}
+                        label={meetingGroup(activeMeeting).rest}
+                        onSave={(newTitle) => handleUpdateTitle(activeMeeting.id, newTitle)}
+                        className="meeting-title min-w-0 text-sm font-semibold tracking-tight text-ink"
+                      />
+                    </>
                   ) : (
                     <h1 className="meeting-title truncate text-sm font-semibold text-ink">
                       새 회의
@@ -3683,9 +3707,7 @@ export default function Home() {
                               notionSave?.meetingId === activeMeeting.id ? notionSave : undefined
                             }
                             summarizing={summaryInProgress}
-                            onGroup={(title, group) =>
-                              handleUpdateTitle(activeMeeting.id, title, group)
-                            }
+                            onGroup={(group) => handleUpdateGroup(activeMeeting.id, group)}
                             onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
                           >
                             <MeetingSchedulePanel

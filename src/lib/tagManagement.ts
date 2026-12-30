@@ -1,6 +1,6 @@
 import type { ArchiveDocument } from './archive'
 import { cleanTopic, type MeetingTags } from './meetingTags'
-import { GROUP_MAX_LENGTH, groupKey, meetingGroup, splitTitle, withGroup } from './meetingTitle'
+import { GROUP_MAX_LENGTH, groupKey, meetingGroup, titleForGroup } from './meetingTitle'
 import { changeRules, currentTag, type TagRename } from './tagRules'
 
 export type TagType = 'group' | 'topic'
@@ -12,9 +12,9 @@ export interface TagUse {
 
 export interface MeetingUpdate {
   meetingId: string
-  /** 그룹을 바꿀 때는 제목과 그룹을 함께 저장한다 */
-  title?: string
   group?: string
+  /** 제목에 그룹이 붙어 있어 함께 고칠 때만 있다 */
+  title?: string
   tags?: MeetingTags
 }
 
@@ -42,10 +42,8 @@ export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: T
     const { group } = meetingGroup(doc)
     if (type === 'group' && group && currentTag(rules, group) !== group) {
       update.group = currentTag(rules, group)
-      // 제목에 그룹이 드러나 있을 때만 제목도 고친다
-      update.title = sameTag(splitTitle(doc.title).group, group)
-        ? withGroup(doc, update.group, doc.createdAt)
-        : doc.title
+      const title = titleForGroup(doc, update.group, doc.createdAt)
+      if (title !== undefined) update.title = title
     }
     if (doc.tags?.topics) {
       const next: string[] = []
@@ -56,7 +54,7 @@ export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: T
       }
       if (next.join('\n') !== doc.tags.topics.join('\n')) update.tags = { topics: next }
     }
-    if (update.title !== undefined || update.tags) updates.push(update)
+    if (update.group !== undefined || update.tags) updates.push(update)
   }
   return updates
 }
