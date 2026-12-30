@@ -356,7 +356,7 @@ export class TransmeetStack extends cdk.Stack {
       memorySize: 1024,
       bundling: commonNodejsFunctionProps.bundling,
       logRetention: LOG_RETENTION,
-      environment: { ...archiveEnv, TIDY_MODEL_ID },
+      environment: { ...archiveEnv, BEDROCK_MODEL_ID, TIDY_MODEL_ID, ANSWER_MODEL_ID: TAG_MODEL_ID },
     });
     const embeddingArn = this.formatArn({ service: 'bedrock', account: '', resource: 'foundation-model', resourceName: EMBEDDING_MODEL });
     for (const fn of [vectorWorker, archiveFn]) {
@@ -374,6 +374,8 @@ export class TransmeetStack extends cdk.Stack {
     tagRulesTable.grant(archiveFn, 'dynamodb:GetItem', 'dynamodb:PutItem');
     for (const [fn, model] of [
       [vectorWorker, TAG_MODEL_ID], [vectorWorker, TIDY_MODEL_ID], [archiveFn, TIDY_MODEL_ID],
+      // 보관함 질문(기간 읽기, 답변)과 그룹 추천
+      [archiveFn, BEDROCK_MODEL_ID], [archiveFn, TAG_MODEL_ID],
     ] as const) {
       fn.addToRolePolicy(new iam.PolicyStatement({
         actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
@@ -389,7 +391,7 @@ export class TransmeetStack extends cdk.Stack {
     meetingsTable.grantReadData(archiveFn);
     meetingsTable.grant(archiveFn, 'dynamodb:ConditionCheckItem');
     messagesTable.grantReadData(archiveFn);
-    archiveTable.grant(archiveFn, 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem');
+    archiveTable.grant(archiveFn, 'dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem');
 
     const summarizeFn = new NodejsFunction(this, 'SummarizeFn', {
       functionName: 'transmeet-summarize',
@@ -450,6 +452,9 @@ export class TransmeetStack extends cdk.Stack {
     const archiveIntegration = new apigateway.LambdaIntegration(archiveFn);
     const archiveResource = restApi.root.addResource('archive');
     archiveResource.addMethod('GET', archiveIntegration, authed);
+    // 지난 회의에 질문 · 그룹 추천
+    archiveResource.addResource('ask').addMethod('POST', archiveIntegration, authed);
+    archiveResource.addResource('groups').addMethod('POST', archiveIntegration, authed);
     // GET 태그 이름 규칙 · PUT 규칙 저장 · POST AI 정리안
     const archiveTagsResource = archiveResource.addResource('tags');
     archiveTagsResource.addMethod('GET', archiveIntegration, authed);

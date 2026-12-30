@@ -353,12 +353,97 @@ async def many_groups(browser, width):
         await ctx.close()
 
 
+async def ask_and_groups(browser, width):
+    ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
+    page = await ctx.new_page()
+    asked, titles, grouped = [], {}, []
+    docs = [meeting("a", "[한빛전자] 연장 승인", "2026-12-01T12:00:00Z", ["파일럿"], ["파일럿을 연장하기로 함"]),
+            meeting("b", "파일럿 후속", "2026-12-02T12:00:00Z", ["파일럿"]),
+            meeting("c", "면접", "2026-12-03T12:00:00Z", ["채용"])]
+
+    async def api(route):
+        path = urlparse(route.request.url).path.removeprefix("/__ui_api")
+        params = parse_qs(urlparse(route.request.url).query)
+        status, data = 200, {}
+        if path == "/archive" and "stamps" in params:
+            data = {"stamps": {d["meetingId"]: titles.get(d["meetingId"], "v0") for d in docs}}
+        elif path == "/archive" and "ids" in params:
+            data = {"entries": {d["meetingId"]: {"stamp": titles.get(d["meetingId"], "v0"),
+                                                 "doc": {**d, "title": titles.get(d["meetingId"], d["title"])}} for d in docs}}
+        elif path == "/archive":
+            data = {"results": [], "topics": []}
+        elif path == "/archive/ask":
+            asked.append(route.request.post_data_json)
+            if len(asked) == 1:
+                status, data = 503, {"error": "답변을 만들지 못했습니다. 다시 시도해 주세요."}
+            else:
+                data = {"answer": "2주 **연장**하기로 했습니다 [1](#cite-1). ![x](https://evil.example/a.png) [밖](https://evil.example)",
+                        "meetings": 3, "sources": [{"kind": "utterance", "meetingId": "a", "title": docs[0]["title"],
+                        "createdAt": docs[0]["createdAt"], "messageId": "m1", "timestamp": "2026-12-01T12:01:00Z", "quote": "2주 연장합시다."}]}
+        elif path == "/archive/groups":
+            ids = route.request.post_data_json["meetingIds"]
+            grouped.append(ids)
+            data = {"suggestions": {i: {"name": "한빛전자", "reason": "같은 파일럿이 이어짐"} if i == "b" else None for i in ids}}
+        elif path == "/archive/tags":
+            data = {"rules": {}}
+        elif path == "/meetings/b/title" or (path == "/meetings/b" and route.request.method in ("PUT", "PATCH")):
+            titles["b"] = route.request.post_data_json["title"]
+        await route.fulfill(status=status, json=data)
+
+    await ctx.route("**/__ui_api/**", api)
+    outside = []
+    page.on("request", lambda r: outside.append(r.url) if "evil.example" in r.url else None)
+    try:
+        await page.goto(BASE + "/archive/")
+        await page.get_by_role("searchbox", name="보관함 검색").fill("언제까지 연장했지?")
+        await page.get_by_role("button", name="질문하기").click()
+        card = page.get_by_role("region", name="질문 답변")
+        await expect(card.get_by_role("alert")).to_contain_text("답변을 만들지 못했습니다")
+        await card.get_by_role("button", name="다시 묻기").click()
+        await expect(card.get_by_text("2주 연장하기로 했습니다")).to_be_visible()
+        await expect(card.get_by_role("link", name="근거 1", exact=False)).to_have_attribute("href", re.compile("a.*m1"))
+        assert await card.locator("img").count() == 0 and await card.get_by_role("link", name="밖").count() == 0
+        assert all("meetingIds" not in a for a in asked), asked
+        await page.screenshot(path=f"{ARTIFACTS}/ask-{width}.png")
+        await page.get_by_role("navigation", name="그룹별 회의").get_by_role("link", name="한빛전자").click()
+        again = card.get_by_role("button", name="바뀐 조건으로 답변 받기")
+        await expect(again).to_be_visible()
+        assert len(asked) == 2, "Changing a filter must not ask by itself"
+        await again.click()
+        await expect(card.get_by_text("2주 연장하기로 했습니다")).to_be_visible()
+        assert asked[-1]["meetingIds"] == ["a"], asked
+        await page.go_back()
+        await expect(card.get_by_text("2주 연장하기로 했습니다")).to_be_visible()
+        assert len(asked) == 3, "An answer already received must be reused"
+
+        await page.goto(BASE + "/archive/")
+        row = page.get_by_role("article", name="파일럿 후속")
+        await row.get_by_role("button", name="태그 편집").click()
+        await expect(row.get_by_role("button", name="추천 · 한빛전자", exact=False)).to_be_visible()
+        await page.screenshot(path=f"{ARTIFACTS}/suggest-{width}.png")
+        assert grouped == [["b"]], grouped
+        await page.keyboard.press("Escape")
+        await page.get_by_role("link", name="태그 관리", exact=True).click()
+        await page.get_by_role("button", name="그룹 추천 받기").click()
+        await expect(page.get_by_text("같은 파일럿이 이어짐")).to_be_visible()
+        assert sorted(grouped[-1]) == ["b", "c"] and not titles
+        await page.screenshot(path=f"{ARTIFACTS}/groups-{width}.png")
+        await page.get_by_role("button", name="1건에 그룹 붙이기").click()
+        await expect(page.get_by_text("회의 1건에 그룹을 붙였습니다.")).to_be_visible()
+        assert titles == {"b": "[한빛전자] 파일럿 후속"}, titles
+        assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not outside, outside
+        print(f"OK {width}px: ask, retry, narrowed ask, reuse, group suggestions")
+    finally:
+        await ctx.close()
+
+
 async def main():
     os.makedirs(ARTIFACTS, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
         try:
-            await asyncio.gather(*(run(browser, width) for run in (scenario, filters, many_groups) for width in (1280, 390)))
+            await asyncio.gather(*(run(browser, width) for run in (scenario, filters, many_groups, ask_and_groups) for width in (1280, 390)))
         finally:
             await browser.close()
 

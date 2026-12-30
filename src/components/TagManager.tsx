@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import GroupSuggestions from '@/components/archive/GroupSuggestions'
 import Icon from '@/components/ui/Icon'
 import { api, apiErrorMessage } from '@/lib/api'
 import type { ArchiveDocument } from '@/lib/archive'
@@ -176,6 +177,9 @@ export default function TagManager({
 
   return (
     <div className="pt-3">
+      <div className="pb-4">
+        <GroupSuggestions docs={docs} resync={resync} />
+      </div>
       <div className="flex gap-2">
         <input
           type="search"

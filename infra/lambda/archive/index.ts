@@ -11,6 +11,8 @@ import {
 import { createHash } from 'node:crypto'
 import { archiveRevision, revisionFields } from './revision'
 import { loadTagRules, rulesStamp, saveTagRules } from './tagRules'
+import { answerFromArchive, parseAsk } from './ask'
+import { parseGroupRequest, suggestGroups } from './groups'
 import { parseTidyRequest, suggestTidyTags } from './tidyTags'
 import { topicsSource } from './topics'
 import { applyTagRules, parseTagChanges } from '../../../src/lib/tagRules'
@@ -269,10 +271,43 @@ async function manageTags(event: APIGatewayProxyEvent, userId: string) {
   }
 }
 
+// POST /archive/ask and /archive/groups: both read many meetings and wait for a model.
+async function consult(event: APIGatewayProxyEvent, userId: string) {
+  let body: Record<string, unknown>
+  try {
+    body = JSON.parse(event.body ?? '{}') ?? {}
+  } catch {
+    return respond(400, { error: 'Invalid request body' })
+  }
+  const asking = event.resource.endsWith('/ask')
+  try {
+    if (asking) {
+      const request = parseAsk(body)
+      if (!request) return respond(400, { error: '질문을 320자 안으로 적어 주세요.' })
+      return respond(
+        200,
+        await answerFromArchive(ddb, userId, request, AbortSignal.timeout(26_000))
+      )
+    }
+    const ids = parseGroupRequest(body)
+    if (!ids) return respond(400, { error: 'Invalid meeting list' })
+    return respond(200, { suggestions: await suggestGroups(ddb, userId, ids) })
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'UnknownError'
+    console.error(asking ? 'Archive answer failed' : 'Group suggestion failed', name)
+    return respond(503, {
+      error: asking
+        ? '답변을 만들지 못했습니다. 다시 시도해 주세요.'
+        : '그룹을 추천하지 못했습니다. 다시 시도해 주세요.',
+    })
+  }
+}
+
 export async function handler(event: APIGatewayProxyEvent) {
   const userId = callerId(event)
   if (!userId) return respond(401, { error: 'Unauthorized' })
   if (event.resource?.endsWith('/tags')) return manageTags(event, userId)
+  if (/\/(ask|groups)$/.test(event.resource ?? '')) return consult(event, userId)
   const {
     q = '',
     topic = '',

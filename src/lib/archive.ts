@@ -67,6 +67,33 @@ export interface ArchivePage {
   nextCursor?: string
 }
 
+export interface ArchiveAnswerSource {
+  /** utterance: 실제 발언, summary: AI가 정리한 회의 주제·결정 */
+  kind: 'utterance' | 'summary'
+  meetingId: string
+  title: string
+  createdAt: string
+  messageId?: string
+  timestamp?: string
+  quote: string
+}
+
+export interface ArchiveAnswer {
+  /** 근거 번호가 [1](#cite-1) 링크로 들어 있는 마크다운 */
+  answer: string
+  sources: ArchiveAnswerSource[]
+  /** 살펴본 회의 수 */
+  meetings: number
+  /** 질문에서 읽은 기간 */
+  from?: string
+  to?: string
+}
+
+export interface GroupSuggestion {
+  name: string
+  reason: string
+}
+
 export interface ArchiveQuery {
   q?: string
   /** 여러 개면 하나라도 다룬 회의를 고른다. */
@@ -78,6 +105,8 @@ export interface ArchiveFilter extends ArchiveQuery {
   group?: string
   /** 최근 일수(7d) 또는 한 달(2026-12) */
   period?: string
+  /** 1: 검색어를 질문으로 보고 답한다 */
+  ask?: string
   /** tags: 태그 관리. 나머지 값은 예전 주소라 회의 목록으로 연다. */
   view?: string
 }

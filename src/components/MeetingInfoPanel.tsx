@@ -110,6 +110,7 @@ export default function MeetingInfoPanel({
               <TagEditor
                 modal
                 group={group}
+                suggestFor={saved && !demoArchive ? meeting.id : undefined}
                 knownGroups={groups}
                 topics={topics}
                 tags={tags}

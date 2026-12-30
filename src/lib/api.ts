@@ -285,6 +285,19 @@ let pendingExportPreference: Promise<void> = Promise.resolve()
 export const api = {
   archive: (params: URLSearchParams, signal?: AbortSignal) =>
     apiFetch<import('./archive').ArchivePage>(`/archive?${params}`, { signal, cache: 'no-store' }),
+  /** 지난 회의에서 답을 찾는다. meetingIds 를 주면 그 회의 안에서만 찾는다 */
+  archiveAsk: (q: string, meetingIds?: string[], signal?: AbortSignal) =>
+    apiFetch<import('./archive').ArchiveAnswer>('/archive/ask', {
+      method: 'POST',
+      body: JSON.stringify({ q, meetingIds }),
+      signal,
+    }),
+  /** 그룹 없는 회의(한 번에 6건)가 이미 있는 그룹에 속하는지 묻는다. 모르면 null */
+  archiveGroups: (meetingIds: string[], signal?: AbortSignal) =>
+    apiFetch<{ suggestions: Record<string, import('./archive').GroupSuggestion | null> }>(
+      '/archive/groups',
+      { method: 'POST', body: JSON.stringify({ meetingIds }), signal }
+    ).then((r) => r.suggestions),
   archiveLibrary: {
     stamps: () =>
       apiFetch<{ stamps: Record<string, string> }>('/archive?stamps=1', { cache: 'no-store' }),

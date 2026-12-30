@@ -31,6 +31,70 @@ export interface VectorSource {
   vectorStatus: 'ready' | 'indexing' | 'unavailable'
 }
 
+export interface PassageHit {
+  meetingId: string
+  chunkId: string
+  refs: PassageRef[]
+}
+
+/** Index entries contain only offsets and IDs. Quote the actual utterances; undefined if they changed. */
+export async function quotePassages(
+  db: DynamoDBDocumentClient,
+  hits: PassageHit[],
+  signal: AbortSignal
+): Promise<(ArchiveEvidence[] | undefined)[]> {
+  const table = process.env.MESSAGES_TABLE!
+  const keys = new Map<string, { meetingId: string; sk: string }>()
+  const keyOf = (meetingId: string, sk: string) => JSON.stringify([meetingId, sk])
+  for (const { meetingId, refs } of hits)
+    for (const ref of refs) {
+      const sk = ref.timestamp + '#' + ref.id
+      keys.set(keyOf(meetingId, sk), { meetingId, sk })
+    }
+  const originals = new Map<string, string>()
+  async function read(part: { meetingId: string; sk: string }[]) {
+    let pending = part
+    for (let i = 0; pending.length; i++) {
+      const result = await db.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [table]: {
+              Keys: pending,
+              ConsistentRead: true,
+              ProjectionExpression: 'meetingId, sk, originalText, speaker, noteOnly',
+            },
+          },
+        }),
+        { abortSignal: signal }
+      )
+      for (const m of result.Responses?.[table] ?? []) {
+        if (m.speaker !== 'me' && !m.noteOnly && typeof m.originalText === 'string')
+          originals.set(keyOf(m.meetingId, m.sk), m.originalText)
+      }
+      pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
+      if (pending.length && i >= 3) throw new Error('Could not read semantic evidence')
+      if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** i))
+    }
+  }
+  const all = Array.from(keys.values())
+  const parts: (typeof all)[] = []
+  for (let i = 0; i < all.length; i += 100) parts.push(all.slice(i, i + 100))
+  await Promise.all(parts.map(read))
+  return hits.map(({ meetingId, chunkId, refs }) => {
+    const evidence: ArchiveEvidence[] = []
+    for (const ref of refs) {
+      const quote = originals
+        .get(keyOf(meetingId, ref.timestamp + '#' + ref.id))
+        ?.slice(ref.start, ref.end)
+        .trim()
+      if (quote) evidence.push({ messageId: ref.id, timestamp: ref.timestamp, quote })
+    }
+    const text = evidence.map((e) => e.quote).join('\n')
+    const intact = evidence.length === refs.length && passageId(refs, text) === chunkId
+    return intact ? evidence : undefined
+  })
+}
+
 export async function semanticSearch(
   db: DynamoDBDocumentClient,
   owner: string,
@@ -80,51 +144,11 @@ export async function semanticSearch(
       continue
     best.set(row.meetingId, { chunkId: row.chunkId, similarity, refs: row.refs })
   }
-  // Index entries contain only offsets and IDs. Cite the actual, strongly-read utterances.
-  const table = process.env.MESSAGES_TABLE!
-  const keys = new Map<string, { meetingId: string; sk: string }>()
-  const keyOf = (meetingId: string, sk: string) => JSON.stringify([meetingId, sk])
-  for (const [meetingId, hit] of best)
-    for (const ref of hit.refs) {
-      const sk = ref.timestamp + '#' + ref.id
-      keys.set(keyOf(meetingId, sk), { meetingId, sk })
-    }
-  const originals = new Map<string, string>()
-  let pending = Array.from(keys.values())
-  for (let i = 0; pending.length; i++) {
-    const result = await db.send(
-      new BatchGetCommand({
-        RequestItems: {
-          [table]: {
-            Keys: pending,
-            ConsistentRead: true,
-            ProjectionExpression: 'meetingId, sk, originalText, speaker, noteOnly',
-          },
-        },
-      }),
-      { abortSignal: signal }
-    )
-    for (const m of result.Responses?.[table] ?? []) {
-      if (m.speaker !== 'me' && !m.noteOnly && typeof m.originalText === 'string')
-        originals.set(keyOf(m.meetingId, m.sk), m.originalText)
-    }
-    pending = (result.UnprocessedKeys?.[table]?.Keys ?? []) as typeof pending
-    if (pending.length && i >= 3) throw new Error('Could not read semantic evidence')
-    if (pending.length) await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** i))
-  }
-  for (const [meetingId, hit] of best) {
-    const evidence: ArchiveEvidence[] = []
-    for (const ref of hit.refs) {
-      const quote = originals
-        .get(keyOf(meetingId, ref.timestamp + '#' + ref.id))
-        ?.slice(ref.start, ref.end)
-        .trim()
-      if (quote) evidence.push({ messageId: ref.id, timestamp: ref.timestamp, quote })
-    }
-    const text = evidence.map((e) => e.quote).join('\n')
-    const digest = passageId(hit.refs, text)
-    if (evidence.length === hit.refs.length && digest === hit.chunkId)
-      matches.set(meetingId, { similarity: hit.similarity, evidence })
-  }
+  const hits = Array.from(best, ([meetingId, hit]) => ({ meetingId, ...hit }))
+  const quotes = await quotePassages(db, hits, signal)
+  hits.forEach(({ meetingId, similarity }, i) => {
+    const evidence = quotes[i]
+    if (evidence) matches.set(meetingId, { similarity, evidence })
+  })
   return matches
 }

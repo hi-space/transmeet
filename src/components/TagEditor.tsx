@@ -10,6 +10,8 @@ import {
   TAG_TOPIC_MAX_LENGTH,
   type MeetingTags,
 } from '@/lib/meetingTags'
+import { api } from '@/lib/api'
+import type { GroupSuggestion } from '@/lib/archive'
 import { GROUP_MAX_LENGTH, groupChoices } from '@/lib/meetingTitle'
 
 interface Props {
@@ -18,6 +20,8 @@ interface Props {
   align?: 'left' | 'right'
   modal?: boolean
   group: string
+  /** 요약이 저장된 회의. 그룹이 없으면 창을 열 때 기존 그룹을 추천받는다 */
+  suggestFor?: string
   /** 지금까지 쓴 그룹 이름, 최근 순 */
   knownGroups: string[]
   /** 화면에 보이는 값. AI가 정했거나 사용자가 고친 것 */
@@ -40,6 +44,7 @@ export default function TagEditor({
   align = 'left',
   modal = false,
   group,
+  suggestFor,
   knownGroups,
   topics,
   tags = {},
@@ -75,6 +80,22 @@ export default function TagEditor({
   useEffect(() => {
     listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
   }, [active])
+
+  const [suggestion, setSuggestion] = useState<GroupSuggestion | null>()
+  const canSuggest = open && !group && knownGroups.length > 0 ? suggestFor : undefined
+  useEffect(() => {
+    setSuggestion(undefined)
+    if (!canSuggest) return
+    const controller = new AbortController()
+    // 추천이 없어도 직접 고를 수 있으니 실패는 알리지 않는다
+    api
+      .archiveGroups([canSuggest], controller.signal)
+      .then((found) => setSuggestion(found[canSuggest] ?? null))
+      .catch(() => {
+        if (!controller.signal.aborted) setSuggestion(null)
+      })
+    return () => controller.abort()
+  }, [canSuggest])
 
   function close() {
     setOpen(false)
@@ -122,6 +143,26 @@ export default function TagEditor({
             </button>
           )}
         </div>
+        {canSuggest && suggestion !== null && (
+          <div className="mb-2 text-xs text-muted">
+            {suggestion ? (
+              <button
+                type="button"
+                onClick={() => select(suggestion.name)}
+                className="w-full rounded-md bg-accent-50 px-2.5 py-2 text-left hover:bg-accent-100 dark:bg-accent-500/10 dark:hover:bg-accent-500/20"
+              >
+                <span className="block break-words text-sm font-semibold text-accent-700 dark:text-accent-300">
+                  추천 · {suggestion.name}
+                </span>
+                <span className="mt-0.5 block break-words leading-relaxed">
+                  {suggestion.reason}
+                </span>
+              </button>
+            ) : (
+              <p role="status">어울리는 그룹을 찾는 중…</p>
+            )}
+          </div>
+        )}
         <input
           ref={inputRef}
           role="combobox"

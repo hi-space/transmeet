@@ -7,6 +7,7 @@ import AuthScreen from '@/components/AuthScreen'
 import BrandLogo from '@/components/BrandLogo'
 import TagEditor from '@/components/TagEditor'
 import TagManager from '@/components/TagManager'
+import ArchiveAnswerCard from '@/components/archive/ArchiveAnswer'
 import ArchiveFilters from '@/components/archive/ArchiveFilters'
 import ArchiveMeetingCard from '@/components/archive/ArchiveMeetingCard'
 import PanelResizer from '@/components/archive/PanelResizer'
@@ -30,6 +31,7 @@ import {
   toggleTopic,
   topicLabels,
   topicUses,
+  type ArchiveAnswer,
   type ArchiveDocument,
   type ArchiveFilter,
   type ArchivePage,
@@ -83,18 +85,21 @@ function ArchiveBrowser({
   relatedTo = '',
   group = '',
   period = '',
+  ask = '',
   view: viewMode = '',
   library,
   panels,
   searches,
+  answers,
 }: Omit<ArchiveFilter, 'topic'> & {
   topic: string[]
   library: ReturnType<typeof useArchiveLibrary>
   panels: ReturnType<typeof useArchivePanels>
   searches: Map<string, SearchResult & { at: number }>
+  answers: Map<string, ArchiveAnswer>
 }) {
   const router = useRouter()
-  const query = { q, topic, relatedTo, group, period, view: viewMode }
+  const query = { q, ask, topic, relatedTo, group, period, view: viewMode }
   const [input, setInput] = useState(q)
   const [found, setFound] = useState<SearchResult | undefined>()
   const [searching, setSearching] = useState(!!q)
@@ -156,6 +161,15 @@ function ArchiveBrowser({
     () => (unknown ? [] : view.items.filter((row) => !group || inGroup(row, group))),
     [unknown, view, group]
   )
+  // A question looks through every meeting the other conditions allow, whatever the search found.
+  const narrowed = !!(topic.length || relatedTo || group || period)
+  const scope = useMemo(() => {
+    if (!ask || !narrowed) return
+    const now = new Date()
+    return archiveView(docs, { topic, relatedTo })
+      .items.filter((row) => (!group || inGroup(row, group)) && inPeriod(row, period, now))
+      .map((row) => row.meetingId)
+  }, [ask, narrowed, docs, topic, relatedTo, group, period])
   const items = useMemo(() => {
     const now = new Date()
     return anyPeriod.filter((row) => inPeriod(row, period, now))
@@ -245,6 +259,7 @@ function ArchiveBrowser({
       <TagEditor
         align="right"
         group={splitTitle(doc.title).group}
+        suggestFor={doc.meetingId}
         knownGroups={allGroups.map((g) => g.name)}
         topics={edited?.topics ?? topicLabels([doc])}
         tags={edited ?? doc.tags}
@@ -264,7 +279,7 @@ function ArchiveBrowser({
     label: facets.topics.find((t) => t.key === key)?.label || key,
   }))
   const conditions = [
-    ...(q ? [{ name: '검색', label: `‘${q}’`, without: { q: '' } }] : []),
+    ...(q ? [{ name: '검색', label: `‘${q}’`, without: { q: '', ask: '' } }] : []),
     ...(relatedTo
       ? [
           {
@@ -311,8 +326,11 @@ function ArchiveBrowser({
           className="flex min-w-0 items-center gap-2 rounded-lg border border-subtle bg-subtle py-0.5 pl-3 pr-1 focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-500/20 max-sm:order-last max-sm:w-full sm:mx-auto sm:max-w-2xl sm:flex-1"
           onSubmit={(e) => {
             e.preventDefault()
-            if (input.trim() === q) refresh()
-            else router.push(archiveUrl({ ...query, view: '', q: input.trim() }))
+            const next = input.trim()
+            const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+            const asking = next && submitter?.value === 'ask' ? '1' : ''
+            if (next === q && asking === ask) refresh()
+            else router.push(archiveUrl({ ...query, view: '', q: next, ask: asking }))
           }}
         >
           <Icon name="search" className="h-4 w-4 shrink-0 text-muted" />
@@ -322,10 +340,22 @@ function ArchiveBrowser({
             maxLength={320}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="회의 내용, 그룹, 태그, 질문 검색"
+            placeholder="검색하거나 지난 회의에 질문하기"
             className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none"
           />
-          <button className="ui-button ui-button-primary min-h-8 px-4 py-1 text-xs">검색</button>
+          <button className="ui-button ui-button-primary min-h-8 shrink-0 px-3 py-1 text-xs">
+            검색
+          </button>
+          {!DEMO && (
+            <button
+              value="ask"
+              disabled={!input.trim()}
+              title="지난 회의에서 답을 찾아 근거와 함께 보여 줍니다"
+              className="ui-button ui-button-secondary min-h-8 shrink-0 px-3 py-1 text-xs"
+            >
+              질문하기
+            </button>
+          )}
         </form>
       </header>
       <main
@@ -346,6 +376,20 @@ function ArchiveBrowser({
           aria-label="검색 결과"
           className={`min-w-0 scrollbar-thin sm:overflow-y-auto sm:px-px sm:[container-type:inline-size] ${managing ? 'ui-surface p-4 sm:p-5 xl:col-span-2' : ''}`}
         >
+          {ask && q && !DEMO && (!narrowed || (library.loaded && !unknown)) && (
+            <div className="pb-4">
+              <ArchiveAnswerCard
+                q={q}
+                scope={scope}
+                scopeKey={JSON.stringify([topic, relatedTo, group, period])}
+                scopeLabel={conditions
+                  .filter((c) => c.name !== '검색')
+                  .map((c) => c.label)
+                  .join(' · ')}
+                answers={answers}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 pb-3">
             <h2 className="min-w-0 break-words text-lg font-bold leading-snug text-ink">
               {managing
@@ -429,7 +473,7 @@ function ArchiveBrowser({
               </button>
             </div>
           )}
-          {!busy && !error && !shown && semanticStatus !== 'indexing' && (
+          {!busy && !error && !shown && !ask && semanticStatus !== 'indexing' && (
             <p className="py-12 text-sm text-muted">
               {relatedTo
                 ? '비슷한 회의를 찾지 못했습니다.'
@@ -505,6 +549,7 @@ function ArchiveScreen({ owner }: { owner: string }) {
   const library = useArchiveLibrary(owner, { demo: demoArchive })
   const panels = useArchivePanels()
   const topic = useMemo(() => Array.from(new Set(params.getAll('topic').filter(Boolean))), [params])
+  const [answers] = useState(() => new Map<string, ArchiveAnswer>())
   const [searches] = useState(() => new Map<string, SearchResult & { at: number }>())
   return (
     <ArchiveBrowser
@@ -513,11 +558,13 @@ function ArchiveScreen({ owner }: { owner: string }) {
       period={parsePeriod(params.get('period'))}
       view={params.get('view') === 'tags' ? 'tags' : ''}
       q={params.get('q')?.trim() || ''}
+      ask={params.get('ask') ? '1' : ''}
       topic={topic}
       relatedTo={params.get('relatedTo') || ''}
       library={library}
       panels={panels}
       searches={searches}
+      answers={answers}
     />
   )
 }

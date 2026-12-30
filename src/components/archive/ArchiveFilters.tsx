@@ -128,10 +128,10 @@ export default function ArchiveFilters({
   canManage: boolean
 }) {
   const { groups, topics } = facets
-  const { q, relatedTo, group = '', topic, period = '' } = query
+  const { q, relatedTo, group = '', topic, period = '', ask } = query
   const chosen = topicKeys(topic)
   const href = (change: ArchiveFilter) =>
-    archiveUrl({ q, topic, relatedTo, group, period, ...change })
+    archiveUrl({ q, ask, topic, relatedTo, group, period, ...change })
 
   const groupList = useShortList(groups, LEADING_GROUPS, (g) => groupKey(group) === g.key)
   const tagList = useShortList(topics, LEADING_TOPICS, (t) => chosen.includes(t.key))
