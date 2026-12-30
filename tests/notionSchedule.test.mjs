@@ -736,3 +736,37 @@ test('rows saved in the export table are never taken for the event', async () =>
   assert.deepEqual(result.candidates, [])
   assert.ok(!table.calls.some(([method]) => method === 'query'))
 })
+
+test('clock times in the notes of a date-only calendar page are not taken for separate events', async () => {
+  const notes = [
+    block('people', 'heading_2', 'Attendees'),
+    block('p1', 'bulleted_list_item', '김서윤'),
+    block('notes', 'heading_2', 'Notes'),
+    block('when', 'paragraph', '일시 | 2026.12.24(목) 14:00–15:00'),
+    block('n1', 'bulleted_list_item', '한국 팀 시간대: Office Hours가 2 PM(최악의 시간)으로 재검토 필요'),
+    block('n2', 'bulleted_list_item', '14시 별도 회의에서 정리된 내용 공유 예정'),
+  ]
+  const calendar = workspace({
+    rows: [row('kickoff', 'Atlas 파일럿 킥오프', '2026-12-24', null)],
+    blocks: { kickoff: notes },
+  })
+  const picked = await readSchedulePage(calendar, 'kickoff', [], 'Asia/Seoul', modelOff)
+  assert.equal(picked.id, 'kickoff')
+  assert.equal(picked.title, 'Atlas 파일럿 킥오프')
+  assert.equal(picked.startsAt, '')
+  assert.equal(picked.url, 'https://www.notion.so/kickoff')
+  assert.deepEqual(picked.invitees, ['김서윤'])
+
+  const found = await discoverSchedule(calendar, input, modelOff)
+  assert.deepEqual(found.candidates, [])
+  assert.equal(found.matchId, undefined)
+
+  // A block link still picks one timed entry on such a page.
+  const slot = workspace({
+    rows: [row('day', '일일 노트', '2026-12-24', null)],
+    blocks: { day: [block('slot', 'bulleted_list_item', '14:00–14:45 파트너 회의')] },
+  })
+  const entry = await readSchedulePage(slot, 'slot', [], 'Asia/Seoul', { ...modelOff, pageId: 'day' })
+  assert.equal(entry.title, '파트너 회의')
+  assert.deepEqual((await discoverSchedule(slot, input, modelOff)).candidates.map((c) => c.id), ['slot'])
+})

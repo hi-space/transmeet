@@ -253,7 +253,9 @@ export function timedLine(text: string, day: string, zone: string) {
   const title = (text.slice(0, a.index) + ' ' + text.slice(stop))
     .replace(/^[\s|:·–—~\-\[\]()]+|[\s|:·–—~\-\[\]()]+$/g, '')
     .trim()
-  return { start, end, title }
+  // A schedule entry opens with its clock. In a sentence the clock follows other words.
+  const leading = !/[\p{L}\p{N}]/u.test(text.slice(0, a.index))
+  return { start, end, title, leading }
 }
 
 export function timeFit(start: number, end: number | undefined, windows: Window[]) {

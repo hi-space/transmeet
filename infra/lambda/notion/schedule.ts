@@ -284,13 +284,16 @@ function sections(
   day: string,
   zone: string,
   windows: Window[] | undefined,
-  source: ScheduleSource
+  source: ScheduleSource,
+  entriesOnly = false
 ) {
   const out: Pending[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i],
       time = timedLine(line.text, day, zone)
     if (!time) continue
+    if (entriesOnly && !(time.leading && (time.end !== undefined || line.type.startsWith('heading_'))))
+      continue
     const fit = windows ? timeFit(time.start, time.end, windows) : { close: true, confident: false }
     if (!fit.close) continue
     const heading = /^heading_(\d)$/.exec(line.type)
@@ -530,8 +533,10 @@ export async function discoverSchedule(
         }
       } else {
         const day = propOf(row, source.dateProperty)?.date?.start
+        // The row is usually the meeting itself, so a clock in its notes is not another event.
+        const entriesOnly = !titleDate(titleOf(row), days, row.created_time)
         if (day && days.includes(day))
-          sections(row, await read.body(row.id), day, zone, windows, source).forEach(add)
+          sections(row, await read.body(row.id), day, zone, windows, source, entriesOnly).forEach(add)
       }
     }
   }
@@ -733,8 +738,10 @@ export async function readSchedulePage(
   const lines = await read.body(enclosingId)
   let row = fromRow(page, lines, source, range?.start, range?.end, false)
   // On an explicitly timed database event, body times often belong to its agenda.
-  // A dated/undated note without that calendar range may instead contain several invitations.
-  if (anchor || !range || titleDay) {
+  // A calendar page with only a date is the event the user picked; its notes may mention clocks.
+  // A daily note or an undated page may instead contain several invitations.
+  const pickedEvent = source.kind === 'data_source' && !titleDay
+  if (anchor || titleDay || (!range && !pickedEvent)) {
     const sectionDay =
       day ??
       (range
