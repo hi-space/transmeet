@@ -241,11 +241,13 @@ export default function MeetingInfoPanel({
                           {item.title}
                         </p>
                         <p className={'truncate ' + empty}>
-                          함께 다룬 주제 ·{' '}
-                          {item.topics
-                            .filter((t) => item.matchedTopics.includes(t.key))
-                            .map((t) => t.label)
-                            .join(', ')}
+                          {item.matchedTopics.length
+                            ? '함께 다룬 주제 · ' +
+                              item.topics
+                                .filter((t) => item.matchedTopics.includes(t.key))
+                                .map((t) => t.label)
+                                .join(', ')
+                            : '내용이 비슷한 회의'}
                         </p>
                       </div>
                       <Icon name="arrowUpRight" className="h-3.5 w-3.5 text-muted" />
@@ -262,7 +264,7 @@ export default function MeetingInfoPanel({
                       ? '회의 주제를 정리하는 중이에요.'
                       : !saved
                         ? '회의 주제가 저장되면 관련 회의를 확인할 수 있어요.'
-                        : '함께 다룬 주제가 있는 회의를 찾지 못했어요.'}
+                        : '관련 회의를 찾지 못했어요.'}
                 </p>
               )
             )}

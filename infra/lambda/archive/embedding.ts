@@ -2,6 +2,12 @@ import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedroc
 import { EMBEDDING_MODEL, VECTOR_DIMENSIONS } from './vectorConfig'
 
 // Indexing a whole archive exceeds the per-minute token quota, so wait it out instead of failing.
+// One byte per dimension keeps a meeting's vector small enough for the browser's saved list.
+export function packVector(vector: number[]) {
+  const peak = Math.max(...vector.map(Math.abs)) || 1
+  return Buffer.from(Int8Array.from(vector, (v) => Math.round((v / peak) * 127))).toString('base64')
+}
+
 const client = new BedrockRuntimeClient({ maxAttempts: 8, retryMode: 'adaptive' })
 export async function embed(
   texts: string[],

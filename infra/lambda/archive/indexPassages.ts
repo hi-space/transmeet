@@ -10,7 +10,7 @@ import {
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb'
 import { loadMessages } from '../shared/messages'
-import { embed } from './embedding'
+import { embed, packVector } from './embedding'
 import { passages } from './passages'
 import { archiveRevision } from './revision'
 import { extractDigest } from './digest'
@@ -23,6 +23,8 @@ import { isKindTag } from '../../../src/lib/meetingTags'
 import {
   buildTaggedDocument,
   canonicalTopics,
+  needsVector,
+  subjectText,
   type ArchiveTopic,
   type ExtractedTags,
 } from '../../../src/lib/archive'
@@ -158,6 +160,7 @@ async function tidiedVocabulary(userId: string, meetingId: string) {
 }
 
 interface Snapshot {
+  extracted?: ExtractedTags
   topicsSource?: string
   revision: string
   userId: string
@@ -206,7 +209,8 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
       return
     const source = topicsSource(meeting)
     const vectorsReady = archive.vectorRevision === archive.revision
-    if (vectorsReady && archive.topicsSource === source) return
+    let { extracted } = archive
+    if (vectorsReady && archive.topicsSource === source && !needsVector(extracted)) return
     const messages = await loadMessages(db, meetingId)
     if (archive.topicsSource !== source) {
       // Topics and passages fail independently. Finish the passages before asking for a retry.
@@ -223,7 +227,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
           ),
           extractDigest(meeting),
         ])
-        const extracted: ExtractedTags = {
+        const latest: ExtractedTags = {
           topics: canonicalTopics(
             '',
             topics.map((t) => ({ ...t, label: currentTag(rules, t.label) })).filter((t) => t.label),
@@ -242,7 +246,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
             ExpressionAttributeValues: {
               ...guard.ExpressionAttributeValues,
               ':source': source,
-              ':extracted': extracted,
+              ':extracted': latest,
               ':document': buildTaggedDocument(
                 {
                   meetingId,
@@ -253,14 +257,39 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
                   tags: meeting.tags,
                 },
                 messages,
-                extracted
+                latest
               ),
+            },
+          })
+        )
+        extracted = latest
+      } catch (err) {
+        if ((err as Error).name === 'ConditionalCheckFailedException') throw err
+        console.warn('Archive topics unavailable', (err as Error).name)
+        topicError = err
+      }
+    }
+    // Kept apart from the topics, so a missing vector never makes the model choose tags again.
+    if (!topicError && needsVector(extracted)) {
+      try {
+        const subject = subjectText(meeting.title ?? '', extracted?.digest)
+        const [vector] = await embed([subject], 'search_document')
+        await db.send(
+          new UpdateCommand({
+            TableName: process.env.ARCHIVE_TABLE,
+            Key,
+            ConditionExpression: guard.ConditionExpression,
+            UpdateExpression: 'SET extracted.#vector = :vector, #document.#vector = :vector',
+            ExpressionAttributeNames: { '#document': 'document', '#vector': 'vector' },
+            ExpressionAttributeValues: {
+              ...guard.ExpressionAttributeValues,
+              ':vector': packVector(vector),
             },
           })
         )
       } catch (err) {
         if ((err as Error).name === 'ConditionalCheckFailedException') throw err
-        console.warn('Archive topics unavailable', (err as Error).name)
+        console.warn('Archive subject vector unavailable', (err as Error).name)
         topicError = err
       }
     }
@@ -347,7 +376,8 @@ export async function handler(event: DynamoDBStreamEvent) {
         TableName: process.env.ARCHIVE_TABLE,
         Key,
         ConsistentRead: true,
-        ProjectionExpression: 'userId, revision, vectorRevision, vectorFailedAt, topicsSource',
+        ProjectionExpression:
+          'userId, revision, vectorRevision, vectorFailedAt, topicsSource, extracted',
       })
     )
     const archive = Item as Snapshot | undefined

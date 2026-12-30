@@ -432,7 +432,7 @@ function ArchiveBrowser({
           {!busy && !error && !shown && semanticStatus !== 'indexing' && (
             <p className="py-12 text-sm text-muted">
               {relatedTo
-                ? '함께 다룬 태그가 있는 회의를 찾지 못했습니다.'
+                ? '비슷한 회의를 찾지 못했습니다.'
                 : q || topic.length || group || period
                   ? '검색 조건에 맞는 회의가 없습니다.'
                   : '저장된 회의가 없습니다.'}

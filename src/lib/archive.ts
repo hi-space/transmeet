@@ -33,6 +33,8 @@ export interface ArchiveDocument {
   digest?: MeetingDigest
   // What the owner set by hand. Anything absent follows the model.
   tags?: MeetingTags
+  // What the meeting was about, as an int8 embedding in base64.
+  vector?: string
   remainingVocabulary: string
   vocabularyTruncated: boolean
 }
@@ -44,7 +46,7 @@ export interface SemanticMatch {
 
 export interface ArchiveResult extends Omit<
   ArchiveDocument,
-  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated' | 'digest' | 'tags'
+  'evidence' | 'remainingVocabulary' | 'vocabularyTruncated' | 'digest' | 'tags' | 'vector'
 > {
   score: number
   semanticSimilarity?: number
@@ -304,7 +306,18 @@ export interface ExtractedTags {
   topics: ArchiveTopic[]
   kind?: MeetingKind
   digest?: MeetingDigest
+  vector?: string
 }
+
+/** 내용이 비슷한 회의를 찾을 때 비교하는 글. 요약 전문보다 제목과 주요 주제가 더 잘 가린다. */
+export function subjectText(title: string, digest?: MeetingDigest) {
+  if (!digest?.topics.length) return ''
+  const topics = digest.topics.map(({ name, point }) => `${name}: ${point}`)
+  return [splitTitle(title).rest, ...topics].join('\n')
+}
+
+export const needsVector = (extracted?: ExtractedTags) =>
+  !!extracted?.digest?.topics.length && !extracted.vector
 
 export function buildTaggedDocument(
   meeting: Parameters<typeof buildArchiveDocument>[0] & { tags?: MeetingTags },
@@ -331,6 +344,7 @@ export function buildTaggedDocument(
     ...document,
     topics: [...kinds, ...document.topics],
     ...(extracted?.digest && { digest: extracted.digest }),
+    ...(extracted?.vector && { vector: extracted.vector }),
     ...(tags && { tags }),
   }
 }
@@ -469,14 +483,54 @@ const BROAD_TOPIC_MIN_MEETINGS = 8
 const isSpecific = (count: number, meetings: number) =>
   meetings < BROAD_TOPIC_MIN_MEETINGS || count <= Math.max(2, meetings * BROAD_TOPIC_SHARE)
 
+// Measured on real meetings: this weight orders tag matches best, and below this similarity most
+// meetings without a shared tag are unrelated. Even above it about half are, so they only fill gaps.
+const SIMILARITY_WEIGHT = 30
+const MIN_CONTENT_SIMILARITY = 0.52
+const ENOUGH_RELATED = 3
+
+type Comparable = Pick<ArchiveDocument, 'meetingId' | 'vector'>
+const unitVectors = new WeakMap<Comparable, number[]>()
+
+function unitVector(doc: Comparable) {
+  let unit = unitVectors.get(doc)
+  if (!unit) {
+    // Stored bytes are signed.
+    const values = Array.from(atob(doc.vector ?? ''), (c) => (c.charCodeAt(0) << 24) >> 24)
+    const length = Math.hypot(...values) || 1
+    unit = values.map((v) => v / length)
+    unitVectors.set(doc, unit)
+  }
+  return unit
+}
+
+export function contentSimilarity(a: Comparable, b: Comparable) {
+  if (!a.vector || !b.vector) return 0
+  const other = unitVector(b)
+  return unitVector(a).reduce((sum, v, i) => sum + v * (other[i] ?? 0), 0)
+}
+
+// Meetings on the same matter whose tags differ, only where tags lead to too few.
+function closeInContent<T extends Comparable>(source: Comparable, docs: T[], linked: Set<string>) {
+  if (linked.size >= ENOUGH_RELATED) return []
+  return docs
+    .filter((doc) => doc.meetingId !== source.meetingId && !linked.has(doc.meetingId))
+    .map((doc) => ({ doc, similarity: contentSimilarity(source, doc) }))
+    .filter(({ similarity }) => similarity >= MIN_CONTENT_SIMILARITY)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, ENOUGH_RELATED - linked.size)
+    .map(({ doc }) => doc)
+}
+
 // How many related meetings each row leads to. Rows must be the whole, unfiltered archive.
-export function relatedCounts(rows: Pick<ArchiveResult, 'meetingId' | 'topics'>[]) {
+export function relatedCounts(rows: Pick<ArchiveDocument, 'meetingId' | 'topics' | 'vector'>[]) {
   const members = new Map<string, string[]>()
   for (const { meetingId, topics } of rows)
     for (const { key, label } of topics)
       if (!isKindTag(label)) members.set(key, [...(members.get(key) ?? []), meetingId])
   return new Map(
-    rows.map(({ meetingId, topics }) => {
+    rows.map((row) => {
+      const { meetingId, topics } = row
       const related = new Set(
         topics
           .map((t) => members.get(t.key) ?? [])
@@ -484,7 +538,7 @@ export function relatedCounts(rows: Pick<ArchiveResult, 'meetingId' | 'topics'>[
           .flat()
       )
       related.delete(meetingId)
-      return [meetingId, related.size]
+      return [meetingId, related.size + closeInContent(row, rows, related).length]
     })
   )
 }
@@ -521,7 +575,8 @@ export function matchedParts(text: string, terms: string[], length = 140) {
 
 export function rankRelated(
   results: ArchiveResult[],
-  { meetings, counts }: NonNullable<ArchivePage['corpus']>
+  { meetings, counts }: NonNullable<ArchivePage['corpus']>,
+  similarity: (meetingId: string) => number = () => 0
 ) {
   const ranked: ArchiveResult[] = []
   for (const row of results) {
@@ -534,7 +589,10 @@ export function rankRelated(
     ranked.push({
       ...row,
       matchedTopics: specific,
-      score: row.score + 3 * (rarity - row.matchedTopics.length),
+      score:
+        row.score +
+        3 * (rarity - row.matchedTopics.length) +
+        SIMILARITY_WEIGHT * similarity(row.meetingId),
     })
   }
   return ranked.sort(compareArchiveResults)
@@ -559,9 +617,25 @@ export function archiveView(
   found?: ArchiveResult[]
 ) {
   const source = relatedTo ? docs.find((doc) => doc.meetingId === relatedTo) : undefined
-  function rowsFor(topicKey?: ArchiveQuery['topic']) {
+  const byId = new Map(docs.map((doc) => [doc.meetingId, doc]))
+  const similarity = (id: string) => (source ? contentSimilarity(source, byId.get(id)!) : 0)
+  function tagged(topicKey?: ArchiveQuery['topic']) {
     const page = searchArchive(docs, { topic: topicKey, relatedTo }, source)
-    const rows = page.corpus ? rankRelated(page.results, page.corpus) : page.results
+    return page.corpus ? rankRelated(page.results, page.corpus, similarity) : page.results
+  }
+  // Chosen before the topic filter, so a filter never brings in meetings of its own.
+  const close = source
+    ? closeInContent(source, docs, new Set(tagged().map((row) => row.meetingId)))
+    : []
+  function rowsFor(topicKey?: ArchiveQuery['topic']) {
+    const rows = [
+      ...tagged(topicKey),
+      ...searchArchive(close, { topic: topicKey }).results.map((row) => ({
+        ...row,
+        matchedTopics: [],
+        score: SIMILARITY_WEIGHT * similarity(row.meetingId),
+      })),
+    ].sort(compareArchiveResults)
     if (!found) return rows
     const allowed = new Map(rows.map((row) => [row.meetingId, row]))
     return found.flatMap((row) => {

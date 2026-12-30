@@ -19,6 +19,7 @@ import {
   buildTaggedDocument,
   libraryDocument,
   namedTopics,
+  needsVector,
   searchArchive,
   needsTranscript,
   withTranscriptHits,
@@ -121,7 +122,8 @@ async function storedDocument(
   const stamp = archiveStamp(item)
   const title = item.title || '제목 없는 회의'
   if (cached.Item?.userId === userId && cached.Item.revision === revision) {
-    const topicsPending = cached.Item.topicsSource !== topicSource
+    const topicsPending =
+      cached.Item.topicsSource !== topicSource || needsVector(cached.Item.extracted)
     let vectorStatus: VectorSource['vectorStatus'] =
       cached.Item.vectorRevision === revision
         ? 'ready'
@@ -239,7 +241,7 @@ async function storedDocument(
     revision,
     stamp,
     vectorStatus: 'indexing',
-    topicsPending: previous?.topicsSource !== topicSource,
+    topicsPending: previous?.topicsSource !== topicSource || needsVector(extracted),
   }
 }
 

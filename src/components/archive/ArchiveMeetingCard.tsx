@@ -104,9 +104,11 @@ export default function ArchiveMeetingCard({
           {rest || item.title}
         </a>
       </h3>
-      {query.relatedTo && matched.length > 0 && (
+      {query.relatedTo && (
         <p className={`mt-1 text-[0.8125rem] font-medium ${accent}`}>
-          함께 다룬 주제 · {matched.map((t) => t.label).join(', ')}
+          {matched.length
+            ? `함께 다룬 주제 · ${matched.map((t) => t.label).join(', ')}`
+            : '내용이 비슷한 회의'}
         </p>
       )}
       {item.semanticSimilarity !== undefined && (

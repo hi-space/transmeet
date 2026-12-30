@@ -136,6 +136,46 @@ test('subjects found across most of the archive do not relate meetings by themse
   assert.equal(relatedCounts(docs).get('m5'), 0)
 })
 
+test('similar content orders tag matches and fills in only where tags lead to too few', () => {
+  const pack = (...v) => Buffer.from(Int8Array.from(v)).toString('base64')
+  const doc = (id, tags, vector) => ({
+    ...buildArchiveDocument(
+      meeting(id, '점검 ' + id),
+      [],
+      tags.map((key) => ({ key, label: key }))
+    ),
+    ...(vector && { vector }),
+  })
+  const near = pack(120, -40)
+  const far = pack(-40, 120)
+  const docs = [
+    doc('source', ['a'], pack(127, -30)),
+    doc('far', ['a'], far),
+    doc('near', ['a'], near),
+    doc('close', ['b'], near),
+    doc('closer', ['c'], pack(127, -30)),
+    doc('unrelated', ['d'], far),
+    doc('unread', ['e']),
+  ]
+  const related = (list, topic) => archiveView(list, { relatedTo: 'source', topic }).items
+  const rows = related(docs)
+  const ids = rows.map((r) => r.meetingId)
+  assert.ok(ids.indexOf('near') < ids.indexOf('far'))
+  // Two share a tag, so one more is added: the closest.
+  assert.deepEqual([...ids].sort(), ['closer', 'far', 'near'])
+  assert.deepEqual(rows.find((r) => r.meetingId === 'closer').matchedTopics, [])
+  assert.equal(relatedCounts(docs).get('source'), rows.length)
+  // A tag filter narrows these results and never adds to them.
+  assert.deepEqual(related(docs, 'b'), [])
+  assert.deepEqual(
+    related(docs, 'c').map((r) => [r.meetingId, r.matchedTopics]),
+    [['closer', []]]
+  )
+  const enough = [...docs.slice(0, -1), doc('third', ['a'], far)]
+  assert.ok(!related(enough).some((r) => r.meetingId === 'closer'))
+  assert.equal(relatedCounts(enough).get('source'), 3)
+})
+
 test('search finds a late utterance and the matching passage beyond the initial quote', () => {
   const messages = Array.from({ length: 170 }, (_, i) =>
     speaker('id' + i, '파일럿 일정을 논의합니다.')

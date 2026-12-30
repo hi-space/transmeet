@@ -90,7 +90,7 @@ export function SelectedMeeting({
                   key={row.meetingId}
                   href={archiveMeetingUrl(row.meetingId)}
                   text={row.title}
-                  detail={`${archiveDay(row.createdAt)} · 같은 태그 ${shared.map((t) => t.label).join(', ')}`}
+                  detail={`${archiveDay(row.createdAt)} · ${shared.length ? '같은 태그 ' + shared.map((t) => t.label).join(', ') : '내용이 비슷함'}`}
                 >
                   {decision && (
                     <span className="mt-1 line-clamp-2 break-words text-[0.8125rem] text-ink">
@@ -102,7 +102,7 @@ export function SelectedMeeting({
             })}
           </ul>
         ) : (
-          <p className={empty}>함께 다룬 태그가 있는 회의가 없습니다.</p>
+          <p className={empty}>비슷한 회의가 없습니다.</p>
         )}
         {related.length > 5 && (
           <Link

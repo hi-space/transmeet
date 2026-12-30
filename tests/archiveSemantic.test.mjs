@@ -203,6 +203,10 @@ function archiveFixture(t) {
           state.cache.document = p.ExpressionAttributeValues[':document']
           state.cache.extracted = p.ExpressionAttributeValues[':extracted']
           state.cache.topicsSource = p.ExpressionAttributeValues[':source']
+        } else if (p.UpdateExpression.startsWith('SET extracted.#vector')) {
+          const vector = p.ExpressionAttributeValues[':vector']
+          state.cache.extracted = { ...state.cache.extracted, vector }
+          state.cache.document = { ...state.cache.document, vector }
         } else if (p.UpdateExpression.startsWith('SET vectorQueuedAt')) {
           state.cache.vectorQueuedAt = p.ExpressionAttributeValues[':now']
         } else if (p.UpdateExpression.startsWith('SET vectorFailedAt'))
@@ -427,6 +431,39 @@ test('the digest and tags reach the browser, and the owner overrides the model w
     restored.topics.map((x) => x.label),
     ['고객', '한빛전자', '배포 보류']
   )
+})
+
+test('a meeting read before vectors existed gets one without its tags being chosen again', async (t) => {
+  const { state, meeting, query, index } = archiveFixture(t)
+  meeting.title = '[한빛전자] 배포 점검'
+  meeting.summary = '배포를 보류하기로 했다.'
+  await query()
+  await index()
+  const read = async () => (await query('', { ids: 'm1' })).entries.m1
+  const { vector } = (await read()).doc
+  assert.equal(Buffer.from(vector, 'base64').length, 512)
+  // The group is left out: meetings with one customer are not all about one matter.
+  assert.deepEqual(
+    state.batches.filter((b) => b.texts[0].startsWith('배포 점검')).map((b) => b.texts),
+    [['배포 점검\n배포 시점: 검증이 끝나야 함']]
+  )
+
+  delete state.cache.extracted.vector
+  delete state.cache.document.vector
+  const calls = state.topicCalls.length + state.digestCalls
+  assert.equal((await read()).topicsPending, true)
+  state.embeddingOutage = true
+  await assert.rejects(index(), /Bedrock unavailable/)
+  state.embeddingOutage = false
+  await index()
+  const restored = await read()
+  assert.equal(restored.doc.vector, vector)
+  assert.equal(restored.topicsPending, undefined)
+  assert.equal(state.topicCalls.length + state.digestCalls, calls)
+
+  // Unrelated edits keep it.
+  meeting.updatedAt = 'v2'
+  assert.equal((await read()).doc.vector, vector)
 })
 
 test('an existing tag wins over a new one, and renamed tags stay renamed for later meetings', async (t) => {
