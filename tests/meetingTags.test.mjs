@@ -239,6 +239,10 @@ test('states and our own name in a title are neither a group nor a tag', async (
       group ? [group] : []
     )
   }
+  const started = performance.now()
+  splitTitle('[a' + ' '.repeat(200_000) + 'b]')
+  splitTitle('[회의]'.repeat(50_000))
+  assert.ok(performance.now() - started < 500, 'A long title must stay cheap')
   assert.equal(withGroup('[Meeting] 착수', '한빛전자', '2026-12-01'), '[한빛전자] 착수')
   assert.deepEqual(groupChoices(['한빛전자'], 'meeting'), [])
 })

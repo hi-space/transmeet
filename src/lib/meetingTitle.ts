@@ -21,13 +21,18 @@ const NOT_A_NAME = new Set(
 /** 고객·팀·프로젝트·행사 이름으로 볼 수 있는지 */
 export const isGroupName = (name: string) => !NOT_A_NAME.has(groupKey(name))
 
-const OUR_COMPANY = /^(?:aws|amazon)\s*[-–x×&/]\s*|\s*[-–x×&/]\s*(?:aws|amazon)$/gi
+// Applied after runs of spaces are collapsed, so long titles stay cheap to read.
+const OUR_COMPANY = /^(?:aws|amazon) ?[-–x×&/] ?| ?[-–x×&/] ?(?:aws|amazon)$/gi
+
+const MAX_LABELS = 5
 
 export function splitTitle(title: string) {
   let rest = title.trim()
-  for (let match = LABEL.exec(rest); match; match = LABEL.exec(rest)) {
+  for (let i = 0; i < MAX_LABELS; i++) {
+    const match = LABEL.exec(rest)
+    if (!match) break
     rest = rest.slice(match[0].length).trim()
-    const group = match[1].replace(OUR_COMPANY, '').trim()
+    const group = match[1].replace(/\s+/g, ' ').trim().replace(OUR_COMPANY, '').trim()
     if (group && isGroupName(group)) return { group, rest }
   }
   return { group: '', rest }
