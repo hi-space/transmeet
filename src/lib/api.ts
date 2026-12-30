@@ -3,6 +3,7 @@ import type {
   NotionExportPreference,
   NotionKind,
   NotionPlace,
+  NotionSavedKind,
 } from '@/types/notion'
 export type { NotionKind, NotionPlace } from '@/types/notion'
 import type { Meeting, MeetingBrief, MeetingPage, Message, NoteSource } from '@/types/meeting'
@@ -197,6 +198,8 @@ export interface NotionConnection {
   oauth?: boolean
   last4?: string
   workspace?: string
+  /** 있으면 일정 페이지 대신 이 테이블에 회의마다 한 행씩 쌓는다 */
+  table?: { id: string; title: string; url: string }
 }
 
 export interface NotionDestination {
@@ -207,7 +210,7 @@ export interface NotionDestination {
 
 export interface NotionRecord {
   destination?: NotionDestination
-  saved?: { id: string; url: string; kind: NotionKind; savedAt: string }
+  saved?: { id: string; url: string; kind: NotionSavedKind; tableId?: string; savedAt: string }
   job?: {
     id: string
     auto?: boolean
@@ -222,6 +225,8 @@ export interface NotionRecord {
 export interface NotionSaveInput {
   targetUrl?: string
   scheduleEntryId?: string
+  /** 설정에서 정한 테이블. 그사이 바뀌었으면 서버가 거절한다 */
+  tableId?: string
   label: string
   markdown: string
   transcript?: string
@@ -470,6 +475,21 @@ export const api = {
         }),
         signal: AbortSignal.timeout(30_000),
       }),
+    /** 테이블 ID 나 링크. null 이면 다시 일정 페이지에 저장한다 */
+    setTable: (table: string | null) =>
+      apiFetch<NotionConnection>('/me/notion', {
+        method: 'PUT',
+        body: JSON.stringify({ table }),
+        signal: AbortSignal.timeout(28_000),
+      }),
+    tables: (query: string, cursor: string | undefined, signal: AbortSignal) => {
+      const params = new URLSearchParams({ tables: '1' })
+      if (query.trim()) params.set('q', query.trim())
+      if (cursor) params.set('cursor', cursor)
+      return apiFetch<{ items: NotionPlace[]; nextCursor?: string }>(`/me/notion/pages?${params}`, {
+        signal,
+      })
+    },
     places: (
       query: string,
       parent: NotionPlace | undefined,

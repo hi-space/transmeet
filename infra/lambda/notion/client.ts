@@ -50,6 +50,8 @@ export type Parent = { type: string; page_id?: string; block_id?: string; data_s
 
 export interface NotionDataSource {
   id: string
+  parent?: { type: string; database_id?: string }
+  in_trash?: boolean
   title?: { plain_text?: string }[]
   properties: Record<string, Pick<NotionProperty, 'id' | 'type'>>
 }
@@ -250,8 +252,9 @@ export function createNotion(initialToken: string, options: Options = {}) {
         filter: { property: 'object', value: 'page' },
         page_size: pageSize,
       }),
-    searchDataSources: (cursor?: string) =>
+    searchDataSources: (cursor?: string, query = '') =>
       request<NotionList<NotionDataSource>>('POST', '/search', {
+        ...(query ? { query } : {}),
         filter: { property: 'object', value: 'data_source' },
         sort: { timestamp: 'last_edited_time', direction: 'descending' },
         page_size: 100,
@@ -305,6 +308,13 @@ export function createNotion(initialToken: string, options: Options = {}) {
         properties: {
           title: { type: 'title', title: [{ type: 'text', text: { content: title } }] },
         },
+        notifications: { mode: 'silent' },
+      }),
+    /** 테이블에 행을 하나 만든다. 적지 않은 칸은 비어 있다. */
+    createRow: (dataSourceId: string, properties: Record<string, unknown>) =>
+      request<{ id: string; url: string }>('POST', '/pages', {
+        parent: { type: 'data_source_id', data_source_id: dataSourceId },
+        properties,
         notifications: { mode: 'silent' },
       }),
     write,

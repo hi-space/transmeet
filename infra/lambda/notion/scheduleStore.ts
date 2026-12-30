@@ -29,6 +29,8 @@ export interface ScheduleSettings {
   scheduleSources?: ScheduleSource[]
   preferredSource?: ScheduleSource
   scheduleTimeZone?: string
+  /** 회의록을 쌓는 테이블 */
+  table?: { id: string; calendar?: boolean }
 }
 
 interface Saved {
@@ -111,8 +113,10 @@ export function scheduleStore(
   const table = process.env.NOTION_TABLE
   const connection = { userId, sk: 'connection' }
   const key = (id: string) => ({ userId, sk: 'meeting#' + id })
+  // 우리가 만든 행은 녹음 시각과 날짜가 같아 일정으로 잘못 잡힌다
+  const exclude = settings.table && !settings.table.calendar ? settings.table.id : undefined
   const sources = [settings.preferredSource, ...(settings.scheduleSources ?? [])]
-    .filter((s): s is ScheduleSource => !!s)
+    .filter((s): s is ScheduleSource => !!s && s.id !== exclude)
     .filter((s, i, list) => list.findIndex((x) => sourceKey(x) === sourceKey(s)) === i)
   const defaultZone = validZone(settings.scheduleTimeZone) ?? 'Asia/Seoul'
 
@@ -332,6 +336,7 @@ export function scheduleStore(
         {
           windows,
           sources,
+          exclude,
           transcript,
           timeZone: validZone(zone) ?? defaultZone,
         },
@@ -353,7 +358,7 @@ export function scheduleStore(
       }
       const result = await discoverSchedule(
         await open(deadline),
-        { windows: [window], transcript: '', sources, timeZone: defaultZone },
+        { windows: [window], transcript: '', sources, exclude, timeZone: defaultZone },
         { deadline }
       )
       await remember(result.sources)
@@ -395,6 +400,7 @@ export function scheduleStore(
         {
           windows,
           sources,
+          exclude,
           transcript: input.transcript,
           timeZone,
           starting,

@@ -61,6 +61,10 @@ async def check(browser, width):
                 if method == "PUT" and "autoExport" in body:
                     state["autoExport"] = body["autoExport"]
                 assert "targetUrl" not in body
+                if method == "PUT" and "table" in body:
+                    state["connection"].pop("table", None)
+                    if body["table"]:
+                        state["connection"]["table"] = {"id": body["table"], "title": "회의록 모음", "url": PAGE_URL}
                 if method == "DELETE":
                     state["connection"] = {"connected": False, "oauth": True}
                 result = dict(state["connection"])
@@ -75,7 +79,9 @@ async def check(browser, width):
                 result = state["connection"] = {"connected": True, "oauth": True, "workspace": "우리 팀"}
         elif path == "/me/notion/pages":
             query = parse_qs(urlparse(route.request.url).query)
-            if "inside" in query:
+            if "tables" in query:
+                result = {"items": [{"id": "source", "url": PAGE_URL, "title": "회의록 모음", "kind": "data_source"}]}
+            elif "inside" in query:
                 parent = query["inside"][0]
                 if parent == PAGE_ID:
                     result = {"items": [{"id": "t", "url": PAGE_URL + "#t", "title": "2026년", "kind": "block"},
@@ -335,6 +341,44 @@ async def check(browser, width):
     await expect(dialog.get_by_label("토글로 접어서 추가")).to_be_checked()
     await shot("default-kind")
     await dialog.get_by_role("button", name="닫기").click()
+
+    async def open_settings():
+        await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()
+        if width < 1024:
+            await page.get_by_role("button", name="전체 설정").click()
+        await settings.get_by_role("tab", name="계정·연결", exact=True).click()
+
+    # 테이블을 기본 위치로 정하면 방식 대신 테이블에 한 행씩 저장한다
+    await open_settings()
+    await settings.get_by_label("내가 고른 테이블에 회의마다 한 행씩").check()
+    await expect(settings.get_by_label("토글로 접어서 추가")).to_have_count(0)
+    tables = settings.get_by_role("list", name="Notion 테이블")
+    await tables.scroll_into_view_if_needed()
+    await shot("table-picker")
+    await tables.get_by_role("button", name="회의록 모음").click()
+    await expect(settings.get_by_role("link", name="회의록 모음")).to_be_visible()
+    await expect(settings.get_by_text("일정이 없는 회의도 저장돼요")).to_be_visible()
+    await shot("table-settings")
+    assert not await page.evaluate("document.documentElement.scrollWidth > innerWidth")
+    await settings.get_by_role("button", name="설정 닫기").click()
+    state["record"] = {}
+    dialog = await open_export()
+    await expect(dialog.get_by_text("테이블에 새 행으로")).to_be_visible()
+    await expect(dialog.get_by_label("펼쳐서 추가")).to_have_count(0)
+    await shot("table-export")
+    await dialog.get_by_role("button", name="일정 위치로").click()
+    await expect(dialog.get_by_role("link", name="고객 킥오프")).to_be_visible()
+    await expect(dialog.get_by_label("토글로 접어서 추가")).to_be_checked()
+    await dialog.get_by_role("button", name="테이블로").click()
+    await dialog.get_by_role("button", name="Notion에 저장").click()
+    await expect(dialog.get_by_text("Notion에 저장했습니다.")).to_be_visible()
+    assert saves[-1]["tableId"] == "source" and "scheduleEntryId" not in saves[-1] and "targetUrl" not in saves[-1]
+    await dialog.get_by_role("button", name="닫기").click()
+    await open_settings()
+    await settings.get_by_label("연결된 일정 페이지").click()
+    await expect(settings.get_by_label("토글로 접어서 추가")).to_be_checked()
+    assert "table" not in state["connection"]
+    await settings.get_by_role("button", name="설정 닫기").click()
     await page.get_by_role("button", name="설정", exact=True).locator("visible=true").click()
     if width < 1024:
         await page.get_by_role("button", name="전체 설정").click()

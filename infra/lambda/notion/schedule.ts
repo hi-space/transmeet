@@ -406,6 +406,8 @@ interface Input {
   windows: { start: string; end: string }[]
   transcript: string
   sources: ScheduleSource[]
+  /** 회의록을 쌓는 데이터 소스. 일정으로 보지 않는다 */
+  exclude?: string
   timeZone: string
   /** 녹음을 막 켰을 때. 구간이 실제 녹음이 아니라 앞으로의 짐작이다 */
   starting?: boolean
@@ -446,6 +448,7 @@ export async function discoverSchedule(
   }
   async function daily(page: NotionPage, required?: DailySource) {
     if (!usable(page) || visitedPages.has(page.id)) return
+    if (input.exclude && parentId(page) === input.exclude) return
     const date = titleDate(titleOf(page), days, page.created_time)
     if (!date || (required && required.id !== parentId(page))) return
     visitedPages.add(page.id)
@@ -556,7 +559,10 @@ export async function discoverSchedule(
   })
   if (!cachedHit || stale) {
     const data = await read.paginate((cursor) => notion.searchDataSources(cursor), 3)
-    const maps = data.flatMap(schemas).sort((a, b) => b.score - a.score)
+    const maps = data
+      .filter(({ id }) => id !== input.exclude)
+      .flatMap(schemas)
+     .sort((a, b) => b.score - a.score)
     if (maps.length > 12) read.state.incomplete = true
     for (const { source } of maps.slice(0, 12)) await visit(source)
     // Look for date titles independent of database names and locale. A targeted lookup

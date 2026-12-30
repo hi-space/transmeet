@@ -25,6 +25,8 @@ interface Props {
   /** 팝업으로 연결했으면 여기서 페이지를 더 허용할 수 있다 */
   oauth: boolean
   forSchedule?: boolean
+  /** 페이지 대신 테이블을 고른다. onPick 은 테이블 ID 나 붙여 넣은 링크를 받는다 */
+  forTable?: boolean
   onPick: (url: string) => Promise<void>
   onAccessChanged?: () => void
   onCancel?: () => void
@@ -37,6 +39,7 @@ export default function NotionPicker({
   onCancel,
   onAccessChanged,
   forSchedule,
+  forTable = false,
 }: Props) {
   const [query, setQuery] = useState('')
   const [trail, setTrail] = useState<NotionPlace[]>([])
@@ -44,8 +47,9 @@ export default function NotionPicker({
   const [nextCursor, setNextCursor] = useState<string>()
   const [loadingMore, setLoadingMore] = useState(false)
   const requestRef = useRef<AbortController>()
+  const noun = forTable ? '테이블' : '페이지'
   const canPick = (place: NotionPlace) =>
-    !place.kind || place.kind === 'page' || place.kind === 'block'
+    forTable || !place.kind || place.kind === 'page' || place.kind === 'block'
   const [items, setItems] = useState<NotionPlace[] | null>(null)
   const [reload, setReload] = useState(0)
   const [link, setLink] = useState('')
@@ -62,7 +66,10 @@ export default function NotionPicker({
     setError(null)
     const timer = setTimeout(
       () => {
-        api.notion.places(query, page, undefined, controller.signal).then(
+        const request = forTable
+          ? api.notion.tables(query, undefined, controller.signal)
+          : api.notion.places(query, page, undefined, controller.signal)
+        request.then(
           (next) => {
             if (controller.signal.aborted) return
             setItems(next.items)
@@ -81,7 +88,7 @@ export default function NotionPicker({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [query, page, reload])
+  }, [query, page, reload, forTable])
 
   const more = async () => {
     const controller = requestRef.current
@@ -89,7 +96,9 @@ export default function NotionPicker({
     setLoadingMore(true)
     setError(null)
     try {
-      const next = await api.notion.places(query, page, nextCursor, controller.signal)
+      const next = await (forTable
+        ? api.notion.tables(query, nextCursor, controller.signal)
+        : api.notion.places(query, page, nextCursor, controller.signal))
       if (controller.signal.aborted) return
       setItems((previous) => [...(previous ?? []), ...next.items])
       setNextCursor(next.nextCursor)
@@ -132,8 +141,8 @@ export default function NotionPicker({
           <input
             className="ui-input min-w-0 flex-1"
             type="search"
-            aria-label="Notion 페이지 검색"
-            placeholder="페이지 제목 검색"
+            aria-label={`Notion ${noun} 검색`}
+            placeholder={`${noun} 제목 검색`}
             maxLength={200}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -184,9 +193,9 @@ export default function NotionPicker({
         {!items ? (
           <div className="space-y-1.5 p-3">
             <p role="status" className="text-xs text-muted">
-              Notion 페이지 목록을 불러오는 중…
+              Notion {noun} 목록을 불러오는 중…
             </p>
-            <IndeterminateProgress label="Notion 페이지 목록을 불러오는 중…" />
+            <IndeterminateProgress label={`Notion ${noun} 목록을 불러오는 중…`} />
           </div>
         ) : items.length === 0 ? (
           !error &&
@@ -195,12 +204,14 @@ export default function NotionPicker({
               {page
                 ? '이 위치에 더 들어갈 항목이 없습니다.'
                 : query.trim()
-                  ? '제목이 맞는 페이지가 없습니다.'
-                  : '아직 보이는 페이지가 없습니다. 방금 허용한 페이지는 잠시 뒤 새로고침하면 나타납니다.'}
+                  ? `제목이 맞는 ${noun}${forTable ? '이' : '가'} 없습니다.`
+                  : forTable
+                    ? '아직 보이는 테이블이 없습니다. 테이블이나 테이블이 있는 페이지를 허용한 뒤 새로고침해 주세요.'
+                    : '아직 보이는 페이지가 없습니다. 방금 허용한 페이지는 잠시 뒤 새로고침하면 나타납니다.'}
             </p>
           )
         ) : (
-          <ul aria-label={page ? 'Notion 하위 항목' : 'Notion 페이지'}>
+          <ul aria-label={page ? 'Notion 하위 항목' : `Notion ${noun}`}>
             {items.map((item) => (
               <li key={item.id} className="flex items-center">
                 <button
@@ -208,7 +219,9 @@ export default function NotionPicker({
                   className="ui-button min-h-11 min-w-0 flex-1 justify-start rounded-none text-left"
                   disabled={saving}
                   onClick={() =>
-                    canPick(item) ? pick(item.url) : setTrail((path) => [...path, item])
+                    canPick(item)
+                      ? pick(forTable ? item.id : item.url)
+                      : setTrail((path) => [...path, item])
                   }
                 >
                   <span aria-hidden="true">
@@ -226,7 +239,7 @@ export default function NotionPicker({
                     </span>
                   )}
                 </button>
-                {(item.hasChildren ?? !page) && canPick(item) && (
+                {!forTable && (item.hasChildren ?? !page) && canPick(item) && (
                   <button
                     type="button"
                     className="ui-icon-button shrink-0"
@@ -242,7 +255,7 @@ export default function NotionPicker({
             ))}
           </ul>
         )}
-        {loadingMore && <IndeterminateProgress label="다음 페이지 목록을 불러오는 중…" />}
+        {loadingMore && <IndeterminateProgress label="다음 목록을 불러오는 중…" />}
         {nextCursor && (
           <button
             type="button"
@@ -261,7 +274,8 @@ export default function NotionPicker({
       )}
       <details>
         <summary className="min-h-9 cursor-pointer text-xs leading-9 text-muted">
-          찾는 페이지가 없나요?
+          찾는 {noun}
+          {forTable ? '이' : '가'} 없나요?
         </summary>
         <div className="space-y-3">
           {oauth && (
@@ -276,7 +290,7 @@ export default function NotionPicker({
           )}
           <form className="space-y-2" onSubmit={pickLink}>
             <label htmlFor={`${id}-link`} className="block text-xs text-ink">
-              페이지나 블록 링크로 지정
+              {forTable ? '테이블' : '페이지나 블록'} 링크로 지정
             </label>
             <div className="flex gap-2">
               <input

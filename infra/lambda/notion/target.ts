@@ -1,4 +1,4 @@
-import type { Notion, NotionBlock, Position } from './client'
+import { NotionError, type Notion, type NotionBlock, type NotionDataSource, type Position } from './client'
 
 /** 회의록을 넣을 자리. pageId 는 그 자리가 있는 페이지(링크를 만들고 새 페이지의 상위로 쓴다). */
 export interface Target {
@@ -7,6 +7,17 @@ export interface Target {
   pageId: string
   title: string
   place: 'page' | 'inside' | 'after'
+  /** 테이블의 행. properties 가 있으면 새 행을 만들고, 없으면 pageId 행의 본문에 쓴다. */
+  row?: { tableId: string; properties?: Record<string, unknown>; divider?: boolean }
+}
+
+/** 회의를 행으로 쌓을 테이블. id 는 데이터 소스 ID 다. */
+export interface Table {
+  id: string
+  title: string
+  url: string
+  /** 회의 일정표로도 쓰는 테이블. 일정을 찾을 때 빼지 않는다 */
+  calendar?: boolean
 }
 
 /** 사용자에게 그대로 보여 줄 수 있는 오류. */
@@ -102,7 +113,7 @@ export async function resolveTarget(notion: Notion, id: string): Promise<Target>
   const block = await notion.block(id)
   if (block.in_trash) throw new UserError(400, '휴지통에 있는 페이지나 블록입니다.')
   if (block.type === 'child_database')
-    throw new UserError(400, '데이터베이스에는 바로 넣을 수 없습니다. 그 안의 페이지 링크를 넣어 주세요.')
+    throw new UserError(400, '테이블에는 바로 넣을 수 없습니다. 그 안의 페이지를 고르거나, 설정에서 이 테이블을 기본 저장 위치로 정해 주세요.')
   if (block.type === 'child_page')
     return {
       parentId: block.id,
@@ -123,4 +134,73 @@ export async function resolveTarget(notion: Notion, id: string): Promise<Target>
   if (block.type === 'table_row' && block.parent.block_id)
     return placeAfter(notion, await notion.block(block.parent.block_id))
   return placeAfter(notion, block)
+}
+
+const NO_TABLE = '저장할 테이블을 Notion에서 찾지 못했습니다. 허용한 페이지인지 확인하거나 설정에서 다시 골라 주세요.'
+
+const missing = (error: unknown) =>
+  error instanceof NotionError && [400, 404].includes(error.status)
+
+export const tableUrl = (source: NotionDataSource) =>
+  blockUrl(source.parent?.database_id ?? source.id)
+export const tableTitle = (source: NotionDataSource) =>
+  (source.title ?? []).map((part) => part.plain_text ?? '').join('').trim().slice(0, 200)
+
+/** 목록에서 고른 데이터 소스 ID 나 테이블 링크의 데이터베이스 ID. */
+export async function resolveTable(notion: Notion, id: string): Promise<NotionDataSource> {
+  let source: NotionDataSource
+  try {
+    source = await notion.dataSource(id)
+  } catch (error) {
+    if (!missing(error)) throw error
+    try {
+      const { data_sources: sources } = await notion.database(id)
+      if (sources.length > 1)
+        throw new UserError(400, '이 링크에는 테이블이 여러 개 있습니다. 목록에서 골라 주세요.')
+      if (!sources.length) throw new UserError(400, NO_TABLE)
+      source = await notion.dataSource(sources[0].id)
+    } catch (cause) {
+      throw missing(cause) ? new UserError(400, NO_TABLE) : cause
+    }
+  }
+  if (source.in_trash) throw new UserError(400, NO_TABLE)
+  return source
+}
+
+const MEETING_DATE = /회의|미팅|일시|날짜|일자|시작|date|meeting|start|when/i
+const OTHER_DATE = /마감|기한|만료|생일|종료|완료|수정|due|deadline|birthday|end|expir|updated/i
+
+/** 회의 날짜를 적을 칸. 마감일처럼 다른 뜻이 분명한 칸은 비워 둔다. */
+export function dateColumn(source: NotionDataSource): string | undefined {
+  const names = Object.entries(source.properties)
+    .filter(([name, { type }]) => type === 'date' && !OTHER_DATE.test(name))
+    .map(([name]) => name)
+  return names.find((name) => MEETING_DATE.test(name)) ?? names[0]
+}
+
+/** 새 행의 자리. 제목과 날짜 칸만 채우고 나머지는 사용자에게 맡긴다. */
+export async function newRow(
+  notion: Notion,
+  table: Table,
+  meeting: { title: string; label: string; startedAt?: string }
+): Promise<Target> {
+  const source = await resolveTable(notion, table.id)
+  const title = Object.entries(source.properties).find(([, { type }]) => type === 'title')?.[0]
+  if (!title) throw new UserError(400, NO_TABLE)
+  const date = meeting.startedAt && dateColumn(source)
+  return {
+    parentId: source.id,
+    pageId: source.id,
+    position: { type: 'end' },
+    title: table.title,
+    place: 'page',
+    row: {
+      tableId: source.id,
+      properties: {
+        // 날짜 칸이 있으면 제목에 날짜를 되풀이하지 않는다
+        [title]: { title: [{ type: 'text', text: { content: (date && meeting.title) || meeting.label } }] },
+        ...(date && { [date]: { date: { start: meeting.startedAt } } }),
+      },
+    },
+  }
 }

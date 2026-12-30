@@ -97,6 +97,8 @@ export default function NotionExport({
   const [kind, setKind] = useState<NotionKind>('inline')
   const [replace, setReplace] = useState(false)
   const [picking, setPicking] = useState(false)
+  // 기본이 테이블이어도 이번만 일정 페이지에 저장할 수 있다
+  const [toSchedule, setToSchedule] = useState(false)
   const [starting, setStarting] = useState(false)
   const [savingPreference, setSavingPreference] = useState(false)
   const preferenceVersion = useRef(0)
@@ -182,11 +184,17 @@ export default function NotionExport({
   const replacing = replace && !!saved
   // 교체는 같은 자리에 하므로 새 페이지로는 바꾸지 않는다
   const layout = replacing && kind === 'page' ? 'inline' : kind
+  const table = override || (toSchedule && matched) ? undefined : connection?.table
+  const sameRow = !!table && saved?.kind === 'row' && saved.tableId === table.id
+  const intoRow = replacing ? saved?.kind === 'row' : !!table
   const save = async () => {
     setStarting(true)
     setError(null)
-    const destination =
-      matched && !override ? { scheduleEntryId: matched.id } : { targetUrl: override?.url }
+    const destination = table
+      ? { tableId: table.id }
+      : matched && !override
+        ? { scheduleEntryId: matched.id }
+        : { targetUrl: override?.url }
     try {
       const next = await api.notion.save(meetingId, {
         ...content(),
@@ -201,11 +209,12 @@ export default function NotionExport({
       if (
         cause instanceof Error &&
         cause.message.startsWith('API 409:') &&
-        matched &&
         !replacing &&
         !override
-      )
-        setLookupAttempt((attempt) => attempt + 1)
+      ) {
+        if (table) void load()
+        else if (matched) setLookupAttempt((attempt) => attempt + 1)
+      }
     } finally {
       setStarting(false)
     }
@@ -214,6 +223,7 @@ export default function NotionExport({
   const chooseDestination = async (url: string | null) => {
     const { destination } = await api.notion.setDestination(meetingId, url)
     setRecord((current) => ({ ...current, destination }))
+    setToSchedule(false)
     setPicking(false)
     setError(null)
   }
@@ -328,7 +338,7 @@ export default function NotionExport({
             </Option>
           </div>
         )}
-        {!(replacing && saved?.kind === 'page') && (
+        {!intoRow && !(replacing && saved?.kind === 'page') && (
           <div>
             <div className="flex flex-wrap gap-x-4">
               {notionKindOptions
@@ -351,18 +361,20 @@ export default function NotionExport({
         )}
         {replacing ? (
           <p className="text-xs text-amber-700 dark:text-amber-400">
-            {saved?.kind === 'inline'
-              ? '이전에 저장한 블록을 휴지통으로 옮깁니다. 그 블록을 고친 내용은 사라지고, 사이에 새로 적은 줄은 남습니다.'
-              : `이전 ${saved?.kind === 'page' ? '페이지' : '토글'}를 휴지통으로 옮깁니다. 그 안에 직접 적은 메모도 함께 옮겨집니다.`}
+            {saved?.kind === 'row'
+              ? '이 회의의 행에 저장했던 내용을 휴지통으로 옮기고 새로 씁니다. 다른 칸과 직접 적은 줄은 남습니다.'
+              : saved?.kind === 'inline'
+                ? '이전에 저장한 블록을 휴지통으로 옮깁니다. 그 블록을 고친 내용은 사라지고, 사이에 새로 적은 줄은 남습니다.'
+                : `이전 ${saved?.kind === 'page' ? '페이지' : '토글'}를 휴지통으로 옮깁니다. 그 안에 직접 적은 메모도 함께 옮겨집니다.`}
           </p>
         ) : (
           <>
-            {lookupFailed && !matched && (
+            {lookupFailed && !matched && !table && (
               <p role="status" className="text-xs text-muted">
                 일정을 불러오지 못했습니다. 이 회의의 저장 위치를 선택할 수 있어요.
               </p>
             )}
-            {matched === undefined && !override && (
+            {matched === undefined && !override && !table && (
               <div className="space-y-1.5">
                 <p role="status" className="text-xs text-muted">
                   회의 일정에서 저장 위치를 찾는 중…
@@ -370,7 +382,7 @@ export default function NotionExport({
                 <IndeterminateProgress label="회의 일정에서 저장 위치를 찾는 중…" />
               </div>
             )}
-            {picking || (matched === null && !override) ? (
+            {picking || (matched === null && !override && !table) ? (
               <div className="space-y-2">
                 <p className="text-xs font-medium text-ink">이 회의의 저장 위치 선택</p>
                 <NotionPicker
@@ -380,14 +392,21 @@ export default function NotionExport({
                     void load()
                     setLookupAttempt((attempt) => attempt + 1)
                   }}
-                  onCancel={override || matched ? () => setPicking(false) : undefined}
+                  onCancel={override || matched || table ? () => setPicking(false) : undefined}
                 />
               </div>
             ) : (
-              (matched || override) && (
+              (matched || override || table) && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 break-words text-xs text-ink">
-                    {override ? (
+                    {table ? (
+                      <>
+                        <a href={table.url} target="_blank" rel="noreferrer" className="underline">
+                          {table.title || '제목 없는 테이블'}
+                        </a>{' '}
+                        {sameRow ? '테이블의 이 회의 행에 이어서' : '테이블에 새 행으로'}
+                      </>
+                    ) : override ? (
                       <>
                         이 회의의 저장 위치 ·{' '}
                         {layout === 'page' ? describeParent(override) : describeTarget(override)}
@@ -409,7 +428,16 @@ export default function NotionExport({
                       )
                     )}
                   </p>
-                  {override && matched && (
+                  {!override && connection.table && matched && (
+                    <button
+                      type="button"
+                      className="ui-button min-h-11"
+                      onClick={() => setToSchedule(!toSchedule)}
+                    >
+                      {table ? '일정 위치로' : '테이블로'}
+                    </button>
+                  )}
+                  {override && (matched || connection.table) && (
                     <button
                       type="button"
                       className="ui-button min-h-11"
@@ -418,13 +446,13 @@ export default function NotionExport({
                         try {
                           await chooseDestination(null)
                         } catch (e) {
-                          setError(apiErrorMessage(e, '일정 위치로 바꾸지 못했습니다.'))
+                          setError(apiErrorMessage(e, '저장 위치를 바꾸지 못했습니다.'))
                         } finally {
                           setStarting(false)
                         }
                       }}
                     >
-                      일정 위치로
+                      {connection.table ? '테이블로' : '일정 위치로'}
                     </button>
                   )}
                   <button
@@ -463,7 +491,7 @@ export default function NotionExport({
           savingPreference ||
           running ||
           starting ||
-          (!replacing && (picking || (!override && !matched)))
+          (!replacing && (picking || (!override && !matched && !table)))
         }
         onClick={save}
       >

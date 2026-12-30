@@ -6,6 +6,9 @@ export function isNotionExportContent(value: unknown): value is NotionExportCont
 
 export type NotionKind = 'inline' | 'toggle' | 'page'
 
+/** 테이블에 저장한 것은 행으로 남는다. 고르는 방식은 아니다 */
+export type NotionSavedKind = NotionKind | 'row'
+
 export function isNotionKind(value: unknown): value is NotionKind {
   return value === 'inline' || value === 'toggle' || value === 'page'
 }

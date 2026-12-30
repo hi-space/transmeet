@@ -79,7 +79,7 @@ function session({ singleEvent = false, beforeDiscovery, storedWindows = [], ini
     return {}
   } }
   return {
-    get: (id = 'w1') => store(ddb, 'owner', { scheduleId: id }, async () => ({})),
+    get: (id = 'w1', settings = {}) => store(ddb, 'owner', { ...settings, scheduleId: id }, async () => ({})),
     calls, meeting, learned: () => learned,
   }
 }
@@ -241,4 +241,13 @@ test('only a picked event, or one the finished recording fits, is trusted for au
   assert.equal(await trusted({ atRecordingStart: true }, []), false)
   assert.equal(await trusted({ manual: true }, []), true)
   assert.equal(await trusted({ manual: true, selectedId: undefined }, []), false)
+})
+
+test('the export table is left out of the schedule search unless it is also the calendar', async () => {
+  for (const calendar of [undefined, true]) {
+    const s = session()
+    const store = s.get('w1', { scheduleSources: [source], table: { id: source.id, calendar } })
+    await store.resolve({ meetingId: 'm', live: [window], transcript: '출시일 논의' })
+    assert.deepEqual([s.calls[0].exclude, s.calls[0].sources.length], calendar ? [undefined, 1] : [source.id, 0])
+  }
 })

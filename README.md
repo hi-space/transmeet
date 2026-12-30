@@ -225,6 +225,8 @@ public/
 
 회의마다 구분선과 제목(`2026-12-23 주간 회의`) 아래에 요약과 회의 페이지를 펼쳐 넣고, 대화 전체만 토글로 접습니다. 회의 하나를 토글로 접어 넣거나 새 하위 페이지로 만들 수도 있습니다. 같은 회의를 다시 저장할 때는 새로 추가하거나 이전에 저장한 것을 교체합니다. 교체하면 이전에 저장한 블록만 Notion 휴지통으로 가고, 그 사이에 새로 적은 줄은 남습니다. 토글이나 하위 페이지로 저장했다면 그 안의 메모도 함께 휴지통으로 갑니다. 회의 페이지의 그림은 제목과 설명만 옮깁니다.
 
+일정 페이지 대신 테이블에 쌓으려면 **설정 > 계정·연결 > 기본 저장 위치**에서 테이블을 고릅니다. 회의마다 행을 하나 만들어 제목과 날짜 칸을 채우고, 내용은 행 안에 씁니다. 다른 칸은 건드리지 않습니다. 요약을 다시 만들면 같은 행의 요약만 바꾸고, 회의록을 더 저장하면 그 행에 이어 씁니다. 자동 저장을 켜면 일정이 연결되지 않은 회의도 저장됩니다. 이 테이블은 회의 일정을 찾을 때 제외합니다.
+
 팝업 연결을 쓰려면 [Notion 개발자 페이지](https://app.notion.com/developers/connections)에서 OAuth 연결을 한 번 등록합니다. Redirect URI는 `https://<앱 주소>/noprecache/notion-callback.html`(사용자 도메인과 CloudFront 기본 도메인 둘 다)이고, 권한은 콘텐츠 읽기·업데이트·삽입입니다. 발급된 값은 SSM 파라미터 `/transmeet/notion/client-id`(String)와 `/transmeet/notion/client-secret`(SecureString)에 넣습니다. 등록하지 않으면 [개인 토큰](https://www.notion.so/developers/tokens)을 직접 넣는 방식만 보입니다.
 
 토큰은 KMS로 암호화해 `transmeet-notion` 테이블에 두고 `transmeet-notion` Lambda만 복호화합니다. Notion 요청 제한 때문에 쓰기는 이 Lambda가 비동기로 이어서 합니다. 변환·분할 규칙은 `infra/lambda/notion/`에, 테스트는 `tests/notionExport.test.mjs`(먼저 `cd infra && npm ci`)와 `tests/notion_export_browser.py`에 있습니다.

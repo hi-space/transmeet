@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, type NotionConnection } from '@/lib/api'
 import NotionConnect from '@/components/NotionConnect'
+import NotionPicker from '@/components/NotionPicker'
 import Switch from '@/components/ui/Switch'
 import { notionKindOptions, type NotionExportPreference } from '@/types/notion'
 
@@ -22,6 +23,7 @@ export default function NotionSetting({ initial, onChange }: Props) {
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pickingTable, setPickingTable] = useState(false)
   const id = useId()
 
   useEffect(() => {
@@ -94,6 +96,12 @@ export default function NotionSetting({ initial, onChange }: Props) {
       return { connected: false, oauth: info?.oauth }
     }, '연결을 해제하지 못했습니다. 다시 시도해 주세요.')
 
+  const pickTable = async (table: string) => {
+    keepDefaults(await api.notion.setTable(table))
+    setPickingTable(false)
+    setError(null)
+  }
+
   const tokenForm = (
     <form className="space-y-2" onSubmit={connect}>
       <label htmlFor={`${id}-token`} className="block text-xs text-ink">
@@ -132,10 +140,7 @@ export default function NotionSetting({ initial, onChange }: Props) {
   return (
     <div className="space-y-2">
       <span className="ui-setting-label">Notion 연결</span>
-      <p className="ui-setting-hint">
-        TransMeet이 읽고 쓸 페이지를 Notion에서 허용해 주세요. 회의록을 저장할 페이지는 회의마다
-        정합니다.
-      </p>
+      <p className="ui-setting-hint">TransMeet이 읽고 쓸 페이지를 Notion에서 허용해 주세요.</p>
       {!info ? (
         loadFailed ? (
           <button
@@ -192,31 +197,96 @@ export default function NotionSetting({ initial, onChange }: Props) {
               {!initial && (
                 <div className="space-y-3 border-t border-subtle pt-3">
                   <fieldset disabled={busy}>
-                    <legend className="ui-setting-label mb-1">기본 저장 방식</legend>
-                    {notionKindOptions.map(({ value, label }) => (
-                      <label
-                        key={value}
-                        className="flex min-h-9 items-center gap-2 text-xs text-ink"
-                      >
-                        <input
-                          type="radio"
-                          name={`${id}-kind`}
-                          checked={(info.exportKind ?? 'inline') === value}
-                          onChange={() => void setDefault({ exportKind: value })}
-                        />
-                        {label}
-                      </label>
-                    ))}
-                    <p className="ui-setting-hint">
-                      저장할 때 이번만 다른 방식을 고를 수도 있어요.
-                    </p>
+                    <legend className="ui-setting-label mb-1">기본 저장 위치</legend>
+                    <label className="flex min-h-9 items-center gap-2 text-xs text-ink">
+                      <input
+                        type="radio"
+                        name={`${id}-place`}
+                        checked={!info.table && !pickingTable}
+                        onChange={() => {
+                          setPickingTable(false)
+                          if (info.table)
+                            void run(
+                              () => api.notion.setTable(null),
+                              '저장 위치를 바꾸지 못했습니다. 다시 시도해 주세요.'
+                            )
+                        }}
+                      />
+                      연결된 일정 페이지
+                    </label>
+                    <label className="flex min-h-9 items-center gap-2 text-xs text-ink">
+                      <input
+                        type="radio"
+                        name={`${id}-place`}
+                        checked={!!info.table || pickingTable}
+                        onChange={() => setPickingTable(true)}
+                      />
+                      내가 고른 테이블에 회의마다 한 행씩
+                    </label>
+                    {info.table && !pickingTable && (
+                      <div className="flex items-center justify-between gap-3">
+                        <a
+                          className="min-w-0 break-words text-xs text-primary underline"
+                          href={info.table.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {info.table.title || '제목 없는 테이블'}
+                        </a>
+                        <button
+                          type="button"
+                          className="ui-button ui-button-tinted min-h-11 shrink-0"
+                          onClick={() => setPickingTable(true)}
+                        >
+                          테이블 바꾸기
+                        </button>
+                      </div>
+                    )}
+                    {pickingTable && (
+                      <NotionPicker
+                        forTable
+                        oauth={!!info.oauth && !info.last4}
+                        onPick={pickTable}
+                        onCancel={() => setPickingTable(false)}
+                      />
+                    )}
+                    {(info.table || pickingTable) && (
+                      <p className="ui-setting-hint">
+                        제목과 날짜 칸을 채우고 내용은 행 안에 적어요. 다른 칸은 건드리지 않아요.
+                        일정표가 아닌 회의록용 테이블을 골라 주세요.
+                      </p>
+                    )}
                   </fieldset>
+                  {!info.table && !pickingTable && (
+                    <fieldset disabled={busy}>
+                      <legend className="ui-setting-label mb-1">기본 저장 방식</legend>
+                      {notionKindOptions.map(({ value, label }) => (
+                        <label
+                          key={value}
+                          className="flex min-h-9 items-center gap-2 text-xs text-ink"
+                        >
+                          <input
+                            type="radio"
+                            name={`${id}-kind`}
+                            checked={(info.exportKind ?? 'inline') === value}
+                            onChange={() => void setDefault({ exportKind: value })}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                      <p className="ui-setting-hint">
+                        저장할 때 이번만 다른 방식을 고를 수도 있어요.
+                      </p>
+                    </fieldset>
+                  )}
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="ui-setting-label">요약이 만들어지면 자동 저장</p>
                       <p className="ui-setting-hint">
-                        회의에 연결된 일정 페이지에 요약을 저장해요. 요약을 다시 만들면 이전에
-                        저장한 요약을 바꿔요.
+                        {info.table
+                          ? '고른 테이블에 요약을 저장해요. 일정이 없는 회의도 저장돼요.'
+                          : '회의에 연결된 일정 페이지에 요약을 저장해요.'}{' '}
+                        요약을 다시 만들면 이전에 저장한 요약을 바꿔요.
                       </p>
                     </div>
                     <Switch

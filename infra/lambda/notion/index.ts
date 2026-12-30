@@ -14,9 +14,9 @@ import { DecryptCommand, EncryptCommand, KMSClient } from '@aws-sdk/client-kms'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import type { ResolveSchedule, ScheduleSettings } from './scheduleStore'
 import { buildMeetingMarkdown, meetingLabel } from '../../../src/lib/meetingExport'
-import { isNotionExportContent, isNotionKind, type NotionKind, type NotionPlace } from '../../../src/types/notion'
+import { isNotionExportContent, isNotionKind, type NotionKind, type NotionPlace, type NotionSavedKind } from '../../../src/types/notion'
 import { callerId, ownsMeeting } from '../shared/owner'
-import { countBlocks, markdownToBlocks, section, toggle } from './blocks'
+import { countBlocks, divider, markdownToBlocks, section, toggle } from './blocks'
 import { createNotion, NotionError, type Notion, type NotionPage } from './client'
 import {
   authorizeUrl,
@@ -30,24 +30,30 @@ import {
 import {
   blockUrl,
   isFoldable,
+  newRow,
   parseNotionLink,
   placeAfter,
   plainText,
+  resolveTable,
   resolveTarget,
+  tableTitle,
+  tableUrl,
   UserError,
+  type Table,
   type Target,
 } from './target'
 
 // 회의록을 사용자의 Notion 에 저장한다.
-//   GET    /me/notion             → { connected, oauth, last4?, workspace, target }. exportPreference=1 이면 내보내기 기본값도 반환
+//   GET    /me/notion             → { connected, oauth, last4?, workspace, target, table? }. exportPreference=1 이면 내보내기 기본값도 반환
 //   PUT    /me/notion             { token?, targetUrl? } → 같은 모양. 둘 다 Notion 에 확인한 뒤 저장한다
 //   PUT    /me/notion             { exportContent?, exportKind?, autoExport? } → 204. 지정한 사용자 기본값만 갱신
+//   PUT    /me/notion             { table: 테이블 ID·링크 | null } → 연결 정보. 회의를 행으로 쌓을 테이블. null 이면 일정 페이지에 저장한다
 //   DELETE /me/notion             → 204
-//   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글
+//   GET    /me/notion/pages       ?q=검색어 → { items } 페이지 · ?inside=페이지ID → { items } 그 안의 토글 · ?tables=1 → { items } 테이블
 //   POST   /me/notion/oauth       { origin } → { url, state } Notion 팝업 주소
 //   PUT    /me/notion/oauth       { code, state } → 연결 정보. 팝업을 연 사용자 본인만 끝낼 수 있다
 //   GET    /meetings/{id}/notion  → { saved?, job? }
-//   POST   /meetings/{id}/notion  { label, markdown, transcript?, content?, kind, replace?, targetUrl? } → 202 { saved?, job }
+//   POST   /meetings/{id}/notion  { label, markdown, transcript?, content?, kind, replace?, targetUrl? | scheduleEntryId? | tableId? } → 202 { saved?, job }
 //
 //   직접 호출 { notionAutoExport: { userId, meetingId } } → { status, message? } 요약이 만들어진 뒤 백엔드가 부른다
 //
@@ -85,14 +91,19 @@ interface Connection extends ScheduleSettings {
   workspace?: string
   workspaceId?: string
   target?: { url: string; title: string; place: Target['place'] }
+  /** 있으면 일정 페이지 대신 여기에 회의마다 한 행씩 쌓는다 */
+  table?: Table
 }
 
 interface Saved {
   id: string
-  /** inline 으로 넣은 블록 전부. 교체할 때 이것만 지운다 */
+  /** inline 이나 row 로 넣은 블록 전부. 교체할 때 이것만 지운다 */
   ids?: string[]
   url: string
-  kind: NotionKind
+  kind: NotionSavedKind
+  /** 행이 있는 테이블과, 앞 내용 뒤에 구분선을 두고 이어 썼는지 */
+  tableId?: string
+  divider?: boolean
   savedAt: string
   /** 요약만 저장했을 때만 있다. 자동 저장은 이것만 새 요약으로 바꾼다 */
   summaryOnly?: boolean
@@ -283,6 +294,9 @@ const publicConnection = async (connection?: Connection) => {
         last4: connection.last4,
         workspace: connection.workspace,
         target: connection.target,
+        table: connection.table && {
+          id: connection.table.id, title: connection.table.title, url: connection.table.url,
+        },
       }
     : { connected: false, oauth }
 }
@@ -373,6 +387,39 @@ async function saveConnection(userId: string, input: Record<string, unknown>) {
   return publicConnection({ ...current, target })
 }
 
+/** 회의를 쌓을 테이블을 정하거나 뺀다. */
+async function saveTable(userId: string, input: Record<string, unknown>) {
+  const current = await loadConnection(userId)
+  if (!current) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
+  let table: Table | undefined
+  if (input.table !== null) {
+    const picked = text(input.table, 2000)
+    if (!picked) throw new UserError(400, '저장할 테이블을 골라 주세요.')
+    const id = parseNotionLink(picked) ?? parseNotionLink(blockUrl(picked))
+    if (!id) throw new UserError(400, 'Notion 테이블의 링크가 아닙니다.')
+    const source = await resolveTable(await openNotion(userId, current, Date.now() + 20_000), id)
+    const calendar = [current.preferredSource, ...(current.scheduleSources ?? [])].some(
+      (known) => known?.kind === 'data_source' && known.id === source.id && known.confirmed
+    )
+    table = {
+      id: source.id, title: tableTitle(source), url: tableUrl(source), ...(calendar && { calendar }),
+    }
+  }
+  try {
+    await ddb.send(new UpdateCommand({
+      TableName: TABLE, Key: { userId, sk: CONNECTION },
+      UpdateExpression: table ? 'SET #table = :table' : 'REMOVE #table',
+      ConditionExpression: '#token = :token', ExpressionAttributeNames: { '#token': 'token', '#table': 'table' },
+      ExpressionAttributeValues: { ':token': current.token, ...(table && { ':table': table }) },
+    }))
+  } catch (error) {
+    if (error instanceof ConditionalCheckFailedException)
+      throw new UserError(409, '그사이 Notion 연결이 바뀌었습니다. 설정을 다시 열어 확인해 주세요.')
+    throw error
+  }
+  return publicConnection({ ...current, table })
+}
+
 async function disconnect(userId: string) {
   const connection = await loadConnection(userId)
   await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { userId, sk: CONNECTION } }))
@@ -459,6 +506,7 @@ async function finishOAuth(userId: string, input: Record<string, unknown>) {
         current?.workspaceId && current.workspaceId === grant.workspace_id
           ? current.target
           : undefined,
+      table: sameWorkspace ? current?.table : undefined,
     },
     current
   )
@@ -485,6 +533,15 @@ async function listPlaces(userId: string, query: Record<string, string | undefin
   if (!connection) throw new UserError(400, '먼저 Notion을 연결해 주세요.')
   const notion = await openNotion(userId, connection, Date.now() + 20_000)
   const cursor = text(query.cursor, 500)
+  if (query.tables === '1') {
+    const result = await notion.searchDataSources(cursor, (query.q ?? '').trim().slice(0, 200))
+    return {
+      items: result.results.filter((source) => !source.in_trash).map((source): NotionPlace => ({
+        id: source.id, kind: 'data_source', title: tableTitle(source), url: tableUrl(source),
+      })),
+      nextCursor: result.next_cursor ?? undefined,
+    }
+  }
   if (query.inside === undefined) {
     const result = await notion.search((query.q ?? '').trim().slice(0, 200), cursor)
     return { items: result.results.filter(page => !page.in_trash && !page.is_archived).map(pagePlace),
@@ -596,6 +653,31 @@ async function setMeetingDestination(userId: string, meetingId: string, input: R
 
 const MAX_PLACE_CHECKS = 20
 
+/** 이미 만든 행의 본문. after 가 있으면 그 가운데 남아 있는 마지막 블록 뒤, 없으면 맨 아래. */
+async function rowPlace(notion: Notion, saved: Saved, after: string[] = []): Promise<Target | undefined> {
+  try {
+    const page = await notion.page(saved.id)
+    if (page.in_trash || page.is_archived) return undefined
+  } catch (error) {
+    if (error instanceof NotionError && error.status === 404) return undefined
+    throw error
+  }
+  const place: Target = {
+    parentId: saved.id, pageId: saved.id, position: { type: 'end' }, title: '', place: 'page',
+    row: { tableId: saved.tableId ?? '' },
+  }
+  for (const id of after.slice(-MAX_PLACE_CHECKS).reverse()) {
+    try {
+      const block = await notion.block(id)
+      if (!block.in_trash && block.parent.page_id === saved.id)
+        return { ...place, position: { type: 'after_block', after_block: { id } } }
+    } catch (error) {
+      if (!(error instanceof NotionError && error.status === 404)) throw error
+    }
+  }
+  return place
+}
+
 /** 교체할 때는 이전에 저장한 블록의 바로 뒤에 새로 쓰고, 다 쓴 뒤 이전 것을 지운다. */
 async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
   const missing = new UserError(
@@ -603,6 +685,11 @@ async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
     '이전에 저장한 내용을 Notion에서 찾지 못했습니다. 새로 추가해 주세요.',
     'previous_missing'
   )
+  if (saved.kind === 'row') {
+    const place = await rowPlace(notion, saved, saved.ids)
+    if (!place) throw missing
+    return { ...place, row: { ...place.row!, divider: saved.divider } }
+  }
   if (saved.ids) {
     // 사용자가 몇 개를 지웠을 수 있어 뒤에서부터 남아 있는 블록을 찾는다
     for (const id of saved.ids.slice(-MAX_PLACE_CHECKS).reverse()) {
@@ -628,14 +715,18 @@ async function replacePlace(notion: Notion, saved: Saved): Promise<Target> {
   }
 }
 
-/** 자동 교체. 일정이나 저장 위치가 다른 페이지로 바뀌었으면 그쪽으로 옮기고, 이전 것이 없어졌으면 새로 쓴다. */
-async function replaceOrMove(notion: Notion, saved: Saved, chosenPlace?: () => Promise<Target>): Promise<Target> {
+/**
+ * 자동 교체. 일정이나 저장 위치가 다른 페이지로 바뀌었으면 그쪽으로 옮기고, 이전 것이 없어졌으면 새로 쓴다.
+ * stay 면 이전 것이 남아 있는 한 옮기지 않는다.
+ */
+async function replaceOrMove(notion: Notion, saved: Saved, chosenPlace?: () => Promise<Target>, stay = false): Promise<Target> {
   let place: Target | undefined
   try {
     place = await replacePlace(notion, saved)
   } catch (error) {
     if (!(chosenPlace && error instanceof UserError && error.code === 'previous_missing')) throw error
   }
+  if (place && stay) return place
   const wanted = await chosenPlace?.()
   return place && (!wanted || wanted.pageId === place.pageId) ? place : wanted!
 }
@@ -733,8 +824,15 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   const explicit = text(input.targetUrl, 2000)
   if (input.targetUrl !== undefined && !explicit)
     throw new UserError(400, '저장할 Notion 링크가 올바르지 않습니다.')
+  if (input.tableId !== undefined && input.tableId !== connection.table?.id)
+    throw new UserError(409, '설정의 저장 테이블이 바뀌었습니다. 저장 위치를 다시 확인해 주세요.')
+  // 이번만 고른 자리, 이 회의에 정해 둔 자리가 기본 테이블보다 먼저다
+  const table =
+    input.tableId !== undefined || (!explicit && input.scheduleEntryId === undefined && !record.destination)
+      ? connection.table
+      : undefined
   let selected: { id: string; url: string; title: string } | undefined
-  if ((!previous || auto) && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
+  if (!table && (!previous || auto) && !explicit && (input.scheduleEntryId !== undefined || !record.destination)) {
     const store = await schedules(userId, connection)
     if (auto) {
       // 요약을 만들면서 이미 찾았다. 여기서 또 찾지 않는다.
@@ -759,13 +857,29 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
 
   const notion = await openNotion(userId, connection, Date.now() + 20_000)
   const chosenPlace = async () => {
+    if (table) {
+      // 요약을 저장한 회의에 회의록을 더하면 같은 행에 이어 쓴다. 회의 하나는 행 하나다.
+      const { saved } = record
+      const row = !previous && saved?.kind === 'row' && saved.tableId === table.id && await rowPlace(notion, saved)
+      if (row) return { ...row, row: { ...row.row!, divider: true } }
+      const { Item: meeting } = await ddb.send(new GetCommand({
+        TableName: process.env.MEETINGS_TABLE, Key: { meetingId }, ProjectionExpression: 'title, createdAt',
+      }))
+      const at = Date.parse(meeting?.createdAt ?? '')
+      return newRow(notion, table, {
+        label,
+        title: String(meeting?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+        startedAt: Number.isNaN(at) ? undefined : new Date(at).toISOString(),
+      })
+    }
     if (selected) return scheduleTarget(notion, selected)
     const link = explicit ?? record.destination?.url
     if (!link) throw new UserError(400, '이 회의의 저장 위치를 선택해 주세요.')
     return resolveTarget(notion, targetId(link))
   }
   let target: Target
-  if (previous && auto) target = await replaceOrMove(notion, previous, selected || record.destination ? chosenPlace : undefined)
+  if (previous && auto) target = await replaceOrMove(notion, previous, 
+    table || selected || record.destination ? chosenPlace : undefined, !!table || previous.kind === 'row')
   else target = previous ? await replacePlace(notion, previous) : await chosenPlace()
 
   const job: Job = {
@@ -807,7 +921,7 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
   // 페이지로 만든 것은 페이지로만 바꾼다. 나머지는 펼치기와 토글 사이를 오갈 수 있다.
   const chosen = input.kind
   const kind =
-    previous && (previous.kind === 'page' || chosen === 'page') ? previous.kind : chosen
+    previous && previous.kind !== 'row' && (previous.kind === 'page' || chosen === 'page') ? previous.kind : chosen
   const event: WorkerEvent = {
     notionJob: {
       userId,
@@ -820,7 +934,8 @@ async function startExport(userId: string, meetingId: string, input: Record<stri
       kind,
       label,
       target,
-      previousIds: previous && (previous.ids ?? [previous.id]),
+      // 행은 남기고 그 안에 우리가 쓴 블록만 바꾼다. 새 행을 만드는 것은 이전 행이 없어졌을 때뿐이다.
+      previousIds: previous && (previous.ids ?? (previous.kind === 'row' ? [] : [previous.id])),
       content,
     },
   }
@@ -904,7 +1019,8 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
     ) as { markdown: string; transcript: string }
     let blocks = markdownToBlocks(markdown)
     if (transcript.trim()) blocks.push(toggle('전체 대화', markdownToBlocks(transcript)))
-    if (kind === 'inline') blocks = section(label, blocks)
+    if (target.row?.divider) blocks.unshift(divider())
+    if (!target.row && kind === 'inline') blocks = section(label, blocks)
     job.total = countBlocks(blocks)
     await updateJob(input, job)
 
@@ -916,7 +1032,18 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
       await updateJob(input, job)
     }
     let place: Pick<Saved, 'id' | 'url' | 'ids'>
-    if (kind === 'inline') {
+    if (target.row) {
+      const { properties } = target.row
+      const id = properties ? (await notion.createRow(target.parentId, properties)).id : target.pageId
+      if (properties) created = [id]
+      const ids: string[] = []
+      await notion.write(id, blocks, report, target.position, (added) => {
+        ids.push(...added)
+        // 실패하면 새 행은 통째로, 있던 행은 이번에 쓴 블록만 치운다
+        if (!properties) created.push(...added)
+      })
+      place = { id, url: blockUrl(id), ids }
+    } else if (kind === 'inline') {
       await notion.write(target.parentId, blocks, report, target.position, (ids) => {
         created.push(...ids)
       })
@@ -935,7 +1062,8 @@ async function runExport(input: WorkerEvent['notionJob'], context: Context) {
     }
 
     const saved: Saved = {
-      ...place, kind, savedAt: new Date().toISOString(),
+      ...place, kind: target.row ? 'row' : kind, savedAt: new Date().toISOString(),
+      ...(target.row && { tableId: target.row.tableId, ...(target.row.divider && { divider: true }) }),
       ...(input.summaryOnly && { summaryOnly: true }),
     }
     // 여기부터는 새 내용이 온전하다. 이전 것을 못 지워도 새로 쓴 것을 되돌리지 않는다.
@@ -1030,6 +1158,7 @@ async function handleRequest(event: APIGatewayProxyEvent): Promise<APIGatewayPro
       }))
       return respond(204)
     }
+    if (method === 'PUT' && 'table' in input) return respond(200, await saveTable(userId, input))
     if (method === 'PUT') return respond(200, await saveConnection(userId, input))
     if (method === 'DELETE') {
       await disconnect(userId)

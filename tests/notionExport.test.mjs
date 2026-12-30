@@ -82,6 +82,7 @@ function fakeNotion() {
   const api = {
     blocks,
     calls,
+    sources: new Map(),
     intercept: undefined,
     token: TOKEN,
     fetch: async (url, { method, headers, body }) => {
@@ -93,6 +94,8 @@ function fakeNotion() {
       if (headers.Authorization !== `Bearer ${api.token}`)
         return reply(401, { code: 'unauthorized' })
       if (body && Buffer.byteLength(body) > 500_000) return reply(400, { code: 'validation_error' })
+      if (path === '/search' && input.filter.value === 'data_source')
+        return reply(200, { results: [...api.sources.values()] })
       if (path === '/search') {
         assert.deepEqual(input.sort, { timestamp: 'last_edited_time', direction: 'descending' })
         const pages = [...blocks.values()].filter(
@@ -113,6 +116,21 @@ function fakeNotion() {
           next_cursor: null,
         })
       if (path === '/users/me') return reply(200, { bot: { workspace_name: '우리 팀' } })
+      if (path.startsWith('/databases/')) return reply(404, { code: 'object_not_found' })
+      if (path === '/pages' && input.parent.type === 'data_source_id') {
+        const source = api.sources.get(input.parent.data_source_id)
+        if (!source) return reply(404, { code: 'object_not_found' })
+        if (Object.keys(input.properties).some((name) => !source.properties[name]))
+          return reply(400, { code: 'validation_error' })
+        const id = `${String(++next).padStart(8, '0')}-0000-4000-8000-000000000000`
+        blocks.set(id, { id, type: 'child_page', parent: input.parent, in_trash: false, child_page: {},
+          properties: input.properties, kids: [] })
+        return reply(200, { id, url: `https://www.notion.so/${id}` })
+      }
+      if (path.startsWith('/data_sources/') && method === 'GET') {
+        const source = api.sources.get(path.split('/')[2])
+        return source ? reply(200, source) : reply(404, { code: 'object_not_found' })
+      }
       if (path === '/pages') {
         const [id] = insert(input.parent.page_id, [
           {
@@ -332,6 +350,10 @@ function setup() {
       if (values[':target']) {
         if (!item || Buffer.compare(item.token, values[':token'])) throw new ConditionalCheckFailedException()
         return void store.set(key(input.Key), { ...item, target: values[':target'] })
+      }
+      if (input.ExpressionAttributeNames?.['#table']) {
+        if (!item || Buffer.compare(item.token, values[':token'])) throw new ConditionalCheckFailedException()
+        return void store.set(key(input.Key), { ...item, table: values[':table'] })
       }
       if (values[':new']) {
         if (!item || Buffer.compare(item.token, values[':token']))
@@ -1016,4 +1038,136 @@ test('each meeting remembers its own destination and never inherits the account 
   assert.equal((await app.call('PUT', MEETING, { targetUrl: null })).status, 200)
   assert.equal((await app.call('GET', MEETING)).body.destination, undefined)
   assert.equal((await app.call('POST', MEETING, doc)).status, 400)
+})
+
+const SOURCE = '88888888-8888-4888-8888-888888888888'
+const DATABASE = '77777777-7777-4777-8777-777777777777'
+const withTable = async (properties = { 이름: { type: 'title' }, 마감일: { type: 'date' }, 날짜: { type: 'date' }, 고객: { type: 'select' } }) => {
+  const app = setup()
+  await app.call('PUT', ME, { token: TOKEN })
+  app.server.sources.set(SOURCE, { id: SOURCE, title: [{ plain_text: '회의록 모음' }],
+    parent: { type: 'database_id', database_id: DATABASE }, properties })
+  Object.assign(app.meeting, { title: '주간 회의', createdAt: '2026-12-29T16:30:00Z', summary: '# 결론\n\n- 출시 연기' })
+  const picked = await app.call('PUT', ME, { table: SOURCE })
+  const rows = () => [...app.server.blocks.values()].filter((b) => b.parent.data_source_id === SOURCE && !b.in_trash)
+  const words = (id) => app.server.live(id).map((kid) => app.server.text(kid)).join('|')
+  return { ...app, picked, rows, words }
+}
+
+test('tables can be listed, picked by id or link, and unset', async () => {
+  const app = await withTable()
+  assert.deepEqual(app.picked.body.table, { id: SOURCE, title: '회의록 모음', url: `https://www.notion.so/${DATABASE.replaceAll('-', '')}` })
+  assert.deepEqual((await app.call('GET', PAGES, null, 'u1', 'm1', { tables: '1' })).body.items.map((x) => [x.id, x.title]), [[SOURCE, '회의록 모음']])
+  app.server.intercept = (_method, path) =>
+    path === '/databases/' + DATABASE ? reply(200, { data_sources: [{ id: SOURCE, name: '회의록 모음' }] }) : undefined
+  assert.equal((await app.call('PUT', ME, { table: link(DATABASE) })).body.table.id, SOURCE)
+  app.server.intercept = (_method, path) =>
+    path === '/databases/' + DATABASE ? reply(200, { data_sources: [{ id: SOURCE }, { id: PAGE }] }) : undefined
+  assert.match((await app.call('PUT', ME, { table: link(DATABASE) })).body.error, /여러 개/)
+  app.server.intercept = undefined
+  assert.equal((await app.call('PUT', ME, { table: link(PAGE).replace('notion.so', 'example.com') })).status, 400)
+  assert.equal((await app.call('PUT', ME, { table: TEXT })).status, 400)
+  assert.equal((await app.call('GET', ME)).body.table.id, SOURCE)
+  assert.equal((await app.call('PUT', ME, { table: null })).body.table, undefined)
+  assert.equal((await app.call('GET', ME)).body.table, undefined)
+})
+
+test('each meeting becomes one row, re-made summaries keep the row and what the user added', async () => {
+  const app = await withTable()
+  await app.call('PUT', ME, { autoExport: true })
+  assert.deepEqual(await app.auto('m1'), { status: 'started' }) // 일정이 없어도 저장한다
+  await app.work()
+  const { saved, job } = (await app.call('GET', MEETING)).body
+  assert.deepEqual([job.status, saved.kind, saved.tableId, app.rows().length], ['done', 'row', SOURCE, 1])
+  const [row] = app.rows()
+  assert.deepEqual(row.properties, {
+    이름: { title: [{ type: 'text', text: { content: '주간 회의' } }] },
+    날짜: { date: { start: '2026-12-29T16:30:00.000Z' } },
+  })
+  assert.match(app.words(row.id), /출시 연기/)
+  // 사용자가 행 안에 메모를 적은 뒤 다시 요약한다
+  app.server.blocks.get(row.id).kids.push(TEXT)
+  app.meeting.summary = '# 결론\n\n- 출시 확정'
+  await app.auto('m1')
+  await app.work()
+  assert.deepEqual(app.rows().map((r) => r.id), [row.id])
+  assert.match(app.words(row.id), /출시 확정.*메모$/)
+  assert.ok(!app.words(row.id).includes('출시 연기'))
+  // 회의록을 더하면 같은 행에 이어 쓰고, 교체하면 회의록만 바뀐다
+  const minutes = { ...doc, transcript: '', content: 'minutes', tableId: SOURCE }
+  await app.call('POST', MEETING, { ...minutes, markdown: '회의록 본문' })
+  await app.work()
+  assert.match(app.words(row.id), /출시 확정.*메모\|\|회의록 본문$/)
+  await app.call('POST', MEETING, { ...minutes, tableId: undefined, markdown: '고친 회의록', replace: true })
+  await app.work()
+  assert.match(app.words(row.id), /출시 확정.*메모\|\|고친 회의록$/)
+  assert.equal(app.rows().length, 1)
+  // 다른 회의는 새 행, 행을 지웠으면 다시 만든다
+  await app.call('POST', MEETING, minutes, 'u1', 'm2')
+  await app.work()
+  assert.equal(app.rows().length, 2)
+  app.server.blocks.get(row.id).in_trash = true
+  await app.call('POST', MEETING, minutes)
+  await app.work()
+  assert.equal(app.rows().length, 2)
+})
+
+test('a chosen place wins over the table, and a changed or missing table is not written to', async () => {
+  const app = await withTable()
+  app.setSchedule('event', link(PAGE))
+  await app.call('POST', MEETING, { ...doc, scheduleEntryId: 'event' })
+  assert.equal(app.jobs[0].notionJob.target.pageId, PAGE)
+  await app.work()
+  await app.call('PUT', MEETING, { targetUrl: blockLink(TOGGLE) })
+  await app.call('POST', MEETING, doc)
+  assert.equal(app.jobs[0].notionJob.target.parentId, TOGGLE)
+  await app.work()
+  await app.call('PUT', MEETING, { targetUrl: null })
+  assert.equal((await app.call('POST', MEETING, { ...doc, tableId: PAGE })).status, 409)
+  app.server.sources.clear()
+  const gone = await app.call('POST', MEETING, doc)
+  assert.deepEqual([gone.status, app.rows().length], [400, 0])
+  assert.match(gone.body.error, /테이블을 Notion에서 찾지/)
+})
+
+test('switching the default to a table leaves an earlier summary where it is', async () => {
+  const app = await withTable()
+  await app.call('PUT', ME, { table: null })
+  await app.call('PUT', ME, { autoExport: true })
+  app.setSchedule('event', link(PAGE))
+  await app.auto('m1')
+  await app.work()
+  await app.call('PUT', ME, { table: SOURCE })
+  await app.auto('m1')
+  await app.work()
+  assert.equal(app.rows().length, 0)
+  assert.equal((await app.call('GET', MEETING)).body.saved.kind, 'inline')
+})
+
+test('a failed save removes a new row but only its own blocks from an existing one', async () => {
+  const app = await withTable()
+  const long = { ...doc, transcript: '', markdown: Array.from({ length: 250 }, (_, i) => `문단 ${i}`).join('\n\n') }
+  let patches = 0
+  const failSecond = (method) => method === 'PATCH' && ++patches === 2 ? reply(400, { code: 'validation_error' }) : undefined
+  app.server.intercept = failSecond
+  await app.call('POST', MEETING, long)
+  await app.work()
+  assert.equal(app.rows().length, 0)
+  app.server.intercept = undefined
+  await app.call('POST', MEETING, { ...long, markdown: '처음 내용' })
+  await app.work()
+  const [row] = app.rows()
+  patches = 0
+  app.server.intercept = failSecond
+  await app.call('POST', MEETING, { ...long, replace: true })
+  await app.work()
+  assert.equal((await app.call('GET', MEETING)).body.job.status, 'failed')
+  assert.deepEqual([app.rows().length, app.words(row.id)], [1, '처음 내용'])
+})
+
+test('without a meeting date column the row title keeps the date', async () => {
+  const app = await withTable({ Name: { type: 'title' }, Due: { type: 'date' } })
+  await app.call('POST', MEETING, doc)
+  await app.work()
+  assert.deepEqual(app.rows()[0].properties, { Name: { title: [{ type: 'text', text: { content: doc.label } }] } })
 })

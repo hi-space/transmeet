@@ -191,11 +191,13 @@ export function toggle(label: string, children: BlockNode[] = []): BlockNode {
 }
 
 /** 접지 않고 펼쳐 넣을 때: 구분선, 회의 제목, 한 단계씩 내린 본문. */
+export const divider = () => node('divider', {})
+
 export function section(label: string, blocks: BlockNode[]): BlockNode[] {
   const text: RichText[] = []
   pushText(text, label, { annotations: {} })
   return [
-    node('divider', {}),
+    divider(),
     node('heading_2', { rich_text: text.slice(0, RICH_TEXT_MAX) }),
     ...blocks.map((block) => {
       const level = /^heading_(\d)$/.exec(block.type)?.[1]

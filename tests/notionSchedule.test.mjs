@@ -727,3 +727,12 @@ test('after the meeting, competing entries are compared by the large model over 
     })
   }
 })
+
+test('rows saved in the export table are never taken for the event', async () => {
+  const table = workspace({ rows: [row('saved', '주간 회의')] })
+  assert.equal((await discoverSchedule(table, input, modelOff)).candidates.length, 1)
+  table.calls.length = 0
+  const result = await discoverSchedule(table, { ...input, exclude: 'calendar' }, modelOff)
+  assert.deepEqual(result.candidates, [])
+  assert.ok(!table.calls.some(([method]) => method === 'query'))
+})
