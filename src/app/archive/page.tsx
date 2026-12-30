@@ -265,9 +265,7 @@ function ArchiveBrowser({
         tags={edited ?? doc.tags}
         knownTopics={knownTopics}
         onGroup={(name) =>
-          save(
-            api.meetings.updateTitle(doc.meetingId, withGroup(doc.title, name, doc.createdAt), name)
-          )
+          save(api.meetings.updateTitle(doc.meetingId, withGroup(doc, name, doc.createdAt), name))
         }
         onTags={(tags) => void saveTags(doc.meetingId, tags)}
       >

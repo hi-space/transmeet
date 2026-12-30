@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
 import { cleanTopic, isKindTag } from '../../../src/lib/meetingTags'
-import { isGroupName, meetingGroup } from '../../../src/lib/meetingTitle'
+import { isGroupName, meetingGroup, splitTitle } from '../../../src/lib/meetingTitle'
 import { spokenMessages, type StoredMessage } from '../shared/messages'
 
 // Shared by topics and the digest: both read the same text.
@@ -36,18 +36,10 @@ words — 태그와 이름마다 이 회의에서 그 안건을 가리켜 쓴 �
 
 // Topics follow the title and summaries. Other meeting edits must not trigger another model call.
 export function topicsSource(item: Record<string, unknown>) {
-  const { title, group, brief, summary, messageCount } = item
+  const { title, brief, summary, messageCount } = item
   return createHash('sha256')
     .update(
-      JSON.stringify([
-        TOPIC_VERSION,
-        title,
-        brief,
-        summary,
-        !brief && !summary && messageCount,
-        // Only when set, so meetings without one keep the topics they have.
-        ...(group === undefined ? [] : [group]),
-      ])
+      JSON.stringify([TOPIC_VERSION, title, brief, summary, !brief && !summary && messageCount])
     )
     .digest('hex')
 }
@@ -65,8 +57,11 @@ export async function extractTopics(
       .join('\n')
   }
   if (!body.trim()) return []
-  // Status labels such as [Confirmed] would hide the name that follows them.
+  // Brackets tell the model a name is already the group. Status labels such as [Confirmed] would
+  // hide the name that follows them.
   const { group, rest } = meetingGroup({ title: meeting.title ?? '', group: meeting.group })
+  const label = splitTitle(rest)
+  const title = [group && `[${group}]`, label.group, label.rest].filter(Boolean).join(' ')
   const response = await client.send(
     new ConverseCommand({
       modelId: process.env.TAG_MODEL_ID,
@@ -78,7 +73,7 @@ export async function extractTopics(
             {
               text:
                 `<tags>\n${vocabulary.map((name, i) => `${i + 1}. ${name}`).join('\n')}\n</tags>\n\n` +
-                `<meeting>\n제목: ${group ? `[${group}] ` : ''}${rest}\n\n${body.slice(0, 12000)}\n</meeting>`,
+                `<meeting>\n제목: ${title}\n\n${body.slice(0, 12000)}\n</meeting>`,
             },
           ],
         },

@@ -141,6 +141,7 @@ test('ambiguous starts skip reconnect scans and remain eligible for transcript m
 
 test('only confirmed events replace the stored title, including corrections after recording', async () => {
   const s = session({ title: '[영업] AI 제목' }), store = s.get()
+  s.meeting.group = '영업'
   const input = { meetingId: 'm', live: [window], transcript: '' }
   const pending = await store.resolve({ ...input, mode: 'recordingStart' })
   assert.equal(pending.meetingTitle, undefined)
@@ -257,7 +258,7 @@ test('a linked schedule title never replaces the group set by hand', async () =>
     [{ title: '[한빛전자]', group: '한빛전자' }, '[한빛전자] 제품 회의'],
     [{ title: '착수', group: '한빛전자' }, '[한빛전자] 제품 회의'],
     [{ title: '[한빛전자] 착수', group: '' }, '제품 회의'],
-    [{ title: '[한빛전자] 착수' }, '[한빛전자] 제품 회의'],
+    [{ title: '[한빛전자] 착수' }, '제품 회의'],
   ]
   for (const [before, title] of cases) {
     const s = session({ singleEvent: true })

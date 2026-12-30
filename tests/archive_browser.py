@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright, expect
 
 ARTIFACTS = os.environ.get("TRANSMEET_TEST_ARTIFACTS", "/tmp/transmeet-archive")
 BASE = os.environ.get("TRANSMEET_TEST_URL", "http://127.0.0.1:3100").rstrip("/")
-MEETING = {"meetingId": "pilot", "title": "[한빛전자] 연장 승인", "createdAt": "2026-12-01T12:00:00Z", "messageCount": 2}
+MEETING = {"meetingId": "pilot", "title": "[한빛전자] 연장 승인", "group": "한빛전자", "createdAt": "2026-12-01T12:00:00Z", "messageCount": 2}
 FIRST = {"id": "first", "speaker": "speaker1", "originalText": "파일럿 일정입니다.", "translatedText": "", "timestamp": "2026-12-01T12:01:00Z"}
 SECOND = {**FIRST, "id": "second", "originalText": "파일럿을 2주 연장합니다.", "timestamp": "2026-12-01T12:01:02Z"}
 ROW = {**MEETING, "overview": "", "topics": [{"key": "파일럿", "label": "파일럿", "messageId": "second"}],
@@ -33,7 +33,7 @@ async def scenario(browser, width):
         params = parse_qs(url.query)
         calls.append((request.method, path, params))
         if path == "/archive":
-            earlier = {**ROW, "meetingId": "earlier", "title": "[한빛전자] 파일럿 검토", "createdAt": "2026-11-20T12:00:00Z",
+            earlier = {**ROW, "meetingId": "earlier", "title": "[한빛전자] 파일럿 검토", "group": "한빛전자", "createdAt": "2026-11-20T12:00:00Z",
                        "topics": [{"key": "파일럿", "label": "파일럿"}], "evidence": []}
             if "stamps" in params:
                 data = {"stamps": {"pilot": f"v{len(tags)}", "earlier": "v0"}}
@@ -204,7 +204,9 @@ async def scenario(browser, width):
 
 
 def meeting(id, title, created, tags, decisions=()):
-    return {"meetingId": id, "title": title, "createdAt": created, "overview": "개요", "evidence": [],
+    # Labelled fixtures are meetings whose group was chosen.
+    group = {"group": title[1:title.index("]")]} if title.startswith("[") else {}
+    return {"meetingId": id, "title": title, **group, "createdAt": created, "overview": "개요", "evidence": [],
             "topics": [{"key": t, "label": t} for t in tags], "remainingVocabulary": "", "vocabularyTruncated": False,
             "digest": {"topics": [], "decisions": list(decisions)}}
 
@@ -215,8 +217,8 @@ async def filters(browser, width):
         meeting("a", "[한빛전자] 구조 검토", "2026-12-20T03:00:00Z", ["평가", "보안"], ["평가부터 시작함"]),
         meeting("b", "[누리은행] 검색 개선", "2026-12-18T03:00:00Z", ["평가"], ["표를 통째로 색인함"]),
         meeting("c", "[한빛전자] 비용 점검", "2026-11-18T03:00:00Z", ["비용"], ["야간 용량을 줄임"]),
-        # Set by hand: the label in the title is not the group.
-        {**meeting("d", "[한빛전자] 그룹 없는 회의", "", [], []), "group": ""},
+        # No group was chosen: the label is only part of the title.
+        {**meeting("d", "그룹 없는 회의", "", [], []), "title": "[한빛전자] 그룹 없는 회의"},
     )}
     ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
     page = await ctx.new_page()
@@ -370,7 +372,8 @@ async def ask_and_groups(browser, width):
             data = {"stamps": {d["meetingId"]: titles.get(d["meetingId"], "v0") for d in docs}}
         elif path == "/archive" and "ids" in params:
             data = {"entries": {d["meetingId"]: {"stamp": titles.get(d["meetingId"], "v0"),
-                                                 "doc": {**d, "title": titles.get(d["meetingId"], d["title"])}} for d in docs}}
+                                                 "doc": {**d, "title": titles.get(d["meetingId"], d["title"]),
+                                                         **({"group": chosen[d["meetingId"]]} if d["meetingId"] in chosen else {})}} for d in docs}}
         elif path == "/archive":
             data = {"results": [], "topics": []}
         elif path == "/archive/ask":

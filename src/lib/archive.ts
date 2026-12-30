@@ -26,7 +26,7 @@ export interface ArchiveTopic {
 export interface ArchiveDocument {
   meetingId: string
   title: string
-  // Set by hand; '' means none. Absent: read from the title (see meetingGroup).
+  // Set by hand. Absent or '' means none; a label in the title is not a group.
   group?: string
   createdAt: string
   overview: string
@@ -172,10 +172,8 @@ function words(text: string) {
 const compact = (text: string) => (normalize(text).match(wordPattern) ?? []).join('')
 
 // Word frequency cannot tell a topic from filler speech, so only explicit names are derived here.
-export function namedTopics(title: string, chosenGroup?: string) {
+export function namedTopics(title: string, group = '') {
   const named: ArchiveTopic[] = []
-  // Only the leading label is a name. Other brackets hold dates, places and states.
-  const { group } = meetingGroup({ title, group: chosenGroup })
   const tags = Array.from(title.matchAll(/(?:^|\s)#([^\s#]{2,48})/g), (match) => match[1])
   for (const label of [group, ...tags]) {
     const key = normalize(label)

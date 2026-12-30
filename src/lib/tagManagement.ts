@@ -42,9 +42,9 @@ export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: T
     const { group } = meetingGroup(doc)
     if (type === 'group' && group && currentTag(rules, group) !== group) {
       update.group = currentTag(rules, group)
-      // 일정 제목에 적힌 다른 말머리는 건드리지 않는다
+      // 제목에 그룹이 드러나 있을 때만 제목도 고친다
       update.title = sameTag(splitTitle(doc.title).group, group)
-        ? withGroup(doc.title, update.group, doc.createdAt)
+        ? withGroup(doc, update.group, doc.createdAt)
         : doc.title
     }
     if (doc.tags?.topics) {

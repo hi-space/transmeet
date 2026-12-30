@@ -78,7 +78,7 @@ export default function GroupSuggestions({
     try {
       for (const { doc, name } of chosen) {
         setProgress(`회의 ${chosen.length}건 중 ${saved + 1}건째 붙이는 중…`)
-        const title = withGroup(doc.title, name, doc.createdAt)
+        const title = withGroup(doc, name, doc.createdAt)
         await api.meetings.updateTitle(doc.meetingId, title, name)
         saved++
       }

@@ -30,7 +30,10 @@ const speaker = (id, originalText, extra = {}) => ({
   timestamp: '2026-12-01T09:00:00Z',
   ...extra,
 })
+// A labelled fixture stands for a meeting whose group was chosen.
+const groupOf = (title) => /^\[(.+?)\]/.exec(title)?.[1]
 const meeting = (meetingId, title) => ({
+  group: groupOf(title),
   meetingId,
   title,
   createdAt: '2026-12-01',
@@ -84,7 +87,8 @@ test('topics keep one key across spellings and cite only utterances that name th
       { label: 'LG', aliases: [] },
       { label: '로봇 데이터 파이프라인', aliases: [] },
     ],
-    vocabulary
+    vocabulary,
+    'LG화학'
   )
   assert.deepEqual(
     topics.map((t) => t.key),
@@ -495,7 +499,7 @@ test('concurrent deletion during first index build cannot recreate searchable me
 
 const tagged = (id, title, labels, createdAt = '2026-12-01T09:00:00Z', decisions) => ({
   ...buildArchiveDocument(
-    { meetingId: id, title, createdAt },
+    { meetingId: id, title, group: groupOf(title), createdAt },
     [],
     labels.map((label) => ({ key: label.toLowerCase(), label }))
   ),

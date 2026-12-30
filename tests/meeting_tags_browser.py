@@ -34,7 +34,7 @@ async def scenario(browser, width, dark):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     records = {
-        id: {"meetingId": id, "title": title, "createdAt": created, "messageCount": 1, "messages": []}
+        id: {"meetingId": id, "title": title, "group": title[1:title.index("]")], "createdAt": created, "messageCount": 1, "messages": []}
         for id, title, created in [
             ("m0", "[새봄물산건설] 킥오프", "2026-11-20T00:00:00Z"),
             ("m1", "[새봄물산건설] 데이터 파이프라인", "2026-12-01T00:00:00Z"),
@@ -46,7 +46,7 @@ async def scenario(browser, width, dark):
 
     def entry(id):
         return {"stamp": "v1", "doc": {
-            "meetingId": id, "title": records[id]["title"], "createdAt": records[id]["createdAt"],
+            "meetingId": id, "title": records[id]["title"], "group": records[id]["group"], "createdAt": records[id]["createdAt"],
             "overview": "", "topics": [], "evidence": [], "remainingVocabulary": "",
             "vocabularyTruncated": False, 
             "digest": {"topics": [{"name": "현장 데이터 수집", "point": "센서마다 형식이 달라 표준이 먼저 필요하다는 의견"}],

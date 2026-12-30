@@ -1,5 +1,5 @@
-// 회의 제목은 `[그룹] 안건` 모양이다. 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름이고 안건은 비어 있으면 서버가 채운다.
-// 사용자가 정한 그룹은 회의의 group 에 따로 있다. 그룹을 읽을 때는 제목만 보지 말고 meetingGroup 을 쓴다.
+// 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름으로, 사용자가 고른 것만 회의의 group 에 있다.
+// 고르면 제목 앞에도 `[그룹]` 을 붙이지만, 제목의 말머리를 보고 그룹을 정하지는 않는다. 안건은 비어 있으면 서버가 채운다.
 
 // 기본 날짜·시간 형식. backend/app/title_prompt.py 의 판별식과 맞춘다.
 const TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/
@@ -27,6 +27,7 @@ const OUR_COMPANY = /^(?:aws|amazon) ?[-–x×&/] ?| ?[-–x×&/] ?(?:aws|amazon
 
 const MAX_LABELS = 5
 
+/** 제목 맨 앞의 이름 말머리와 나머지. 상태 말머리는 건너뛴다. 회의의 그룹은 meetingGroup 으로 읽는다. */
 export function splitTitle(title: string) {
   let rest = title.trim()
   for (let i = 0; i < MAX_LABELS; i++) {
@@ -41,29 +42,29 @@ export function splitTitle(title: string) {
 
 export interface Grouped {
   title: string
-  /** 사용자가 직접 정한 그룹. 빈 문자열은 "그룹 없음"으로 정한 것이고, 값이 없으면 제목의 말머리를 따른다. */
+  /** 사용자가 정한 그룹. 없거나 비었으면 그룹 없음이다. 빈 문자열은 직접 지운 것이라 다시 추천하지 않는다. */
   group?: string
 }
 
-/** 회의의 그룹과, 그룹을 따로 보여 줄 때 쓸 나머지 제목 */
-export function meetingGroup({ title, group }: Grouped) {
+/** 회의의 그룹과, 그룹을 따로 보여 줄 때 쓸 나머지 제목. 제목의 다른 말머리는 제목의 일부로 둔다. */
+export function meetingGroup({ title, group = '' }: Grouped) {
   const label = splitTitle(title)
-  if (group === undefined) return label
-  // 정한 그룹과 다른 말머리는 그룹이 아니라 제목의 일부다
-  const other = label.group && groupKey(label.group) !== groupKey(group)
-  return { group, rest: other ? title.trim() : label.rest }
+  const shown = !!group && groupKey(label.group) === groupKey(group)
+  return { group, rest: shown ? label.rest : title.trim() }
 }
 
 /** 제목에 그룹이 드러나지 않으면 앞에 붙인 제목 */
-export function groupedTitle(meeting: Grouped) {
-  const { group } = meetingGroup(meeting)
-  const shown = groupKey(splitTitle(meeting.title).group) === groupKey(group)
-  return group && !shown ? `[${group}] ${meeting.title}` : meeting.title
+export function groupedTitle({ title, group }: Grouped) {
+  const shown = !group || groupKey(splitTitle(title).group) === groupKey(group)
+  return shown ? title : `[${group}] ${title}`
 }
 
 /** 그룹만 바꾼 제목. 그룹도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
-export function withGroup(title: string, group: string, startedAt: string) {
-  const { rest } = splitTitle(title)
+export function withGroup(meeting: Grouped, group: string, startedAt: string) {
+  const label = splitTitle(meeting.title)
+  // 지금 그룹이나 새 그룹의 말머리와 상태 말머리만 걷어 낸다. 다른 이름은 제목의 일부다.
+  const ours = ['', meeting.group ?? '', group].some((g) => groupKey(g) === groupKey(label.group))
+  const rest = ours ? label.rest : meeting.title.trim()
   if (!group) return rest || new Date(startedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
   return isDefaultTitle(rest) || !rest ? `[${group}]` : `[${group}] ${rest}`
 }

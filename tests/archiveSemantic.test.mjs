@@ -387,6 +387,7 @@ test('topics follow the summary, survive other edits, and retry apart from passa
 test('the digest and tags reach the browser, and the owner overrides the model without another call', async (t) => {
   const { state, meeting, query, index } = archiveFixture(t)
   meeting.title = '[한빛전자] 배포 점검'
+  meeting.group = '한빛전자'
   meeting.summary = '배포를 보류하기로 했다.'
   await query()
   await index()
@@ -436,6 +437,7 @@ test('the digest and tags reach the browser, and the owner overrides the model w
 test('a meeting read before vectors existed gets one without its tags being chosen again', async (t) => {
   const { state, meeting, query, index } = archiveFixture(t)
   meeting.title = '[한빛전자] 배포 점검'
+  meeting.group = '한빛전자'
   meeting.summary = '배포를 보류하기로 했다.'
   await query()
   await index()
@@ -470,7 +472,8 @@ test('customers and events become tags beside the subject, spelled like the grou
   const { state, meeting, query, index } = archiveFixture(t)
   meeting.title = '[Confirmed] Hanbit - 배포 점검'
   meeting.summary = '배포를 보류하기로 했다.'
-  state.others = [{ meetingId: 'm0', title: '[한빛전자] 킥오프', createdAt: '2026-11-01' }]
+  state.others = [{ meetingId: 'm0', title: '킥오프', createdAt: '2026-11-01' }]
+  state.archives = { m0: { meetingId: 'm0', userId: 'owner', document: { group: '한빛전자' } } }
   state.names = [
     { type: 'customer', name: 'Hanbit', words: ['한빛전자'] },
     { type: 'event', name: 'Cloud Day', words: ['클라우드 데이'] },
@@ -494,12 +497,13 @@ test('an existing tag wins over a new one, and renamed tags stay renamed for lat
   const { state, meeting, query, index, tags } = archiveFixture(t)
   meeting.summary = '배포를 보류하기로 했다.'
   const names = ['배포 일정', ...Array.from({ length: 10 }, (_, i) => `주제${i}`)]
-  state.others = [{ meetingId: 'm0', title: '[한빛전자] 점검' }]
+  state.others = [{ meetingId: 'm0', title: '점검' }]
   state.archives = {
     m0: {
+      meetingId: 'm0',
       userId: 'owner',
       topicsSource: 's',
-      document: { topics: [...names, '내부', '한빛전자'].map((label) => ({ key: label, label })) },
+      document: { group: '한빛전자', topics: [...names, '내부', '한빛전자'].map((label) => ({ key: label, label })) },
     },
   }
   state.topics = [

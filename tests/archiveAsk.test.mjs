@@ -34,7 +34,7 @@ function fixture() {
   const digest = { topics: [{ name: '파일럿', point: '기간이 모자람' }], decisions: ['2주 연장'] }
   const state = {
     archive: {
-      nov: doc('nov', '[한빛전자] 연장 승인', timestamp, { digest }),
+      nov: doc('nov', '[한빛전자] 연장 승인', timestamp, { digest, group: '한빛전자' }),
       dec: doc('dec', '한빛 후속', '2026-12-03T01:00:00Z', { digest }),
       foreign: { ...doc('foreign', '남의 회의', timestamp, { digest }), userId: 'stranger' },
     },

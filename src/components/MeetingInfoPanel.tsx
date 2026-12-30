@@ -117,7 +117,7 @@ export default function MeetingInfoPanel({
                 knownTopics={knownTopics}
                 manageInNewTab
                 onGroup={(name) =>
-                  void onGroup(withGroup(meeting.title, name, meeting.startedAt), name).then(
+                  void onGroup(withGroup(meeting, name, meeting.startedAt), name).then(
                     library.resync
                   )
                 }

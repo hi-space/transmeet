@@ -7,7 +7,8 @@ const { groupChoices, isDefaultTitle, knownGroups, splitTitle, withGroup } =
 const startedAt = '2026-12-24T00:05:06Z'
 
 test('choosing a group changes only the group part of the title', () => {
-  const set = (title, group) => withGroup(title, group, startedAt)
+  const set = (title, group) =>
+    withGroup({ title, group: splitTitle(title).group }, group, startedAt)
   assert.equal(set('2026. 12. 24. 오전 9:05:06', '한빛전자'), '[한빛전자]')
   assert.equal(set('출시 일정 확정', '한빛전자'), '[한빛전자] 출시 일정 확정')
   assert.equal(set('[한빛전자] 출시 일정', '새봄물산'), '[새봄물산] 출시 일정')
@@ -17,8 +18,12 @@ test('choosing a group changes only the group part of the title', () => {
   assert.ok(isDefaultTitle(set('[한빛전자]', '')))
 })
 
-test('known groups come from leading labels, newest spelling first', () => {
-  const meeting = (title, day) => ({ title, startedAt: `2026-12-${day}T00:00:00Z` })
+test('known groups are the chosen ones, newest spelling first', () => {
+  const meeting = (title, day) => ({
+    title,
+    group: splitTitle(title).group,
+    startedAt: `2026-12-${day}T00:00:00Z`,
+  })
   assert.deepEqual(
     knownGroups([
       meeting('[SK Ecoplant] 킥오프', '01'),
@@ -50,6 +55,7 @@ test('meetings group by group, latest first, whatever the spacing of the name', 
   const doc = (meetingId, title, createdAt, labels = []) => ({
     meetingId,
     title,
+    group: splitTitle(title).group,
     createdAt,
     topics: labels.map((label) => ({ key: label, label })),
   })
@@ -83,6 +89,7 @@ test('meetings also gather by topic, apart from the names of groups', () => {
   const doc = (meetingId, title, createdAt, labels) => ({
     meetingId,
     title,
+    group: splitTitle(title).group,
     createdAt,
     topics: labels.map((label) => ({ key: label, label })),
   })
@@ -104,6 +111,7 @@ test('a tag change edits only titles and lists set by hand; rules cover the rest
   const doc = (meetingId, title, labels, topics) => ({
     meetingId,
     title,
+    group: splitTitle(title).group,
     createdAt: startedAt,
     topics: labels.map((label) => ({ key: label, label })),
     ...(topics && { tags: { topics } }),
@@ -174,7 +182,7 @@ test('tag rules follow later renames, can be undone and spare lists set by hand'
     { key: '로봇 데이터', label: '로봇 데이터', messageId: 'm' },
     { key: '잡담', label: '잡담' },
   ]
-  const doc = { title: '[한빛] 회의', topics }
+  const doc = { title: '[한빛] 회의', group: '한빛', topics }
   const byName = changeRules(rules, [{ from: '한빛', to: '' }])
   assert.deepEqual(applyTagRules(doc, byName).topics, [
     { key: '한빛', label: '한빛' },
@@ -237,14 +245,14 @@ test('states and our own name in a title are neither a group nor a tag', async (
     assert.deepEqual(splitTitle(title), { group, rest }, title)
     assert.deepEqual(
       namedTopics(title).map((t) => t.label),
-      group ? [group] : []
+      []
     )
   }
   const started = performance.now()
   splitTitle('[a' + ' '.repeat(200_000) + 'b]')
   splitTitle('[회의]'.repeat(50_000))
   assert.ok(performance.now() - started < 500, 'A long title must stay cheap')
-  assert.equal(withGroup('[Meeting] 착수', '한빛전자', '2026-12-01'), '[한빛전자] 착수')
+  assert.equal(withGroup({ title: '[Meeting] 착수' }, '한빛전자', '2026-12-01'), '[한빛전자] 착수')
   assert.deepEqual(groupChoices(['한빛전자'], 'meeting'), [])
 })
 
@@ -253,7 +261,7 @@ test('a group set by hand stands whatever the title says', () => {
   const { groupByName, inGroup, namedTopics } = loadTypeScript('src/lib/archive.ts')
   const cases = [
     // [제목, 정한 그룹, 그룹, 나머지 제목, 그룹을 붙인 제목]
-    ['[한빛전자] 착수', undefined, '한빛전자', '착수', '[한빛전자] 착수'],
+    ['[한빛전자] 착수', undefined, '', '[한빛전자] 착수', '[한빛전자] 착수'],
     ['[한빛 전자] 착수', '한빛전자', '한빛전자', '착수', '[한빛 전자] 착수'],
     ['착수', '한빛전자', '한빛전자', '착수', '[한빛전자] 착수'],
     ['[새봄물산] 착수', '한빛전자', '한빛전자', '[새봄물산] 착수', '[한빛전자] [새봄물산] 착수'],
@@ -265,10 +273,14 @@ test('a group set by hand stands whatever the title says', () => {
     assert.equal(namedTopics(title, group)[0]?.label ?? '', name)
   }
   const doc = (meetingId, title, group) => ({ meetingId, title, group, createdAt: startedAt, topics: [] })
-  const docs = [doc('1', '착수', '한빛전자'), doc('2', '[한빛전자] 점검', ''), doc('3', '[새봄물산] 점검', '한빛전자')]
+  const docs = [doc('1', '착수', '한빛전자'), doc('2', '[한빛전자] 점검', ''), doc('3', '[새봄물산] 점검', '한빛전자'), doc('4', '[한빛전자] 회고')]
   assert.deepEqual(groupByName(docs).map((g) => [g.name, g.docs.length]), [['한빛전자', 2]])
-  assert.deepEqual(docs.map((d) => inGroup(d, '한빛전자')), [true, false, true])
+  assert.deepEqual(docs.map((d) => inGroup(d, '한빛전자')), [true, false, true, false])
   assert.deepEqual(knownGroups(docs.map((d) => ({ ...d, startedAt }))), ['한빛전자'])
+  // 고른 그룹이 아닌 이름 말머리는 제목에 남긴다
+  assert.equal(withGroup({ title: '[2차] 착수' }, '한빛전자', startedAt), '[한빛전자] [2차] 착수')
+  assert.equal(withGroup({ title: '[한빛전자] 착수' }, '한빛전자', startedAt), '[한빛전자] 착수')
+  assert.equal(withGroup({ title: '[2차] 착수', group: '한빛전자' }, '', startedAt), '[2차] 착수')
   // 이름을 바꿔도 일정 제목에 적힌 다른 말머리는 그대로 둔다
   assert.deepEqual(planTagChange(docs, 'group', [{ from: '한빛전자', to: '한빛' }]), [
     { meetingId: '1', title: '착수', group: '한빛' },
