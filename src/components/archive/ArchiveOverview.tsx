@@ -11,7 +11,7 @@ import {
   type ArchiveResult,
 } from '@/lib/archive'
 import { archiveDay } from '@/lib/archiveDates'
-import { splitTitle } from '@/lib/meetingTitle'
+import { meetingGroup } from '@/lib/meetingTitle'
 
 const heading = 'mb-3 border-b border-subtle pb-2.5 text-[0.9375rem] font-bold text-ink'
 const card = 'ui-surface break-keep p-4'
@@ -49,9 +49,7 @@ function Decisions({ docs }: { docs: ArchiveDocument[] }) {
           key={doc.meetingId + text}
           href={archiveMeetingUrl(doc.meetingId)}
           text={text}
-          detail={[splitTitle(doc.title).group, archiveDay(doc.createdAt)]
-            .filter(Boolean)
-            .join(' · ')}
+          detail={[meetingGroup(doc).group, archiveDay(doc.createdAt)].filter(Boolean).join(' · ')}
         />
       ))}
     </ul>
@@ -74,7 +72,7 @@ export function SelectedMeeting({
   /** 항목마다 카드로 나눈다. 회의 카드 안에 펼칠 때는 나누지 않는다. */
   separate: boolean
 }) {
-  const { group, rest } = splitTitle(doc.title)
+  const { group, rest } = meetingGroup(doc)
   return (
     <div className={separate ? 'space-y-3' : 'space-y-6'}>
       <section aria-label="비슷한 회의" className={separate ? card : ''}>

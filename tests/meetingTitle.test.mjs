@@ -66,6 +66,8 @@ function setup({ deleted = false, topic = generatedTitle, schedule } = {}) {
     '../../../src/lib/summaryStyles': loadTypeScript('src/lib/summaryStyles.ts'),
     '../../../src/lib/pageStyles': loadTypeScript('src/lib/pageStyles.ts'),
     '../../../src/lib/meetingTags': loadTypeScript('src/lib/meetingTags.ts'),
+    '../../../src/lib/meetingTitle': loadTypeScript('src/lib/meetingTitle.ts'),
+    '../../../src/lib/tagManagement': loadTypeScript('src/lib/tagManagement.ts'),
     '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '../shared/summaryPrompt': loadTypeScript('infra/lambda/shared/summaryPrompt.ts'),
     crypto: { randomUUID },

@@ -251,3 +251,19 @@ test('the export table is left out of the schedule search unless it is also the 
     assert.deepEqual([s.calls[0].exclude, s.calls[0].sources.length], calendar ? [undefined, 1] : [source.id, 0])
   }
 })
+
+test('a linked schedule title never replaces the group set by hand', async () => {
+  const cases = [
+    [{ title: '[한빛전자]', group: '한빛전자' }, '[한빛전자] 제품 회의'],
+    [{ title: '착수', group: '한빛전자' }, '[한빛전자] 제품 회의'],
+    [{ title: '[한빛전자] 착수', group: '' }, '제품 회의'],
+    [{ title: '[한빛전자] 착수' }, '[한빛전자] 제품 회의'],
+  ]
+  for (const [before, title] of cases) {
+    const s = session({ singleEvent: true })
+    Object.assign(s.meeting, before)
+    await s.get().resolve({ meetingId: 'm', live: [window], transcript: '출시일 논의' })
+    assert.equal(s.meeting.title, title)
+    assert.equal(s.meeting.group, before.group)
+  }
+})

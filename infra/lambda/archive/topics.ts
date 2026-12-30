@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime'
 import { cleanTopic, isKindTag } from '../../../src/lib/meetingTags'
-import { isGroupName, splitTitle } from '../../../src/lib/meetingTitle'
+import { isGroupName, meetingGroup } from '../../../src/lib/meetingTitle'
 import { spokenMessages, type StoredMessage } from '../shared/messages'
 
 // Shared by topics and the digest: both read the same text.
@@ -36,16 +36,24 @@ words — 태그와 이름마다 이 회의에서 그 안건을 가리켜 쓴 �
 
 // Topics follow the title and summaries. Other meeting edits must not trigger another model call.
 export function topicsSource(item: Record<string, unknown>) {
-  const { title, brief, summary, messageCount } = item
+  const { title, group, brief, summary, messageCount } = item
   return createHash('sha256')
     .update(
-      JSON.stringify([TOPIC_VERSION, title, brief, summary, !brief && !summary && messageCount])
+      JSON.stringify([
+        TOPIC_VERSION,
+        title,
+        brief,
+        summary,
+        !brief && !summary && messageCount,
+        // Only when set, so meetings without one keep the topics they have.
+        ...(group === undefined ? [] : [group]),
+      ])
     )
     .digest('hex')
 }
 
 export async function extractTopics(
-  meeting: { title?: string; brief?: string; summary?: string },
+  meeting: { title?: string; group?: string; brief?: string; summary?: string },
   messages: StoredMessage[],
   vocabulary: string[]
 ): Promise<{ label: string; aliases: string[]; name?: boolean }[]> {
@@ -58,7 +66,7 @@ export async function extractTopics(
   }
   if (!body.trim()) return []
   // Status labels such as [Confirmed] would hide the name that follows them.
-  const { group, rest } = splitTitle(meeting.title ?? '')
+  const { group, rest } = meetingGroup({ title: meeting.title ?? '', group: meeting.group })
   const response = await client.send(
     new ConverseCommand({
       modelId: process.env.TAG_MODEL_ID,

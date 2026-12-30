@@ -17,7 +17,7 @@ import { extractDigest } from './digest'
 import { extractTopics, topicsSource } from './topics'
 import { claimTidy, readTagRules, saveTagRules, type StoredRules } from './tagRules'
 import { suggestTidyTags } from './tidyTags'
-import { groupKey, knownGroups, splitTitle } from '../../../src/lib/meetingTitle'
+import { groupKey, knownGroups, meetingGroup, type Grouped } from '../../../src/lib/meetingTitle'
 import { currentTag, type TagRules } from '../../../src/lib/tagRules'
 import { isKindTag } from '../../../src/lib/meetingTags'
 import {
@@ -56,7 +56,7 @@ async function storedPassages(meetingId: string) {
 // Tags already used in this owner's archive under their current names, most common first.
 async function topicVocabulary(userId: string, exceptMeetingId: string, rules: TagRules) {
   const ids: string[] = []
-  const titles: { title: string; startedAt: string }[] = []
+  const titles = new Map<string, Grouped & { startedAt: string }>()
   let cursor: Record<string, unknown> | undefined
   do {
     const page = await db.send(
@@ -72,7 +72,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
     for (const { meetingId, title = '', createdAt = '' } of page.Items ?? []) {
       if (meetingId === exceptMeetingId) continue
       ids.push(meetingId)
-      titles.push({ title, startedAt: createdAt })
+      titles.set(meetingId, { title, startedAt: createdAt })
     }
     cursor = page.LastEvaluatedKey
   } while (cursor)
@@ -89,14 +89,18 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
             [table]: {
               Keys: pending,
               ProjectionExpression:
-                'userId, topicsSource, #document.topics, #document.tags, extracted.topics',
-              ExpressionAttributeNames: { '#document': 'document' },
+                'meetingId, userId, topicsSource, #document.topics, #document.tags, extracted.topics, #document.#group',
+              ExpressionAttributeNames: { '#document': 'document', '#group': 'group' },
             },
           },
         })
       )
       for (const row of result.Responses?.[table] ?? []) {
-        if (row.userId !== userId || !row.topicsSource) continue
+        if (row.userId !== userId) continue
+        // The index that lists meetings does not carry the group.
+        const listed = titles.get(row.meetingId)
+        if (listed) listed.group = row.document?.group
+        if (!row.topicsSource) continue
         for (const topic of row.extracted?.topics ?? [])
           if (topic.name) named.add(currentTag(rules, topic.label))
         for (const topic of row.document?.topics ?? []) {
@@ -116,7 +120,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
     }
   }
   // A named group already gathers its own meetings. Offer groups only where none is named.
-  const groups = knownGroups(titles)
+  const groups = knownGroups(Array.from(titles.values()))
   const names = new Set(groups.map(groupKey))
   const subjects = Array.from(topics.values())
     .sort((a, b) => b.count - a.count)
@@ -202,8 +206,8 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         Key,
         ConsistentRead: true,
         ProjectionExpression:
-          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief, tags',
-        ExpressionAttributeNames: { '#s': 'summary' },
+          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #s, brief, tags, #group',
+        ExpressionAttributeNames: { '#s': 'summary', '#group': 'group' },
       })
     )
     if (
@@ -223,7 +227,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
         const { rules, subjects, groups } = await tidiedVocabulary(archive.userId, meetingId)
         const title = meeting.title || '제목 없는 회의'
         const listed = subjects.map(({ topic }) => topic)
-        const vocabulary = splitTitle(title).group ? listed : [...listed, ...groups]
+        const vocabulary = meetingGroup({ title, group: meeting.group }).group ? listed : [...listed, ...groups]
         const [topics, digest] = await Promise.all([
           extractTopics(
             meeting,
@@ -262,6 +266,7 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
                 {
                   meetingId,
                   title,
+                  group: meeting.group,
                   createdAt: meeting.createdAt || '',
                   summary: meeting.summary,
                   brief: meeting.brief,

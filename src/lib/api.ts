@@ -43,6 +43,7 @@ interface ApiMessage {
 export interface ApiMeeting extends Partial<MeetingBrief> {
   meetingId: string
   title: string
+  group?: string
   status?: string
   createdAt: string
   updatedAt?: string
@@ -165,6 +166,7 @@ export function toMeeting(m: ApiMeeting): Meeting {
   return {
     id: m.meetingId,
     title: m.title,
+    group: m.group,
     startedAt: m.createdAt,
     messages,
     messageCount: m.messageCount,
@@ -429,10 +431,11 @@ export const api = {
       tagQueue = request.catch(() => {})
       return request
     },
-    updateTitle: (id: string, title: string) =>
+    /** group 을 주면 사용자가 정한 그룹으로 함께 저장한다. 빈 문자열은 그룹 없음 */
+    updateTitle: (id: string, title: string, group?: string) =>
       apiFetch<{ title: string; meetingId: string }>(`/meetings/${id}/title`, {
         method: 'PUT',
-        body: JSON.stringify({ title }),
+        body: JSON.stringify({ title, group }),
       }),
   },
   summaryTemplates: {

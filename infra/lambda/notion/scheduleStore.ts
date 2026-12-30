@@ -11,7 +11,7 @@ import type {
   ScheduleEntry,
 } from '../../../src/types/schedule'
 import type { Notion } from './client'
-import { splitTitle } from '../../../src/lib/meetingTitle'
+import { meetingGroup, splitTitle } from '../../../src/lib/meetingTitle'
 import {
   confirmSource,
   discoverSchedule,
@@ -162,8 +162,9 @@ export function scheduleStore(
       ExpressionAttributeValues: { ':u': userId },
     }
     for (let attempt = 0; ; attempt++) {
-      const currentTitle = sourceTitle ? await readTitle(meetingId) : undefined
-      const group = splitTitle(currentTitle ?? '').group
+      const meeting = sourceTitle ? await readMeeting(meetingId) : undefined
+      const currentTitle = meeting?.title
+      const { group } = meetingGroup({ title: currentTitle ?? '', group: meeting?.group })
       const title =
         applyTitle && group && !splitTitle(sourceTitle).group
           ? `[${group}] ${sourceTitle}`
@@ -257,16 +258,19 @@ export function scheduleStore(
     }
   }
 
-  async function readTitle(meetingId: string): Promise<string | undefined> {
+  async function readMeeting(
+    meetingId: string
+  ): Promise<{ title?: string; group?: string } | undefined> {
     const { Item } = await ddb.send(
       new GetCommand({
         TableName: process.env.MEETINGS_TABLE,
         Key: { meetingId },
-        ProjectionExpression: 'title',
+        ProjectionExpression: 'title, #group',
+        ExpressionAttributeNames: { '#group': 'group' },
         ConsistentRead: true,
       })
     )
-    return Item?.title
+    return Item
   }
 
   async function savedView(meetingId: string, saved?: Saved): Promise<MeetingSchedule> {
@@ -282,7 +286,7 @@ export function scheduleStore(
         saved = await load(meetingId)
       }
     }
-    return view(saved, saved?.selectedId ? await readTitle(meetingId) : undefined)
+    return view(saved, saved?.selectedId ? (await readMeeting(meetingId))?.title : undefined)
   }
 
   async function remember(found: ScheduleSource[]) {

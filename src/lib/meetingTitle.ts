@@ -1,4 +1,5 @@
-// 회의 제목은 `[그룹] 안건` 모양이다. 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름으로, 사용자가 정하고 안건은 비어 있으면 서버가 채운다.
+// 회의 제목은 `[그룹] 안건` 모양이다. 그룹은 고객·팀·프로젝트처럼 회의를 나누는 이름이고 안건은 비어 있으면 서버가 채운다.
+// 사용자가 정한 그룹은 회의의 group 에 따로 있다. 그룹을 읽을 때는 제목만 보지 말고 meetingGroup 을 쓴다.
 
 // 기본 날짜·시간 형식. backend/app/title_prompt.py 의 판별식과 맞춘다.
 const TIMESTAMP = /^\d{4}\. \d{1,2}\. \d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}:\d{2}$/
@@ -38,6 +39,28 @@ export function splitTitle(title: string) {
   return { group: '', rest }
 }
 
+export interface Grouped {
+  title: string
+  /** 사용자가 직접 정한 그룹. 빈 문자열은 "그룹 없음"으로 정한 것이고, 값이 없으면 제목의 말머리를 따른다. */
+  group?: string
+}
+
+/** 회의의 그룹과, 그룹을 따로 보여 줄 때 쓸 나머지 제목 */
+export function meetingGroup({ title, group }: Grouped) {
+  const label = splitTitle(title)
+  if (group === undefined) return label
+  // 정한 그룹과 다른 말머리는 그룹이 아니라 제목의 일부다
+  const other = label.group && groupKey(label.group) !== groupKey(group)
+  return { group, rest: other ? title.trim() : label.rest }
+}
+
+/** 제목에 그룹이 드러나지 않으면 앞에 붙인 제목 */
+export function groupedTitle(meeting: Grouped) {
+  const { group } = meetingGroup(meeting)
+  const shown = groupKey(splitTitle(meeting.title).group) === groupKey(group)
+  return group && !shown ? `[${group}] ${meeting.title}` : meeting.title
+}
+
 /** 그룹만 바꾼 제목. 그룹도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
 export function withGroup(title: string, group: string, startedAt: string) {
   const { rest } = splitTitle(title)
@@ -49,11 +72,11 @@ export function withGroup(title: string, group: string, startedAt: string) {
 export const groupKey = (name: string) => name.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
 
 /** 지금까지 쓴 그룹 이름. 최근 회의부터, 띄어쓰기·대소문자만 다른 이름은 최근 표기 하나로 모은다. */
-export function knownGroups(meetings: { title: string; startedAt: string }[]) {
+export function knownGroups(meetings: (Grouped & { startedAt: string })[]) {
   const names = new Map<string, string>()
   const recent = [...meetings].sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-  for (const { title } of recent) {
-    const { group } = splitTitle(title)
+  for (const meeting of recent) {
+    const { group } = meetingGroup(meeting)
     if (group && !names.has(groupKey(group))) names.set(groupKey(group), group)
   }
   return Array.from(names.values())

@@ -119,9 +119,9 @@ test('a tag change edits only titles and lists set by hand; rules cover the rest
     doc('3', '[새봄물상건설]', []),
   ]
   assert.deepEqual(planTagChange(docs, 'group', [{ from: '새봄물상건설', to: '새봄물산건설' }]), [
-    { meetingId: '1', title: '[새봄물산건설] 현장' },
+    { meetingId: '1', title: '[새봄물산건설] 현장', group: '새봄물산건설' },
     { meetingId: '2', tags: { topics: ['새봄물산건설', 'AI Gateway', 'AI 게이트웨이'] } },
-    { meetingId: '3', title: '[새봄물산건설]' },
+    { meetingId: '3', title: '[새봄물산건설]', group: '새봄물산건설' },
   ])
   const removed = planTagChange(docs, 'group', [{ from: '새봄물상건설', to: '' }])
   assert.deepEqual(
@@ -129,6 +129,7 @@ test('a tag change edits only titles and lists set by hand; rules cover the rest
     ['1', '3']
   )
   assert.equal(removed[0].title, '현장')
+  assert.equal(removed[0].group, '')
   assert.ok(isDefaultTitle(removed[1].title))
   assert.deepEqual(
     planTagChange(docs, 'topic', [
@@ -245,4 +246,32 @@ test('states and our own name in a title are neither a group nor a tag', async (
   assert.ok(performance.now() - started < 500, 'A long title must stay cheap')
   assert.equal(withGroup('[Meeting] 착수', '한빛전자', '2026-12-01'), '[한빛전자] 착수')
   assert.deepEqual(groupChoices(['한빛전자'], 'meeting'), [])
+})
+
+test('a group set by hand stands whatever the title says', () => {
+  const { groupedTitle, meetingGroup } = loadTypeScript('src/lib/meetingTitle.ts')
+  const { groupByName, inGroup, namedTopics } = loadTypeScript('src/lib/archive.ts')
+  const cases = [
+    // [제목, 정한 그룹, 그룹, 나머지 제목, 그룹을 붙인 제목]
+    ['[한빛전자] 착수', undefined, '한빛전자', '착수', '[한빛전자] 착수'],
+    ['[한빛 전자] 착수', '한빛전자', '한빛전자', '착수', '[한빛 전자] 착수'],
+    ['착수', '한빛전자', '한빛전자', '착수', '[한빛전자] 착수'],
+    ['[새봄물산] 착수', '한빛전자', '한빛전자', '[새봄물산] 착수', '[한빛전자] [새봄물산] 착수'],
+    ['[2차] 착수', '', '', '[2차] 착수', '[2차] 착수'],
+  ]
+  for (const [title, group, name, rest, full] of cases) {
+    assert.deepEqual(meetingGroup({ title, group }), { group: name, rest })
+    assert.equal(groupedTitle({ title, group }), full)
+    assert.equal(namedTopics(title, group)[0]?.label ?? '', name)
+  }
+  const doc = (meetingId, title, group) => ({ meetingId, title, group, createdAt: startedAt, topics: [] })
+  const docs = [doc('1', '착수', '한빛전자'), doc('2', '[한빛전자] 점검', ''), doc('3', '[새봄물산] 점검', '한빛전자')]
+  assert.deepEqual(groupByName(docs).map((g) => [g.name, g.docs.length]), [['한빛전자', 2]])
+  assert.deepEqual(docs.map((d) => inGroup(d, '한빛전자')), [true, false, true])
+  assert.deepEqual(knownGroups(docs.map((d) => ({ ...d, startedAt }))), ['한빛전자'])
+  // 이름을 바꿔도 일정 제목에 적힌 다른 말머리는 그대로 둔다
+  assert.deepEqual(planTagChange(docs, 'group', [{ from: '한빛전자', to: '한빛' }]), [
+    { meetingId: '1', title: '착수', group: '한빛' },
+    { meetingId: '3', title: '[새봄물산] 점검', group: '한빛' },
+  ])
 })

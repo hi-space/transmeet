@@ -215,7 +215,8 @@ async def filters(browser, width):
         meeting("a", "[한빛전자] 구조 검토", "2026-12-20T03:00:00Z", ["평가", "보안"], ["평가부터 시작함"]),
         meeting("b", "[누리은행] 검색 개선", "2026-12-18T03:00:00Z", ["평가"], ["표를 통째로 색인함"]),
         meeting("c", "[한빛전자] 비용 점검", "2026-11-18T03:00:00Z", ["비용"], ["야간 용량을 줄임"]),
-        meeting("d", "그룹 없는 회의", "", [], []),
+        # Set by hand: the label in the title is not the group.
+        {**meeting("d", "[한빛전자] 그룹 없는 회의", "", [], []), "group": ""},
     )}
     ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
     page = await ctx.new_page()
@@ -356,7 +357,7 @@ async def many_groups(browser, width):
 async def ask_and_groups(browser, width):
     ctx = await browser.new_context(viewport={"width": width, "height": 860}, service_workers="block")
     page = await ctx.new_page()
-    asked, titles, grouped = [], {}, []
+    asked, titles, chosen, grouped = [], {}, {}, []
     docs = [meeting("a", "[한빛전자] 연장 승인", "2026-12-01T12:00:00Z", ["파일럿"], ["파일럿을 연장하기로 함"]),
             meeting("b", "파일럿 후속", "2026-12-02T12:00:00Z", ["파일럿"]),
             meeting("c", "면접", "2026-12-03T12:00:00Z", ["채용"])]
@@ -388,6 +389,7 @@ async def ask_and_groups(browser, width):
             data = {"rules": {}}
         elif path == "/meetings/b/title" or (path == "/meetings/b" and route.request.method in ("PUT", "PATCH")):
             titles["b"] = route.request.post_data_json["title"]
+            chosen["b"] = route.request.post_data_json["group"]
         await route.fulfill(status=status, json=data)
 
     await ctx.route("**/__ui_api/**", api)
@@ -430,7 +432,7 @@ async def ask_and_groups(browser, width):
         await page.screenshot(path=f"{ARTIFACTS}/groups-{width}.png")
         await page.get_by_role("button", name="1건에 그룹 붙이기").click()
         await expect(page.get_by_text("회의 1건에 그룹을 붙였습니다.")).to_be_visible()
-        assert titles == {"b": "[한빛전자] 파일럿 후속"}, titles
+        assert titles == {"b": "[한빛전자] 파일럿 후속"} and chosen == {"b": "한빛전자"}, (titles, chosen)
         assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not outside, outside
         print(f"OK {width}px: ask, retry, narrowed ask, reuse, group suggestions")

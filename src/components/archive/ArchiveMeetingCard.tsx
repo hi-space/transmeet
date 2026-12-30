@@ -11,7 +11,7 @@ import {
   type ArchiveResult,
 } from '@/lib/archive'
 import { archiveDay, archiveTime } from '@/lib/archiveDates'
-import { groupKey, splitTitle } from '@/lib/meetingTitle'
+import { groupKey, meetingGroup } from '@/lib/meetingTitle'
 import Icon from '@/components/ui/Icon'
 
 function Quote({ text, terms }: { text: string; terms: string[] }) {
@@ -60,7 +60,7 @@ export default function ArchiveMeetingCard({
   /** 좁은 화면에서 카드 안에 펼치는 비슷한 회의 */
   children?: React.ReactNode
 }) {
-  const { group, rest } = splitTitle(item.title)
+  const { group, rest } = meetingGroup(item)
   const chosen = topicKeys(query.topic)
   const matched = item.topics.filter((t) => item.matchedTopics.includes(t.key))
   const tags = item.topics.filter((t) => groupKey(t.label) !== groupKey(group))

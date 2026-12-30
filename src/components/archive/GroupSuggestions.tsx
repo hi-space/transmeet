@@ -5,7 +5,7 @@ import Icon from '@/components/ui/Icon'
 import { api, apiErrorMessage } from '@/lib/api'
 import { archiveMeetingUrl, type ArchiveDocument } from '@/lib/archive'
 import { archiveDay } from '@/lib/archiveDates'
-import { splitTitle, withGroup } from '@/lib/meetingTitle'
+import { meetingGroup, withGroup } from '@/lib/meetingTitle'
 
 const CHUNK = 6
 const PARALLEL = 2
@@ -25,7 +25,8 @@ export default function GroupSuggestions({
   docs: ArchiveDocument[]
   resync: () => Promise<void>
 }) {
-  const ungrouped = docs.filter((doc) => !splitTitle(doc.title).group)
+  // 사용자가 그룹 없음으로 정한 회의에는 다시 권하지 않는다
+  const ungrouped = docs.filter((doc) => doc.group !== '' && !meetingGroup(doc).group)
   const [items, setItems] = useState<Suggested[]>()
   const [progress, setProgress] = useState('')
   const [message, setMessage] = useState('')
@@ -77,7 +78,8 @@ export default function GroupSuggestions({
     try {
       for (const { doc, name } of chosen) {
         setProgress(`회의 ${chosen.length}건 중 ${saved + 1}건째 붙이는 중…`)
-        await api.meetings.updateTitle(doc.meetingId, withGroup(doc.title, name, doc.createdAt))
+        const title = withGroup(doc.title, name, doc.createdAt)
+        await api.meetings.updateTitle(doc.meetingId, title, name)
         saved++
       }
       setItems(undefined)

@@ -42,7 +42,7 @@ import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { demoArchive, demoDocuments } from '@/lib/demoArchive'
 import type { MeetingTags } from '@/lib/meetingTags'
-import { splitTitle, withGroup } from '@/lib/meetingTitle'
+import { meetingGroup, withGroup } from '@/lib/meetingTitle'
 
 const DEMO = demoArchive
 
@@ -258,14 +258,16 @@ function ArchiveBrowser({
     return (
       <TagEditor
         align="right"
-        group={splitTitle(doc.title).group}
+        group={meetingGroup(doc).group}
         suggestFor={doc.meetingId}
         knownGroups={allGroups.map((g) => g.name)}
         topics={edited?.topics ?? topicLabels([doc])}
         tags={edited ?? doc.tags}
         knownTopics={knownTopics}
         onGroup={(name) =>
-          save(api.meetings.updateTitle(doc.meetingId, withGroup(doc.title, name, doc.createdAt)))
+          save(
+            api.meetings.updateTitle(doc.meetingId, withGroup(doc.title, name, doc.createdAt), name)
+          )
         }
         onTags={(tags) => void saveTags(doc.meetingId, tags)}
       >
@@ -304,8 +306,7 @@ function ArchiveBrowser({
       related={similar}
       byId={byId}
       sameGroup={docs.filter(
-        (doc) =>
-          doc.meetingId !== selected.meetingId && inGroup(doc, splitTitle(selected.title).group)
+        (doc) => doc.meetingId !== selected.meetingId && inGroup(doc, meetingGroup(selected).group)
       )}
     />
   )

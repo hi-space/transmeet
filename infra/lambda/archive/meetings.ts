@@ -3,7 +3,7 @@ import type { ArchiveDocument } from '../../../src/lib/archive'
 
 export type Meeting = Pick<
   ArchiveDocument,
-  'meetingId' | 'title' | 'createdAt' | 'overview' | 'digest' | 'vector'
+  'meetingId' | 'title' | 'group' | 'createdAt' | 'overview' | 'digest' | 'vector'
 >
 
 /** 이 사용자의 모든 회의에서 AI가 정리한 내용. 발언은 읽지 않는다. */
@@ -40,8 +40,8 @@ export async function ownedMeetings(
             [table]: {
               Keys: pending,
               ProjectionExpression:
-                'userId, #d.meetingId, #d.title, #d.createdAt, #d.overview, #d.digest, #d.#v',
-              ExpressionAttributeNames: { '#d': 'document', '#v': 'vector' },
+                'userId, #d.meetingId, #d.title, #d.#g, #d.createdAt, #d.overview, #d.digest, #d.#v',
+              ExpressionAttributeNames: { '#d': 'document', '#g': 'group', '#v': 'vector' },
             },
           },
         }),

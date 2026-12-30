@@ -79,8 +79,8 @@ async function archiveStamps(userId: string, suffix: string) {
               Keys: pending,
               ConsistentRead: true,
               ProjectionExpression:
-                'meetingId, userId, title, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief',
-              ExpressionAttributeNames: { '#summary': 'summary' },
+                'meetingId, userId, title, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief, #group',
+              ExpressionAttributeNames: { '#summary': 'summary', '#group': 'group' },
             },
           },
         })
@@ -110,8 +110,8 @@ async function storedDocument(
         Key,
         ConsistentRead: true,
         ProjectionExpression:
-          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief, hasAudio, tags',
-        ExpressionAttributeNames: { '#summary': 'summary' },
+          'userId, title, createdAt, updatedAt, messageCount, briefUpdatedAt, summarizedAt, #summary, brief, hasAudio, tags, #group',
+        ExpressionAttributeNames: { '#summary': 'summary', '#group': 'group' },
       })
     ),
     ddb.send(new GetCommand({ TableName: process.env.ARCHIVE_TABLE, Key, ConsistentRead: true })),
@@ -164,7 +164,7 @@ async function storedDocument(
     }
     const doc = { ...(cached.Item.document as ArchiveDocument) }
     // Documents written before topic extraction hold frequent words instead of topics.
-    if (!cached.Item.topicsSource) doc.topics = namedTopics(title)
+    if (!cached.Item.topicsSource) doc.topics = namedTopics(title, item.group)
     const found = needsTranscript(doc, q)
       ? withTranscriptHits(doc, q, await loadMessages(ddb, meetingId))
       : doc
@@ -182,6 +182,7 @@ async function storedDocument(
     {
       meetingId,
       title,
+      group: item.group,
       createdAt: item.createdAt || '',
       summary: item.summary,
       brief: item.brief,

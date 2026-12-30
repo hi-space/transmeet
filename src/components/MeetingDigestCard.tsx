@@ -1,5 +1,5 @@
 import { archiveMeetingUrl, topicLabels, type ArchiveDocument } from '@/lib/archive'
-import { splitTitle } from '@/lib/meetingTitle'
+import { groupedTitle, meetingGroup } from '@/lib/meetingTitle'
 
 const day = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric' })
 
@@ -19,7 +19,7 @@ export default function MeetingDigestCard({
   /** 여러 그룹이 섞인 목록에서 그룹 이름도 보인다 */
   showGroup?: boolean
 }) {
-  const { rest } = splitTitle(doc.title)
+  const { rest } = meetingGroup(doc)
   const ms = Date.parse(doc.createdAt)
   const { digest } = doc
   // 팝오버는 화면이 넓어도 폭이 좁아 나란히 두지 않는다
@@ -28,7 +28,7 @@ export default function MeetingDigestCard({
   return (
     <details open={defaultOpen} className="group border-b border-subtle py-2.5 last:border-b-0">
       <summary className="cursor-pointer rounded-sm text-sm leading-snug text-ink">
-        <span className="font-semibold">{showGroup ? doc.title : rest || doc.title}</span>
+        <span className="font-semibold">{showGroup ? groupedTitle(doc) : rest || doc.title}</span>
         <span className="ml-2 whitespace-nowrap text-xs text-muted">
           {Number.isFinite(ms) ? day.format(ms) : '날짜 없음'}
         </span>

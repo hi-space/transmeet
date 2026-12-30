@@ -21,6 +21,8 @@ import {
   type SummaryCustom,
 } from '../../../src/lib/summaryStyles'
 import { parseMeetingTags } from '../../../src/lib/meetingTags'
+import { groupedTitle } from '../../../src/lib/meetingTitle'
+import { cleanTagName } from '../../../src/lib/tagManagement'
 import { isPageStyle } from '../../../src/lib/pageStyles'
 import { titleFromResponse, titleRequest } from '../shared/titlePrompt'
 import { deleteMessages, findNoteKey, loadMessages, spokenMessages } from '../shared/messages'
@@ -175,7 +177,7 @@ function toMeetingPage(page: PageRecord) {
   const { meetingId: _meetingId, updatedAt: _updatedAt, ...rest } = page
   return rest
 }
-// 한 줄 요약과 녹음 여부는 userId-index 에 없다. 기존 인덱스를 재생성하지 않고
+// 한 줄 요약과 녹음 여부, 그룹은 userId-index 에 없다. 기존 인덱스를 재생성하지 않고
 // 기본 테이블에서 목록에 필요한 필드만 함께 읽는다.
 async function attachListMetadata(items: Record<string, unknown>[]): Promise<void> {
   const table = process.env.MEETINGS_TABLE!
@@ -190,7 +192,8 @@ async function attachListMetadata(items: Record<string, unknown>[]): Promise<voi
             [table]: {
               Keys: keys,
               ProjectionExpression:
-                'meetingId, hasAudio, brief, briefUpdatedAt, briefMessageCount, briefLastMessageId',
+                'meetingId, hasAudio, brief, briefUpdatedAt, briefMessageCount, briefLastMessageId, #group',
+              ExpressionAttributeNames: { '#group': 'group' }, // DynamoDB 예약어
             },
           },
         })
@@ -450,12 +453,14 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           }
 
           const currentTitle = (result.Item.title as string | undefined) ?? ''
+          // 제목에서 그룹을 지웠어도 새 제목에는 정한 그룹을 붙인다
+          const labelled = groupedTitle({ title: currentTitle, group: result.Item.group })
           const title = titleFromResponse(
-            currentTitle,
+            labelled,
             await getBedrock().send(
               new ConverseCommand({
                 modelId: process.env.BEDROCK_MODEL_ID ?? '',
-                ...titleRequest(currentTitle, messages.map((m) => m.originalText)),
+                ...titleRequest(labelled, messages.map((m) => m.originalText)),
               })
             )
           )
@@ -696,19 +701,26 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
           if (!meetingId) {
             return respond(400, { error: 'Missing meeting id' })
           }
-          const body = JSON.parse(event.body ?? '{}') as { title?: string }
+          const body = JSON.parse(event.body ?? '{}') as { title?: string; group?: unknown }
           const title = (body.title ?? '').trim()
           if (!title) {
             return respond(400, { error: 'Title cannot be empty' })
           }
+          if (body.group !== undefined && typeof body.group !== 'string') {
+            return respond(400, { error: 'Invalid group' })
+          }
+          const group = body.group === undefined ? undefined : cleanTagName('group', body.group)
           try {
             await ddb.send(
               new UpdateCommand({
                 TableName: process.env.MEETINGS_TABLE,
                 Key: { meetingId },
-                UpdateExpression: 'SET title = :t, updatedAt = :u',
+                UpdateExpression:
+                  'SET title = :t, updatedAt = :u' + (group === undefined ? '' : ', #group = :group'),
                 ConditionExpression: MEETING_EXISTS,
+                ...(group !== undefined && { ExpressionAttributeNames: { '#group': 'group' } }),
                 ExpressionAttributeValues: {
+                  ...(group !== undefined && { ':group': group }),
                   ':t': title,
                   ':u': new Date().toISOString(),
                 },
@@ -718,7 +730,7 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
             if (isConditionFailed(err)) return respond(404, { error: 'Meeting not found' })
             throw err
           }
-          return respond(200, { title, meetingId })
+          return respond(200, { title, meetingId, group })
         }
         return respond(404, { error: 'Not found' })
       }

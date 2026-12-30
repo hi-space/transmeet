@@ -855,15 +855,19 @@ export default function Home() {
     [generatingTitleId]
   )
 
-  const handleUpdateTitle = useCallback(async (id: string, title: string) => {
+  const handleUpdateTitle = useCallback(async (id: string, title: string, group?: string) => {
     openedMeetingIdsRef.current.add(id)
+    const apply = () =>
+      setMeetings((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, title, group: group ?? m.group } : m))
+      )
     if (!HAS_API) {
-      setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, title } : m)))
+      apply()
       return
     }
     try {
-      await api.meetings.updateTitle(id, title)
-      setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, title } : m)))
+      await api.meetings.updateTitle(id, title, group)
+      apply()
     } catch {
       // Silent — user can retry
     }
@@ -3679,7 +3683,9 @@ export default function Home() {
                               notionSave?.meetingId === activeMeeting.id ? notionSave : undefined
                             }
                             summarizing={summaryInProgress}
-                            onTitle={(title) => handleUpdateTitle(activeMeeting.id, title)}
+                            onGroup={(title, group) =>
+                              handleUpdateTitle(activeMeeting.id, title, group)
+                            }
                             onTags={(tags) => handleUpdateTags(activeMeeting.id, tags)}
                           >
                             <MeetingSchedulePanel

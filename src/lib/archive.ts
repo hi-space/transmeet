@@ -1,4 +1,4 @@
-import { groupKey, isGroupName, splitTitle } from './meetingTitle'
+import { groupKey, isGroupName, meetingGroup, splitTitle, type Grouped } from './meetingTitle'
 import {
   isKindTag,
   kindFromTitle,
@@ -26,6 +26,8 @@ export interface ArchiveTopic {
 export interface ArchiveDocument {
   meetingId: string
   title: string
+  // Set by hand; '' means none. Absent: read from the title (see meetingGroup).
+  group?: string
   createdAt: string
   overview: string
   topics: ArchiveTopic[]
@@ -170,10 +172,10 @@ function words(text: string) {
 const compact = (text: string) => (normalize(text).match(wordPattern) ?? []).join('')
 
 // Word frequency cannot tell a topic from filler speech, so only explicit names are derived here.
-export function namedTopics(title: string) {
+export function namedTopics(title: string, chosenGroup?: string) {
   const named: ArchiveTopic[] = []
   // Only the leading label is a name. Other brackets hold dates, places and states.
-  const { group } = splitTitle(title)
+  const { group } = meetingGroup({ title, group: chosenGroup })
   const tags = Array.from(title.matchAll(/(?:^|\s)#([^\s#]{2,48})/g), (match) => match[1])
   for (const label of [group, ...tags]) {
     const key = normalize(label)
@@ -188,9 +190,10 @@ export function namedTopics(title: string) {
 export function canonicalTopics(
   title: string,
   extracted: { label: string; aliases: string[] }[],
-  vocabulary: ArchiveTopic[]
+  vocabulary: ArchiveTopic[],
+  group?: string
 ) {
-  const topics = namedTopics(title)
+  const topics = namedTopics(title, group)
   for (const { label, aliases } of extracted) {
     // Match names only. An alias of an existing topic may be loose enough to join two subjects.
     const known = [label, ...aliases]
@@ -244,12 +247,13 @@ export function buildArchiveDocument(
   meeting: {
     meetingId: string
     title: string
+    group?: string
     createdAt: string
     brief?: string
     summary?: string
   },
   messages: SourceMessage[],
-  topicList = namedTopics(meeting.title)
+  topicList = namedTopics(meeting.title, meeting.group)
 ): ArchiveDocument {
   const spoken = messages.filter(
     (m) => m.id && m.speaker !== 'me' && !m.noteOnly && m.originalText?.trim()
@@ -321,6 +325,7 @@ export function buildArchiveDocument(
     vocabularyTruncated: vocabulary.length > 20000,
     meetingId: meeting.meetingId,
     title: meeting.title.slice(0, 320),
+    ...(meeting.group !== undefined && { group: meeting.group }),
     createdAt: meeting.createdAt,
     overview: (meeting.brief || meeting.summary || '')
       .replace(/^#+\s+.*$/gm, '')
@@ -356,7 +361,7 @@ export function buildTaggedDocument(
   messages: SourceMessage[],
   extracted?: ExtractedTags
 ): ArchiveDocument {
-  const { title, tags } = meeting
+  const { title, group, tags } = meeting
   const known = extracted?.topics ?? []
   const kind = kindFromTitle(title) ?? extracted?.kind
   const labels = tags?.topics ?? [
@@ -369,7 +374,11 @@ export function buildTaggedDocument(
       label,
       aliases: known.find((t) => compact(t.label) === compact(label))?.aliases ?? [],
     }))
-  const document = buildArchiveDocument(meeting, messages, canonicalTopics(title, chosen, known))
+  const document = buildArchiveDocument(
+    meeting,
+    messages,
+    canonicalTopics(title, chosen, known, group)
+  )
   // Kinds are added last: an utterance that says "고객" is no evidence of anything.
   const kinds = labels.filter(isKindTag).map((label) => ({ key: normalize(label), label }))
   return {
@@ -484,6 +493,7 @@ export function searchArchive(
     results.push({
       meetingId: doc.meetingId,
       title: doc.title,
+      ...(doc.group !== undefined && { group: doc.group }),
       createdAt: doc.createdAt,
       overview: doc.overview.slice(0, 240),
       topics: doc.topics,
@@ -691,12 +701,12 @@ export function archiveView(
 }
 
 /** 그룹 이름을 뺀 주제. 그룹은 따로 보여 준다. 많이 나온 것부터. */
-export const topicLabels = (docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) =>
+export const topicLabels = (docs: Pick<ArchiveDocument, 'title' | 'group' | 'topics'>[]) =>
   topicUses(docs).map(({ name }) => name)
 
-export function topicUses(docs: Pick<ArchiveDocument, 'title' | 'topics'>[]) {
+export function topicUses(docs: Pick<ArchiveDocument, 'title' | 'group' | 'topics'>[]) {
   const counts = new Map<string, number>()
-  const groups = new Set(docs.map((doc) => groupKey(splitTitle(doc.title).group)))
+  const groups = new Set(docs.map((doc) => groupKey(meetingGroup(doc).group)))
   for (const { label } of docs.flatMap((doc) => doc.topics))
     if (!groups.has(groupKey(label))) counts.set(label, (counts.get(label) ?? 0) + 1)
   return Array.from(counts)
@@ -717,7 +727,7 @@ export function groupByName(docs: ArchiveDocument[]): MeetingGroup[] {
     (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
   )
   for (const doc of recent) {
-    const name = splitTitle(doc.title).group
+    const name = meetingGroup(doc).group
     if (!name) continue
     const key = groupKey(name)
     const entry = groups.get(key) ?? { key, name, docs: [] }
@@ -729,7 +739,7 @@ export function groupByName(docs: ArchiveDocument[]): MeetingGroup[] {
 
 /** 주제별로 묶는다. 많이 나온 주제부터. 그룹 이름과 같은 주제는 그룹에서 보므로 뺀다. */
 export function groupByTopic(docs: ArchiveDocument[]): MeetingGroup[] {
-  const names = new Set(docs.map((doc) => groupKey(splitTitle(doc.title).group)))
+  const names = new Set(docs.map((doc) => groupKey(meetingGroup(doc).group)))
   const groups = new Map<string, MeetingGroup>()
   const recent = [...docs].sort(
     (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
@@ -758,8 +768,8 @@ export function archiveMeetingUrl(meetingId: string, messageId?: string) {
   return '/?' + params.toString()
 }
 
-export const inGroup = (row: { title: string }, group: string) =>
-  groupKey(splitTitle(row.title).group) === groupKey(group)
+export const inGroup = (row: Grouped, group: string) =>
+  groupKey(meetingGroup(row).group) === groupKey(group)
 
 export const ARCHIVE_PERIODS = [
   { key: '7d', label: '7일' },

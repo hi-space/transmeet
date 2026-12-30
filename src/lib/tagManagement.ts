@@ -1,6 +1,6 @@
 import type { ArchiveDocument } from './archive'
 import { cleanTopic, type MeetingTags } from './meetingTags'
-import { GROUP_MAX_LENGTH, groupKey, splitTitle, withGroup } from './meetingTitle'
+import { GROUP_MAX_LENGTH, groupKey, meetingGroup, splitTitle, withGroup } from './meetingTitle'
 import { changeRules, currentTag, type TagRename } from './tagRules'
 
 export type TagType = 'group' | 'topic'
@@ -12,7 +12,9 @@ export interface TagUse {
 
 export interface MeetingUpdate {
   meetingId: string
+  /** 그룹을 바꿀 때는 제목과 그룹을 함께 저장한다 */
   title?: string
+  group?: string
   tags?: MeetingTags
 }
 
@@ -29,7 +31,7 @@ export function cleanTagName(type: TagType, value: string) {
 export const sameTag = (a: string, b: string) => groupKey(a) === groupKey(b)
 
 /**
- * AI가 단 태그는 규칙(tagRules.ts) 하나로 바뀐다. 여기서는 규칙이 닿지 않는 것, 곧 제목의 그룹과
+ * AI가 단 태그는 규칙(tagRules.ts) 하나로 바뀐다. 여기서는 규칙이 닿지 않는 것, 곧 회의의 그룹과
  * 사용자가 직접 정한 태그 목록만 고친다. 이미 바뀐 회의는 빠지므로 다시 실행해도 된다.
  */
 export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: TagRename[]) {
@@ -37,9 +39,14 @@ export function planTagChange(docs: ArchiveDocument[], type: TagType, changes: T
   const updates: MeetingUpdate[] = []
   for (const doc of docs) {
     const update: MeetingUpdate = { meetingId: doc.meetingId }
-    const { group } = splitTitle(doc.title)
-    if (type === 'group' && group && currentTag(rules, group) !== group)
-      update.title = withGroup(doc.title, currentTag(rules, group), doc.createdAt)
+    const { group } = meetingGroup(doc)
+    if (type === 'group' && group && currentTag(rules, group) !== group) {
+      update.group = currentTag(rules, group)
+      // 일정 제목에 적힌 다른 말머리는 건드리지 않는다
+      update.title = sameTag(splitTitle(doc.title).group, group)
+        ? withGroup(doc.title, update.group, doc.createdAt)
+        : doc.title
+    }
     if (doc.tags?.topics) {
       const next: string[] = []
       for (const topic of doc.tags.topics) {

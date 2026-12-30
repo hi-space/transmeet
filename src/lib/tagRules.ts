@@ -1,4 +1,4 @@
-import { splitTitle, groupKey } from './meetingTitle'
+import { meetingGroup, groupKey } from './meetingTitle'
 import type { ArchiveDocument, ArchiveTopic } from './archive'
 
 /** 옛 이름(groupKey) → 지금 이름. to 가 비면 더 쓰지 않는 태그, 자기 자신이면 따로 두기로 한 태그다. */
@@ -38,7 +38,7 @@ export const mergedInto = (rules: TagRules, name: string) =>
 /** AI가 단 태그에만 적용한다. 사용자가 직접 정한 목록은 그대로 둔다. */
 export function applyTagRules<T extends ArchiveDocument>(doc: T, rules: TagRules): T {
   if (doc.tags?.topics || !Object.keys(rules).length) return doc
-  const { group } = splitTitle(doc.title)
+  const { group } = meetingGroup(doc)
   const topics = new Map<string, ArchiveTopic>()
   for (const topic of doc.topics) {
     const label =

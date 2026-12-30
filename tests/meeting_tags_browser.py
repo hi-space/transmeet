@@ -41,7 +41,7 @@ async def scenario(browser, width, dark):
             ("m2", "[한빛전자]", "2026-12-02T00:00:00Z"),
         ]
     }
-    saved, tags, archive = [], [], []
+    saved, groups, tags, archive = [], [], [], []
     decided = {"m0": "장비 목록을 확정함", "m1": "관로 데이터를 먼저 모으기로 함", "m2": "일정을 유지하기로 함"}
 
     def entry(id):
@@ -76,7 +76,10 @@ async def scenario(browser, width, dark):
             body = {"meetingId": parts[1], "tags": tags[-1]}
         elif parts[0] == "meetings" and parts[-1] == "title":
             records[parts[1]]["title"] = request.post_data_json["title"]
+            if "group" in request.post_data_json:
+                records[parts[1]]["group"] = request.post_data_json["group"]
             saved.append(records[parts[1]]["title"])
+            groups.append(request.post_data_json.get("group"))
             body = {"meetingId": parts[1], "title": saved[-1]}
         elif parts[0] == "meetings" and len(parts) == 2:
             body = records[parts[1]]
@@ -170,6 +173,7 @@ async def scenario(browser, width, dark):
     await dialog.get_by_role("button", name="그룹 지우기").click()
     await until(lambda: len(saved), 3)
     assert saved[1:] == ["[푸른로봇]", "2026. 12. 24. 오전 9:05:06"], saved
+    assert groups == ["새봄물산건설", "푸른로봇", ""], groups
     assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     print(json.dumps({"width": width, "passed": True}), flush=True)

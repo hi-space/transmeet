@@ -6,7 +6,7 @@ import {
   type ArchiveAnswer,
   type ArchiveAnswerSource,
 } from '../../../src/lib/archive'
-import { groupKey, splitTitle } from '../../../src/lib/meetingTitle'
+import { groupedTitle, groupKey, meetingGroup } from '../../../src/lib/meetingTitle'
 import { ownedMeetings, type Meeting } from './meetings'
 import { embed, packVector } from './embedding'
 import { quotePassages, type PassageHit } from './semanticSearch'
@@ -198,8 +198,8 @@ export async function answerFromArchive(
   // A customer's meetings often carry no group, so names raise a meeting instead of filtering.
   const boosts = new Map(
     scope.map((m) => {
-      const group = groupKey(splitTitle(m.title).group)
-      const text = `${m.title} ${m.overview}`.normalize('NFKC').toLowerCase()
+      const group = groupKey(meetingGroup(m).group)
+      const text = `${groupedTitle(m)} ${m.overview}`.normalize('NFKC').toLowerCase()
       const named = group.length >= 2 && question.includes(group) ? 0.15 : 0
       const worded = Math.min(0.15, 0.05 * terms.filter((term) => text.includes(term)).length)
       return [m.meetingId, named + worded]
@@ -253,7 +253,7 @@ export async function answerFromArchive(
       quote: [...decisions, ...subjects].join(' · ') || about,
     })
     return [
-      `[${ref}] ${seoulDay(m.createdAt)} | ${oneLine(m.title)}`,
+      `[${ref}] ${seoulDay(m.createdAt)} | ${oneLine(groupedTitle(m))}`,
       ...(subjects.length ? [`  주제: ${subjects.join(' / ')}`] : []),
       ...(decisions.length ? [`  결정: ${decisions.join(' / ')}`] : []),
       ...(about ? [`  요약: ${about}`] : []),
@@ -276,7 +276,7 @@ export async function answerFromArchive(
       quote: quote.slice(0, 300),
     })
     passageLines.push(
-      `[${ref}] ${seoulDay(meeting.createdAt)} | ${oneLine(meeting.title)}: ${quote}`
+      `[${ref}] ${seoulDay(meeting.createdAt)} | ${oneLine(groupedTitle(meeting))}: ${quote}`
     )
   })
 

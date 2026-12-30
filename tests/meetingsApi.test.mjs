@@ -67,6 +67,8 @@ function setup({ meetingItem, noteItems, transactionErrors = [], failBatch = fal
       GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand, BatchGetCommand, BatchWriteCommand, TransactWriteCommand,
     },
     '../../../src/lib/meetingTags': loadTypeScript('src/lib/meetingTags.ts'),
+    '../../../src/lib/meetingTitle': loadTypeScript('src/lib/meetingTitle.ts'),
+    '../../../src/lib/tagManagement': loadTypeScript('src/lib/tagManagement.ts'),
     '../shared/titlePrompt': loadTypeScript('infra/lambda/shared/titlePrompt.ts'),
     '@aws-sdk/client-bedrock-runtime': { BedrockRuntimeClient: class {}, ConverseCommand: Command },
     '@aws-sdk/client-s3': {
@@ -291,6 +293,22 @@ test('PUT /meetings/{id}/title only updates an existing meeting', async () => {
   const update = sent.find((c) => c instanceof UpdateCommand)
   assert.equal(update.input.UpdateExpression, 'SET title = :t, updatedAt = :u')
   assert.equal(update.input.ConditionExpression, 'attribute_exists(meetingId)')
+})
+
+test('PUT /meetings/{id}/title saves a chosen group with the title, and an empty one as none', async () => {
+  for (const [group, saved] of [['[한빛  전자]', '한빛 전자'], ['', '']]) {
+    const { call, sent } = setup({ meetingItem: ownedMeeting() })
+    const res = await call('PUT', '/meetings/{id}/title', { body: JSON.stringify({ title: '착수', group }) })
+    assert.deepEqual(JSON.parse(res.body), { title: '착수', meetingId: 'm1', group: saved })
+    const { input } = sent.find((c) => c instanceof UpdateCommand)
+    assert.equal(input.UpdateExpression, 'SET title = :t, updatedAt = :u, #group = :group')
+    assert.deepEqual(input.ExpressionAttributeNames, { '#group': 'group' })
+    assert.equal(input.ExpressionAttributeValues[':group'], saved)
+  }
+  const { call, sent } = setup({ meetingItem: ownedMeeting() })
+  const res = await call('PUT', '/meetings/{id}/title', { body: JSON.stringify({ title: '착수', group: 1 }) })
+  assert.equal(res.statusCode, 400)
+  assert.ok(!sent.some((c) => c instanceof UpdateCommand))
 })
 
 test('PUT /meetings/{id}/title returns 404 when the meeting was deleted meanwhile', async () => {

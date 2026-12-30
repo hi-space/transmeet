@@ -10,7 +10,7 @@ import { useArchiveLibrary } from '@/hooks/useArchiveLibrary'
 import { archiveMeetingUrl, archiveView, topicLabels } from '@/lib/archive'
 import { demoArchive } from '@/lib/demoArchive'
 import type { MeetingTags } from '@/lib/meetingTags'
-import { groupKey, knownGroups, splitTitle, withGroup } from '@/lib/meetingTitle'
+import { groupKey, knownGroups, meetingGroup, withGroup } from '@/lib/meetingTitle'
 import type { Meeting } from '@/types/meeting'
 
 export type InfoJump = { meetingId: string; section: 'schedule' | 'related' }
@@ -26,7 +26,7 @@ interface Props {
   jump: InfoJump | null
   summarizing: boolean
   children: ReactNode
-  onTitle: (title: string) => Promise<void>
+  onGroup: (title: string, group: string) => Promise<void>
   onTags: (tags: MeetingTags) => Promise<void>
 }
 
@@ -43,7 +43,7 @@ export default function MeetingInfoPanel({
   notionSave,
   summarizing,
   children,
-  onTitle,
+  onGroup,
   onTags,
 }: Props) {
   const scheduleRef = useRef<HTMLDivElement>(null)
@@ -68,7 +68,7 @@ export default function MeetingInfoPanel({
     () => Object.values(library.entries).flatMap((e) => e.doc ?? []),
     [library.entries]
   )
-  const { group } = splitTitle(meeting.title)
+  const { group } = meetingGroup(meeting)
   const groups = useMemo(() => knownGroups(meetings), [meetings])
   const past = useMemo(() => {
     if (!group) return []
@@ -78,7 +78,7 @@ export default function MeetingInfoPanel({
         (doc) =>
           doc.meetingId !== meeting.id &&
           Date.parse(doc.createdAt) < Date.parse(meeting.startedAt) &&
-          groupKey(splitTitle(doc.title).group) === key
+          groupKey(meetingGroup(doc).group) === key
       )
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   }, [docs, meeting.id, meeting.startedAt, group])
@@ -117,7 +117,7 @@ export default function MeetingInfoPanel({
                 knownTopics={knownTopics}
                 manageInNewTab
                 onGroup={(name) =>
-                  void onTitle(withGroup(meeting.title, name, meeting.startedAt)).then(
+                  void onGroup(withGroup(meeting.title, name, meeting.startedAt), name).then(
                     library.resync
                   )
                 }
