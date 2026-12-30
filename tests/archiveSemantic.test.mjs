@@ -130,7 +130,7 @@ function archiveFixture(t) {
         if (state.topicOutage) throw new Error('Topic model unavailable')
         // Like the real model: a listed tag is answered by number, anything else is a new name.
         const listed = Array.from(prompt.matchAll(/^(\d+)\. (.+)$/gm), (m) => m[2])
-        const answer = { existing: [], created: [] }
+        const answer = { existing: [], created: [], names: state.names ?? [] }
         for (const { label, aliases } of state.topics) {
           const number = listed.indexOf(label) + 1
           if (number) answer.existing.push({ number, words: aliases })
@@ -466,6 +466,30 @@ test('a meeting read before vectors existed gets one without its tags being chos
   assert.equal((await read()).doc.vector, vector)
 })
 
+test('customers and events become tags beside the subject, spelled like the group they match', async (t) => {
+  const { state, meeting, query, index } = archiveFixture(t)
+  meeting.title = '[Confirmed] Hanbit - 배포 점검'
+  meeting.summary = '배포를 보류하기로 했다.'
+  state.others = [{ meetingId: 'm0', title: '[한빛전자] 킥오프', createdAt: '2026-11-01' }]
+  state.names = [
+    { type: 'customer', name: 'Hanbit', words: ['한빛전자'] },
+    { type: 'event', name: 'Cloud Day', words: ['클라우드 데이'] },
+    { type: 'customer', name: 'AWS', words: [] },
+  ]
+  await query()
+  await index()
+  assert.match(state.topicCalls.at(-1), /제목: Hanbit - 배포 점검/)
+  const { doc } = (await query('', { ids: 'm1' })).entries.m1
+  assert.deepEqual(
+    doc.topics.map((x) => x.label),
+    ['고객', '한빛전자', 'Cloud Day', '배포 보류']
+  )
+  assert.deepEqual(
+    state.cache.extracted.topics.map((x) => !!x.name),
+    [true, true, false]
+  )
+})
+
 test('an existing tag wins over a new one, and renamed tags stay renamed for later meetings', async (t) => {
   const { state, meeting, query, index, tags } = archiveFixture(t)
   meeting.summary = '배포를 보류하기로 했다.'
@@ -533,11 +557,17 @@ test('scattered tags are gathered on their own, sparing names the owner chose', 
     },
   })
   state.others = [{ meetingId: 'm0' }, { meetingId: 'm2' }]
-  state.archives = { m0: row(names), m2: row(['직접 단 태그'], true) }
+  state.archives = {
+    m0: {
+      ...row([...names, 'Cloud Day']),
+      extracted: { topics: [{ label: 'Cloud Day', name: true }] },
+    },
+    m2: row(['직접 단 태그'], true),
+  }
   await tags('PUT', { changes: [{ from: '옛 이름', to: '로봇 데이터 1' }] })
   state.tidyPlan = {
     merge: [{ to: '로봇 데이터', from: names.slice(0, 13) }],
-    drop: [names[13], '직접 단 태그'],
+    drop: [names[13], '직접 단 태그', 'Cloud Day'],
   }
   state.topics = [{ label: '로봇 데이터', aliases: [] }]
   const read = async (summary) => {
@@ -558,11 +588,11 @@ test('scattered tags are gathered on their own, sparing names the owner chose', 
   state.rules.tidyStartedAt = 0
   assert.deepEqual(await read('셋째 요약'), ['고객', '로봇 데이터'])
   assert.equal(state.tidyCalls.length, 2)
-  assert.match(state.tidyCalls[1], /<keep>\n로봇 데이터 1\n직접 단 태그\n<\/keep>/)
+  assert.match(state.tidyCalls[1], /<keep>\n로봇 데이터 1\nCloud Day\n직접 단 태그\n<\/keep>/)
   // The meeting picks from the gathered list.
   assert.match(
     state.topicCalls.at(-1),
-    /<tags>\n(\d+\. (로봇 데이터|로봇 데이터 1|직접 단 태그)\n){3}<\/tags>/
+    /<tags>\n(\d+\. (로봇 데이터|로봇 데이터 1|직접 단 태그|Cloud Day)\n){4}<\/tags>/
   )
   const { rules } = (await tags('GET')).body
   assert.equal(rules['로봇데이터13'].to, '')

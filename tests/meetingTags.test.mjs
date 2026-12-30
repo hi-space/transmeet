@@ -220,3 +220,25 @@ test('who a meeting was with is a filter, not a reason to call two meetings rela
   assert.deepEqual(ids({ topic: '행사' }).sort(), ['a', 'b'])
   assert.deepEqual(ids({ q: '고객' }), [])
 })
+
+test('states and our own name in a title are neither a group nor a tag', async () => {
+  const { splitTitle, withGroup, groupChoices } = loadTypeScript('src/lib/meetingTitle.ts')
+  const { namedTopics } = loadTypeScript('src/lib/archive.ts')
+  const cases = [
+    ['[Meeting] SK Intellix - 워크샵', '', 'SK Intellix - 워크샵'],
+    ['[Internal Sync] 온보딩 논의', '', '온보딩 논의'],
+    ['[확정][한빛전자] 착수', '한빛전자', '착수'],
+    ['[한빛전자-AWS] 기술협력', '한빛전자', '기술협력'],
+    ['[AWS] 발표 준비', '', '발표 준비'],
+    ['[한빛전자] 착수 [2차]', '한빛전자', '착수 [2차]'],
+  ]
+  for (const [title, group, rest] of cases) {
+    assert.deepEqual(splitTitle(title), { group, rest }, title)
+    assert.deepEqual(
+      namedTopics(title).map((t) => t.label),
+      group ? [group] : []
+    )
+  }
+  assert.equal(withGroup('[Meeting] 착수', '한빛전자', '2026-12-01'), '[한빛전자] 착수')
+  assert.deepEqual(groupChoices(['한빛전자'], 'meeting'), [])
+})

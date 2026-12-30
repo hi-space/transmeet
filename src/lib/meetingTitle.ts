@@ -9,11 +9,28 @@ export const GROUP_MAX_LENGTH = 40
 export const isDefaultTitle = (title: string) =>
   title.startsWith('Meeting ') || TIMESTAMP.test(title)
 
+// 일정 제목에 흔한 말머리. 상태나 회의 방식일 뿐 회의를 나누는 이름이 아니다. AWS 는 우리 회사라 어디에나 붙는다.
+const NOT_A_NAME = new Set(
+  (
+    'aws amazon meeting meetings call sync weekly biweekly monthly daily internal internalsync internalmeeting external ' +
+    'confirmed confirm hold tentative tbd draft review prep reminder fyi update canceled cancelled online offline zoom ' +
+    '회의 미팅 내부 내부회의 내부미팅 내부싱크 외부 주간 월간 정기 확정 컨펌 미정 가안 예정 보류 취소 변경 연기 결정 공유 안내 ' +
+    '리뷰 사전리뷰 사전미팅 사전회의 사전준비 리마인드 온라인 오프라인 대면 화상 필독 참고 긴급'
+  ).split(' ')
+)
+/** 고객·팀·프로젝트·행사 이름으로 볼 수 있는지 */
+export const isGroupName = (name: string) => !NOT_A_NAME.has(groupKey(name))
+
+const OUR_COMPANY = /^(?:aws|amazon)\s*[-–x×&/]\s*|\s*[-–x×&/]\s*(?:aws|amazon)$/gi
+
 export function splitTitle(title: string) {
-  const match = LABEL.exec(title)
-  return match
-    ? { group: match[1].trim(), rest: title.slice(match[0].length).trim() }
-    : { group: '', rest: title.trim() }
+  let rest = title.trim()
+  for (let match = LABEL.exec(rest); match; match = LABEL.exec(rest)) {
+    rest = rest.slice(match[0].length).trim()
+    const group = match[1].replace(OUR_COMPANY, '').trim()
+    if (group && isGroupName(group)) return { group, rest }
+  }
+  return { group: '', rest }
 }
 
 /** 그룹만 바꾼 제목. 그룹도 안건도 없으면 자동 제목이 다시 붙을 수 있게 날짜형 기본 제목으로 돌린다. */
@@ -70,6 +87,6 @@ export function groupChoices(known: string[], input: string): GroupChoice[] {
     .filter((c) => c.rank < 4)
     .sort((a, b) => a.rank - b.rank)
   const choices: GroupChoice[] = matches.map(({ name }) => ({ name }))
-  if (matches[0]?.rank !== 0) choices.push({ name, isNew: true })
+  if (matches[0]?.rank !== 0 && isGroupName(name)) choices.push({ name, isNew: true })
   return choices
 }

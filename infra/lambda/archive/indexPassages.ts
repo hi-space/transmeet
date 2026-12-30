@@ -79,6 +79,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
   const table = process.env.ARCHIVE_TABLE!
   const topics = new Map<string, { topic: ArchiveTopic; count: number }>()
   const byHand = new Set<string>()
+  const named = new Set<string>()
   for (let i = 0; i < ids.length; i += 100) {
     let pending = ids.slice(i, i + 100).map((meetingId) => ({ meetingId }))
     for (let attempt = 0; pending.length; attempt++) {
@@ -87,7 +88,8 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
           RequestItems: {
             [table]: {
               Keys: pending,
-              ProjectionExpression: 'userId, topicsSource, #document.topics, #document.tags',
+              ProjectionExpression:
+                'userId, topicsSource, #document.topics, #document.tags, extracted.topics',
               ExpressionAttributeNames: { '#document': 'document' },
             },
           },
@@ -95,6 +97,8 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
       )
       for (const row of result.Responses?.[table] ?? []) {
         if (row.userId !== userId || !row.topicsSource) continue
+        for (const topic of row.extracted?.topics ?? [])
+          if (topic.name) named.add(currentTag(rules, topic.label))
         for (const topic of row.document?.topics ?? []) {
           // The owner's own list says exactly what it means; rules rename only the model's tags.
           const label = row.document.tags?.topics ? topic.label : currentTag(rules, topic.label)
@@ -121,6 +125,7 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
   return {
     subjects,
     byHand,
+    named,
     meetings: ids.length,
     groups: groups.map((label) => ({ key: label.normalize('NFKC').toLowerCase(), label })),
   }
@@ -130,8 +135,8 @@ async function topicVocabulary(userId: string, exceptMeetingId: string, rules: T
 async function tidiedVocabulary(userId: string, meetingId: string) {
   const stored: StoredRules = await readTagRules(db, userId)
   const vocabulary = await topicVocabulary(userId, meetingId, stored.rules)
-  const { subjects, groups, byHand, meetings } = vocabulary
-  const pinned = new Set([...stored.pinned, ...Array.from(byHand, groupKey)])
+  const { subjects, groups, byHand, named, meetings } = vocabulary
+  const pinned = new Set([...stored.pinned, ...Array.from([...byHand, ...named], groupKey)])
   const isOneOff = ({ topic, count }: (typeof subjects)[number]) =>
     count === 1 && !pinned.has(groupKey(topic.label))
   try {
@@ -227,12 +232,18 @@ async function reconcile(meetingId: string, archive?: Snapshot) {
           ),
           extractDigest(meeting),
         ])
+        const current = topics
+          .map((t) => ({ ...t, label: currentTag(rules, t.label) }))
+          .filter((t) => t.label)
+        // Groups come first: 에스원 is filed under the group S1 when its words say so.
+        const names = new Set(
+          current.filter((t) => t.name).flatMap((t) => [t.label, ...t.aliases].map(groupKey))
+        )
         const latest: ExtractedTags = {
-          topics: canonicalTopics(
-            '',
-            topics.map((t) => ({ ...t, label: currentTag(rules, t.label) })).filter((t) => t.label),
-            vocabulary
-          ),
+          topics: canonicalTopics('', current, [...groups, ...listed]).map((topic) => ({
+            ...topic,
+            ...(names.has(groupKey(topic.label)) && { name: true }),
+          })),
           ...digest,
         }
         await db.send(

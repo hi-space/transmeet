@@ -1,4 +1,4 @@
-import { groupKey, splitTitle } from './meetingTitle'
+import { groupKey, isGroupName, splitTitle } from './meetingTitle'
 import {
   isKindTag,
   kindFromTitle,
@@ -172,11 +172,13 @@ const compact = (text: string) => (normalize(text).match(wordPattern) ?? []).joi
 // Word frequency cannot tell a topic from filler speech, so only explicit names are derived here.
 export function namedTopics(title: string) {
   const named: ArchiveTopic[] = []
-  const names = title.matchAll(/\[([^\]\n]{2,48})\]|(?:^|\s)#([^\s#]{2,48})/g)
-  for (const match of Array.from(names)) {
-    const label = (match[1] || match[2]).trim()
+  // Only the leading label is a name. Other brackets hold dates, places and states.
+  const { group } = splitTitle(title)
+  const tags = Array.from(title.matchAll(/(?:^|\s)#([^\s#]{2,48})/g), (match) => match[1])
+  for (const label of [group, ...tags]) {
     const key = normalize(label)
-    if (key && !named.some((t) => t.key === key)) named.push({ key, label })
+    if (key.length < 2 || !isGroupName(label) || named.some((t) => t.key === key)) continue
+    named.push({ key, label })
     if (named.length === 5) break
   }
   return named
@@ -332,7 +334,8 @@ export function buildArchiveDocument(
 
 // What the model read from a meeting, kept apart from the owner's own tags.
 export interface ExtractedTags {
-  topics: ArchiveTopic[]
+  // name: a customer or an event. These are never merged into broader tags.
+  topics: (ArchiveTopic & { name?: boolean })[]
   kind?: MeetingKind
   digest?: MeetingDigest
   vector?: string
